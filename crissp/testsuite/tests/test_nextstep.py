@@ -26,6 +26,13 @@ def test_the_next_action_is_the_first_place_the_log_names():
         nextstep.action("audit", held)
         == "image python:3.13-slim: not pinned by digest: use dhi.io/python@sha256:<digest>"
     )
+    quality = (
+        "complex  a.py::b  cyclomatic complexity 17 (line 4)\nREGRESSION crissp/x.py::grow grew more complex: 19\n"
+    )
+    assert nextstep.action("quality", quality) == (
+        "simplify grow in crissp/x.py (split it, remove the copy): crissp/x.py::grow grew more complex: 19; never "
+        "accept the numbers to get green"
+    )
     assert nextstep.action("deploy", "it broke\n") == (
         "stop and ask the product owner: crissp found no one place to fix (results/deploy.log)"
     )

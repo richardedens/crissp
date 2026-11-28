@@ -177,6 +177,38 @@ def check(root: Path | None = None, results: Path | None = None, max_age_hours: 
     return why
 
 
+def _run_faults(cert: dict, root: Path) -> list[str]:
+    """Why the last full run cannot be built on."""
+    why = []
+    if cert["changes"] or cert["changed_during_run"]:
+        why.append("The last full run was not valid (changes before or during the run): run crissp/check-all.sh.")
+    red = [k for k, v in cert["steps"].items() if v != "passed"] + [n for n in needed(root) if n not in cert["steps"]]
+    if red:
+        why.append("The last full run was not green (" + ", ".join(red) + "): run crissp/check-all.sh.")
+    if not cert.get("where"):
+        why.append("The last full run was not a clean one: run crissp/check-all.sh.")
+    return why
+
+
+def _plan_faults(ran: dict, cert: dict, root: Path) -> list[str]:
+    """Why the targeted run does not vouch for the changes since the certificate."""
+    why = []
+    if ran.get("full"):
+        why.append(
+            "These changes touch shared ground, only a full run can vouch for them: " + "; ".join(ran["full"][:3])
+        )
+    if not ran.get("passed"):
+        why.append("The targeted tests were not green.")
+    if not ran.get("where"):
+        why.append(NOT_CLEAN)
+    planned = sorted(f for f in ran.get("files", []) if not f.startswith(GENERATED))
+    if planned != sorted(_code_since(cert["commit"], root)):  # the plan was made for exactly these changes
+        why.append("The plan does not belong to the changes since the certificate: run crissp/check.sh again.")
+    if _changes(root):
+        why.append("There are uncommitted changes: commit them and run crissp/check.sh again.")
+    return why
+
+
 def advance(ran: dict, root: Path | None = None, results: Path | None = None) -> list[str]:
     """After crissp/check.sh ran its plan green: the certificate moves to HEAD. `ran` is the plan it carried out (impact.plan)
     plus {"passed": true}. Returns why not; empty means the certificate is now about HEAD."""
@@ -186,29 +218,7 @@ def advance(ran: dict, root: Path | None = None, results: Path | None = None) ->
         return ["No full run to build on: run crissp/check-all.sh first."]
     if interrupted(cert, results):
         return [INTERRUPTED]
-    why = []
-    if cert["changes"] or cert["changed_during_run"]:
-        why.append("The last full run was not valid (changes before or during the run): run crissp/check-all.sh.")
-    red = [k for k, v in cert["steps"].items() if v != "passed"] + [n for n in needed(root) if n not in cert["steps"]]
-    if red:
-        why.append("The last full run was not green (" + ", ".join(red) + "): run crissp/check-all.sh.")
-    if ran.get("full"):
-        why.append(
-            "These changes touch shared ground, only a full run can vouch for them: " + "; ".join(ran["full"][:3])
-        )
-    if not ran.get("passed"):
-        why.append("The targeted tests were not green.")
-    if not ran.get("where"):
-        why.append(NOT_CLEAN)
-    if not cert.get("where"):
-        why.append("The last full run was not a clean one: run crissp/check-all.sh.")
-    planned = sorted(f for f in ran.get("files", []) if not f.startswith(GENERATED))
-    if planned != sorted(
-        _code_since(cert["commit"], root)
-    ):  # the plan was made for exactly these changes, nothing since
-        why.append("The plan does not belong to the changes since the certificate: run crissp/check.sh again.")
-    if _changes(root):
-        why.append("There are uncommitted changes: commit them and run crissp/check.sh again.")
+    why = _run_faults(cert, root) + _plan_faults(ran, cert, root)
     if why:
         return why
     head = _head(root)

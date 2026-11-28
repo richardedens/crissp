@@ -1,7 +1,8 @@
 """No vague red (F-178): every failing step says one next action, and after two failed tries it says to stop.
 
     action(step, log)          the one next thing to do, read from the step's log: the first failing test, the first
-                               file:line a tool names (ruff, ESLint, the gate's uncovered line, a scan's finding), else
+                               file:line a tool names (ruff, ESLint, the gate's uncovered line, a scan's finding), the function
+                               the quality ratchet names, else
                                "stop and ask the product owner"
     strike(results, step, ok)  how many times in a row the step failed (results/strikes.json; a pass clears it)
 
@@ -19,6 +20,7 @@ STOP_AFTER = 2
 _TEST = re.compile(r"^FAILED (\S+?)::(\S+)", re.MULTILINE)
 _UNCOVERED = re.compile(r"✗ (\S+:\d+): (changed line not covered|.*not covered.*)$", re.MULTILINE)
 _AT = re.compile(r"^\s*(?:-\s+)?([\w./-]+\.\w+):(\d+)(?::\d+)?:?\s+(.+)$", re.MULTILINE)
+_WORSE = re.compile(r"^REGRESSION (([\w./-]+)::(\S+) .+)$", re.MULTILINE)  # the quality ratchet
 _HELD = re.compile(r"^\s+(?:-|✗) (.+)$", re.MULTILINE)  # what the hook, the check and the audit hold, one per line
 FIX = "fix the code, never the test, the lint or the gate's settings"
 ASK = "stop and ask the product owner: crissp found no one place to fix"
@@ -32,6 +34,12 @@ def action(key: str, log: str) -> str:
     uncovered = _UNCOVERED.search(log)
     if uncovered:
         return f"cover {uncovered.group(1)} with a test of what it does (a pragma does not count)"
+    worse = _WORSE.search(log)
+    if worse:
+        return (
+            f"simplify {worse.group(3)} in {worse.group(2)} (split it, remove the copy): {worse.group(1).strip()[:160]}; "
+            "never accept the numbers to get green"
+        )
     at = _AT.search(log)
     if at:
         return f"{at.group(1)}:{at.group(2)}: {at.group(3).strip()[:160]}: {FIX}"

@@ -326,6 +326,6 @@ def test_only_a_clean_run_is_graded(tmp_path):
     assert release.check(root, results) == [release.NOT_CLEAN]
     ran = {"files": [], "full": [], "passed": True}
     assert release.advance(ran, root, results) == [
-        release.NOT_CLEAN,
         "The last full run was not a clean one: run crissp/check-all.sh.",
+        release.NOT_CLEAN,
     ]

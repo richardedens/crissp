@@ -221,27 +221,10 @@ def apply_accepted(findings: list[dict], accepted: dict, on: datetime.date) -> t
         for why, n in copied.items()
     ]
     for r in accepted.get("accepted", []):
-        name = f"accepted risk {r.get('id', '?')} ({r.get('package', '?')})"
-        if not all(str(r.get(k) or "").strip() for k in NEEDED):
-            problems.append(f"{name} needs id, package, why, by, since and until")
-            continue
-        if _reason(r) in copied:
-            continue
-        if "image" in r and (not isinstance(r["image"], str) or not r["image"].strip() or "*" in r["image"]):
-            problems.append(f"{name}: image names one image (one entry per image), not {r['image']!r}")
-            continue
-        try:
-            since, until = _date(r["since"]), _date(r["until"])
-        except ValueError:
-            problems.append(f"{name}: dates are YYYY-MM-DD")
-            continue
-        if until < since:
-            problems.append(f"{name} ends before it starts")
-        elif (until - since).days > MAX_DAYS:
-            problems.append(f"{name}: an acceptance lasts at most {MAX_DAYS} days")
-        elif until < on:
-            problems.append(f"{name} expired on {until}: fix it or accept it again")
-        else:
+        why = None if _reason(r) in copied and _complete(r) else risk_problem(r, on)
+        if why:
+            problems.append(f"accepted risk {r.get('id', '?')} ({r.get('package', '?')}){why}")
+        elif _reason(r) not in copied:
             valid.append(r)
     out, unscoped = [], {}
     for f in findings:
@@ -253,6 +236,29 @@ def apply_accepted(findings: list[dict], accepted: dict, on: datetime.date) -> t
         for r in unscoped.values()
     ]
     return out, problems
+
+
+def _complete(r: dict) -> bool:
+    return all(str(r.get(k) or "").strip() for k in NEEDED)
+
+
+def risk_problem(r: dict, on: datetime.date) -> str | None:
+    """What is wrong with one acceptance (said after its name), or None when it holds on that day."""
+    if not _complete(r):
+        return " needs id, package, why, by, since and until"
+    if "image" in r and (not isinstance(r["image"], str) or not r["image"].strip() or "*" in r["image"]):
+        return f": image names one image (one entry per image), not {r['image']!r}"
+    try:
+        since, until = _date(r["since"]), _date(r["until"])
+    except ValueError:
+        return ": dates are YYYY-MM-DD"
+    if until < since:
+        return " ends before it starts"
+    if (until - since).days > MAX_DAYS:
+        return f": an acceptance lasts at most {MAX_DAYS} days"
+    if until < on:
+        return f" expired on {until}: fix it or accept it again"
+    return None
 
 
 COPIED = 3  # F-176: this many acceptances with one reason are a reason copied, not one written per risk

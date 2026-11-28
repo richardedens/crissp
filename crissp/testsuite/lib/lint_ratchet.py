@@ -161,17 +161,25 @@ def exceptions(root: Path) -> tuple[list[dict], list[str]]:
     out, problems = [], []
     for n, entry in enumerate(entries, 1):
         entry = entry if isinstance(entry, dict) else {}
-        missing = [k for k in NEEDED if not isinstance(entry.get(k), str) or not entry[k].strip()]
-        if missing:
-            problems.append(f"{EXCEPTIONS}: exception {n} lacks {', '.join(missing)}, so it switches nothing off")
-        elif not DATE.fullmatch(entry["since"].strip()):
-            problems.append(f"{EXCEPTIONS}: exception {n} ({entry['rule']}): since is a date, YYYY-MM-DD")
+        why = entry_problem(n, entry)
+        if why:
+            problems.append(why)
         else:
             out.append(
                 {k: entry[k].strip() for k in NEEDED}
                 | {k: entry[k].strip() for k in OPTIONAL if isinstance(entry.get(k), str) and entry[k].strip()}
             )
     return out, problems
+
+
+def entry_problem(n: int, entry: dict) -> str | None:
+    """Why exception n switches nothing off, or None."""
+    missing = [k for k in NEEDED if not isinstance(entry.get(k), str) or not entry[k].strip()]
+    if missing:
+        return f"{EXCEPTIONS}: exception {n} lacks {', '.join(missing)}, so it switches nothing off"
+    if not DATE.fullmatch(entry["since"].strip()):
+        return f"{EXCEPTIONS}: exception {n} ({entry['rule']}): since is a date, YYYY-MM-DD"
+    return None
 
 
 def without(findings: list[dict], off: list[dict]) -> tuple[list[dict], dict[str, int]]:
