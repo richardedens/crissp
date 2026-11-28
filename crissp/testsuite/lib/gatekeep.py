@@ -212,6 +212,56 @@ def since(root: Path, base: str) -> list[tuple[str, bytes | None, bytes | None]]
     return [(n, _blob(root, f"{base}:{n}"), _blob(root, f"HEAD:{n}")) for n in names]
 
 
+# --- crissp's own writes: crissp init and crissp repair ---
+
+SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__"}
+
+
+def gate_files(root: Path) -> dict[str, bytes]:
+    """Every gate file the project has now, by its content: git's list (tracked and new, the ignored ones left out),
+    else every file but the usual tool folders (a folder that has no git yet)."""
+    root = Path(root)
+    done = _git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    if done.returncode == 0:
+        names = [n for n in done.stdout.decode(errors="replace").split("\0") if n]
+    else:
+        names = []
+        for folder, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d not in SKIP]
+            names += [str(Path(folder, f).relative_to(root)) for f in files]
+    return {n: (root / n).read_bytes() for n in names if gate_of(n) and (root / n).is_file()}
+
+
+def vouch(root: Path, before: dict[str, bytes], by: str, now=None) -> list[str]:
+    """F-176: what crissp itself writes needs no product owner. Each gate file crissp init or repair wrote is recorded
+    as crissp's (approvals.json, by crissp), but only when what was there before was no unapproved loosening: not
+    there, as committed, or approved. A loosening an agent made before running crissp stays the product owner's."""
+    mine = [
+        rel
+        for rel, content in gate_files(root).items()
+        if before.get(rel) != content
+        and (rel not in before or before[rel] == _blob(Path(root), f"HEAD:{rel}") or approved(root, rel, before[rel]))
+    ]
+    if mine:
+        record(root, [(rel, (Path(root) / rel).read_bytes()) for rel in mine], f"written by {by}", by, now)
+    return mine
+
+
+def record(root: Path, files: list[tuple[str, bytes | None]], why: str, by: str, now=None) -> list[dict]:
+    """The approvals of these contents (None: the file's removal), one per file: the newest."""
+    at = (now or datetime.datetime.now)().astimezone().isoformat(timespec="seconds")
+    names = {rel for rel, _ in files}
+    new = [
+        {"file": rel, "sha256": sha(data) if data is not None else "", "why": why, "by": by, "at": at}
+        for rel, data in files
+    ]
+    target = Path(root) / APPROVALS
+    target.parent.mkdir(parents=True, exist_ok=True)
+    kept = [a for a in approvals(root) if a.get("file") not in names]
+    target.write_text(json.dumps({"approvals": kept + new}, indent=1, ensure_ascii=False) + "\n")
+    return new
+
+
 # --- crissp approve ---
 
 
@@ -248,16 +298,8 @@ def approve(root: Path, files: list[str], why: str, ask=tty_yes, now=None, out=s
     if not ask(f"Approve, as the product owner, these changes to the gates:\n{listing}Why: {why}\nType approve: "):
         print("Not approved: crissp approve needs the product owner at a terminal (it reads /dev/tty).", file=out)
         return 1
-    at = (now or datetime.datetime.now)().astimezone().isoformat(timespec="seconds")
     by = who(root)
-    kept = [a for a in approvals(root) if a.get("file") not in {rel for rel, _ in rels}]
-    new = [
-        {"file": rel, "sha256": sha(p.read_bytes()) if p.exists() else "", "why": why.strip(), "by": by, "at": at}
-        for rel, p in rels
-    ]
-    target = Path(root) / APPROVALS
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps({"approvals": kept + new}, indent=1, ensure_ascii=False) + "\n")
+    new = record(root, [(rel, p.read_bytes() if p.exists() else None) for rel, p in rels], why.strip(), by, now)
     for a in new:
         print(f"approved {a['file']} ({a['sha256'][:12] or 'removed'}) by {by}: {a['why']}", file=out)
     print(f"Commit {APPROVALS} with the change.", file=out)

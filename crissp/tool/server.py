@@ -917,6 +917,21 @@ def images(root: Path, args: dict, reachable=None) -> str:
     return "\n".join(lines)
 
 
+HANDLERS = {
+    "stage": lambda root, args: stage(root, args),
+    "backlog": lambda root, args: backlog(root, args),
+    "finding": lambda root, args: finding(root, args),
+    "decision": lambda root, args: decision(root, args),
+    "epic": lambda root, args: epic(root, args),
+    "feature": lambda root, args: feature(root, args),
+    "item": lambda root, args: item(root, args),
+    "run": lambda root, args: run(root, args),
+    "status": lambda root, args: status(root, args),
+    "dashboard": lambda root, args: dashboard(root, args),
+    "images": lambda root, args: images(root, args),
+}  # by name at call time, so a test's stand-in for one is the one called
+
+
 def call(root: Path, name: str, args: dict) -> dict:
     """A tool's answer as MCP content; a wrong question is an answer that says so (isError), never a crash. F-170: when
     the project's pin moved after this server started (an upgrade), every answer says to restart it, and nothing runs
@@ -927,28 +942,8 @@ def call(root: Path, name: str, args: dict) -> dict:
     try:
         if name == "brief":
             text = brief(root)
-        elif name == "stage":
-            text = stage(root, args)
-        elif name == "backlog":
-            text = backlog(root, args)
-        elif name == "finding":
-            text = finding(root, args)
-        elif name == "decision":
-            text = decision(root, args)
-        elif name == "epic":
-            text = epic(root, args)
-        elif name == "feature":
-            text = feature(root, args)
-        elif name == "item":
-            text = item(root, args)
-        elif name == "run":
-            text = run(root, args)
-        elif name == "status":
-            text = status(root, args)
-        elif name == "dashboard":
-            text = dashboard(root, args)
-        elif name == "images":
-            text = images(root, args)
+        elif name in HANDLERS:
+            text = HANDLERS[name](root, args)
         else:
             raise ValueError(f"unknown tool {name}")
     except (LookupError, ValueError) as err:

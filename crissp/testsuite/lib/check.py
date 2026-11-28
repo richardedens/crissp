@@ -136,6 +136,15 @@ def say_plan(p: dict, since: str, out, spread_over: list[str] = ()) -> None:
         )
 
 
+def say_loosened(root: Path, since: str, out) -> list[str]:
+    """F-176: every gate loosened since the last green state without the product owner's approval, said (crissp's own
+    checkout is held by its review instead)."""
+    loosened = [] if guards.is_engine(root) else gatekeep.check(root, gatekeep.since(root, since))
+    for line in loosened:
+        print(f"  ✗ {line}", file=out)
+    return loosened
+
+
 def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None) -> int:
     out = out or sys.stdout
     err = err or sys.stderr
@@ -172,13 +181,11 @@ def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None)
             print(f"The plan could not be made: {getattr(e, 'stderr', '') or e}".strip(), file=err)
             return 2
         say_plan(p, since, out, spread(conf, p["suites"], root, dict(os.environ)))
-        loosened = [] if guards.is_engine(root) else gatekeep.check(root, gatekeep.since(root, since))  # F-176
-        for line in loosened:
-            print(f"  ✗ {line}", file=out)
+        loosened = say_loosened(root, since, out)
         if p["full"]:
             return 3
         if plan_only:
-            return 1 if loosened else 0
+            return int(bool(loosened))
         ok = not loosened
         for _check in p["light"]:  # the one light check: the release notes
             problems = impact.check_release_notes(root)

@@ -232,20 +232,28 @@ def apply_accepted(findings: list[dict], accepted: dict, on: datetime.date) -> t
             problems.append(f"{name} expired on {until}: fix it or accept it again")
         else:
             valid.append(r)
-    out, said = [], set()
+    out, unscoped = [], {}
     for f in findings:
-        same = [r for r in valid if r["package"] == f["package"] and r["id"] in (f["id"], *f["aliases"])]
-        on_image = str(f.get("target", "")).startswith("image ")
-        hit = next((r for r in same if not on_image or holds_for(r, f["target"])), None)
-        for r in same if on_image and hit is None else []:
-            if not r.get("image") and r["id"] not in said:  # F-174: an image's CVE is accepted for that image only
-                said.add(r["id"])
-                problems.append(
-                    f"accepted risk {r['id']} ({r['package']}) is found in an image: name the image it holds for "
-                    "(image), one entry per image"
-                )
+        hit = accepted_by(f, valid, unscoped)
         out.append({**f, "blocks": False, "accepted": f"{hit['by']} until {hit['until']}: {hit['why']}"} if hit else f)
+    problems += [
+        f"accepted risk {r['id']} ({r['package']}) is found in an image: name the image it holds for (image), one "
+        "entry per image"
+        for r in unscoped.values()
+    ]
     return out, problems
+
+
+def accepted_by(finding: dict, valid: list[dict], unscoped: dict) -> dict | None:
+    """The acceptance that holds for a finding. F-174: an image's finding only by one that names the image; one that
+    names none is kept in unscoped (by id), to be said."""
+    same = [r for r in valid if r["package"] == finding["package"] and r["id"] in (finding["id"], *finding["aliases"])]
+    if not str(finding.get("target", "")).startswith("image "):
+        return same[0] if same else None
+    hit = next((r for r in same if holds_for(r, finding["target"])), None)
+    if hit is None:
+        unscoped.update({r["id"]: r for r in same if not r.get("image")})
+    return hit
 
 
 def holds_for(risk: dict, target: str) -> bool:
@@ -428,7 +436,7 @@ def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> d
             problems.append(f"{label}: {path} is not there")
         return False
 
-    python = str(guards.python(root) or conf.get("python") or PYTHON)  # F-173: the project's one Python first
+    python = project_python(root, conf)
     for req in [r for r in conf.get("pip", []) if there(f"pip-audit {r}", r)]:
         # resolved first (every transitive package, pinned), then audited as is: no throwaway environment, no pip run
         with tempfile.TemporaryDirectory(prefix="audit-") as tmp:
@@ -499,10 +507,7 @@ def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> d
     for target in configs if trivy_bin else []:
         scan(f"trivy config {target}", [*trivy("config"), "--format", "json", target], root, from_trivy, target)
     found = scan_images(root, conf, run, problems, scan, roles, trivy("image")) if trivy_bin else []
-    built = guards.found(root, conf)[1]  # a compose file's own images: the product's
-    problems += guards.python_problems(root, conf, found_images)  # F-173
-    problems += guards.image_problems(root, conf, found_images, built)  # F-172
-    problems += [f"{f}: crissp's own file; `crissp repair --yes` puts it back" for f in guards.drift(root, ENGINE)]
+    problems += rule_problems(root, conf, found_images)
     if not skip and not any(conf.get(k) for k in ("pip", "npm", "fs", "config", "dockerfiles", "images")):
         problems.append("nothing to audit: name what to scan in crissp/testsuite/suites.json (audit)")
     return _report(
@@ -516,6 +521,22 @@ def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> d
         absent=absent,
         images=found,
     )
+
+
+def project_python(root: Path, conf: dict) -> str:
+    """F-173: the project's one Python (suites.json python), else the audit's own, else crissp's default."""
+    return str(guards.python(root) or conf.get("python") or PYTHON)
+
+
+def rule_problems(root: Path, conf: dict, image_list: list[str]) -> list[str]:
+    """The project's rules, held by the full run too: one Python (F-173), the image policy (F-172; a compose file's
+    own images are the product's), crissp's own files (F-171)."""
+    built = guards.found(root, conf)[1]
+    return [
+        *guards.python_problems(root, conf, image_list),
+        *guards.image_problems(root, conf, image_list, built),
+        *(f"{f}: crissp's own file; `crissp repair --yes` puts it back" for f in guards.drift(root, ENGINE)),
+    ]
 
 
 TEST_FAKE = (
@@ -1066,7 +1087,7 @@ def licenses_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict,
                     "compile",
                     "--quiet",
                     "--python-version",
-                    guards.python(root) or conf.get("python", PYTHON),
+                    project_python(root, conf),
                     place,
                     "-o",
                     str(resolved),

@@ -66,6 +66,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import gatekeep  # F-176: what repair writes into the gates is crissp's own
 import guards  # F-171 to F-175: crissp's own files, the one Python, the images, the agents' guard
 import hook  # F-50: the lint before every commit, shared with crissp init
 import level  # F-160 to F-162: the template's steps, every stale pin, scans the project runs itself
@@ -863,13 +864,23 @@ def main(argv: list[str], env: dict, lint=lint_start.start) -> int:
     version = env.get("CRISSP_VERSION")
     fixes, yes = find(root, version, vibe.home(env)), argv == ["--yes"]
     print(f"crissp repair: {len(fixes)} out of place." if fixes else "crissp repair: nothing out of place.")
+    # crissp's own checkout is held by its review, not by approvals
+    before = gatekeep.gate_files(root) if yes and brought_in(root) else None
     for r in fixes:
         print(f"  {r.key:<10} {r.what}")
         if yes:
             r.do()
     if yes:
         write_lint_baselines(root, env, lint)
+    if before is not None:
+        gatekeep.vouch(root, before, f"crissp repair {version or ''}".strip())  # F-176: its own writes are crissp's
     left = older(root, version) + needs(root)
+    say_after(fixes, yes, left)
+    return 0 if yes or not (fixes or left) else 1
+
+
+def say_after(fixes: list[Repair], yes: bool, left: list[str]) -> None:
+    """What needs the product owner, what was done, and (F-170) to restart the sessions when a pin moved."""
     if left:
         print("Needs you:")
         for line in left:
@@ -880,7 +891,6 @@ def main(argv: list[str], env: dict, lint=lint_start.start) -> int:
             print(RESTART)
     elif fixes:
         print("crissp repair --yes puts them in place. Nothing is committed.")
-    return 0 if yes or not (fixes or left) else 1
 
 
 if __name__ == "__main__":  # pragma: no cover — run by the crissp command (crissp repair); main() is tested

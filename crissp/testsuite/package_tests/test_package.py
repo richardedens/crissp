@@ -111,14 +111,15 @@ def test_the_wheel_carries_the_licences_and_the_engine_but_no_project_data(wheel
 
 
 def test_crissp_says_its_version(crissp, tmp_path):
-    said = run([str(crissp), "--version"], tmp_path)
+    own = {k: v for k, v in os.environ.items() if k != "CRISSP_ROOT"}  # the project is the folder it runs in
+    said = run([str(crissp), "--version"], tmp_path, own)
     assert said.stdout.strip() == f"crissp {VERSION}" and said.stderr == ""
     # F-170: in a project that pins another crissp, it says so loudly (on stderr: the hook compares stdout)
     (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {"crissp": {"args": ["crissp==0.0.1", "mcp"]}}}))
-    said = run([str(crissp), "--version"], tmp_path)
+    said = run([str(crissp), "--version"], tmp_path, own)
     assert said.stdout.strip() == f"crissp {VERSION}"
     assert f"!! crissp: crissp {VERSION} is running, but this project pins crissp==0.0.1" in said.stderr
-    report = run([str(crissp), "version"], tmp_path, {**os.environ, "CRISSP_OFFLINE": "1"}).stdout
+    report = run([str(crissp), "version"], tmp_path, {**own, "CRISSP_OFFLINE": "1"}).stdout
     assert report.startswith(f"crissp {VERSION} (running: ") and "project pin: crissp==0.0.1" in report
 
 

@@ -141,35 +141,45 @@ def python_problems(root: Path, conf: dict, image_list: list[str]) -> list[str]:
     want = python(root)
     if want is None:
         return []
-    out = []
-    for image in image_list:
-        name, tag = split(image)[1:3]
-        if name.rsplit("/", 1)[-1] == "python" and _minor(tag or "") not in (None, want):
-            out.append(f"{image}: Python {_minor(tag)}, the project's is {want}")
     root = Path(root)
-    for pyproject in sorted(root.glob("**/pyproject.toml")):
-        if "node_modules" in pyproject.parts or any(p.startswith(".") for p in pyproject.relative_to(root).parts):
-            continue
-        try:
-            data = tomllib.loads(pyproject.read_text())
-        except (OSError, tomllib.TOMLDecodeError):
-            continue
-        rel = pyproject.relative_to(root)
-        needs = str((data.get("project") or {}).get("requires-python") or "")
-        if needs and _minor(needs) != want:
-            out.append(f"{rel}: requires-python {needs!r}, the project's Python is {want}")
-        target = str(((data.get("tool") or {}).get("ruff") or {}).get("target-version") or "")
-        if target and target != "py" + want.replace(".", ""):
-            out.append(f"{rel}: [tool.ruff] target-version {target!r}, the project's Python is {want}")
-    for pin in sorted(root.glob("**/.python-version")):
-        if "node_modules" in pin.parts:
-            continue
+    out = [
+        f"{image}: Python {_minor(tag)}, the project's is {want}"
+        for image, name, tag in ((i, *split(i)[1:3]) for i in image_list)
+        if name.rsplit("/", 1)[-1] == "python" and _minor(tag or "") not in (None, want)
+    ]
+    for pyproject in _own(root, "pyproject.toml"):
+        out += _pyproject_problems(root, pyproject, want)
+    for pin in _own(root, ".python-version"):
         have = pin.read_text().strip()
         if have and _minor(have) != want:
             out.append(f"{pin.relative_to(root)}: {have!r}, the project's Python is {want}")
     if conf.get("python") and str(conf["python"]) != want:
         out.append(f"{SUITES}: audit.python {conf['python']!r}, the project's Python is {want} (`python`)")
     return [f"{line} ({SUITES} `python`: one version everywhere)" for line in out]
+
+
+def _own(root: Path, name: str) -> list[Path]:
+    """The project's own files of this name: not in node_modules or a dot folder (.venv, .tox, .git)."""
+    return [
+        p
+        for p in sorted(root.glob(f"**/{name}"))
+        if "node_modules" not in p.parts and not any(part.startswith(".") for part in p.relative_to(root).parts[:-1])
+    ]
+
+
+def _pyproject_problems(root: Path, pyproject: Path, want: str) -> list[str]:
+    try:
+        data = tomllib.loads(pyproject.read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        return []
+    rel, out = pyproject.relative_to(root), []
+    needs = str((data.get("project") or {}).get("requires-python") or "")
+    if needs and _minor(needs) != want:
+        out.append(f"{rel}: requires-python {needs!r}, the project's Python is {want}")
+    target = str(((data.get("tool") or {}).get("ruff") or {}).get("target-version") or "")
+    if target and target != "py" + want.replace(".", ""):
+        out.append(f"{rel}: [tool.ruff] target-version {target!r}, the project's Python is {want}")
+    return out
 
 
 # --- F-172: the images ---
@@ -379,46 +389,64 @@ def verdict(event: dict, root: Path) -> tuple[str, str] | None:
     if not isinstance(args, dict):
         return None
     if WRITE_TOOLS.match(name):
-        rel = relative(str(args.get("file_path") or args.get("path") or args.get("notebook_path") or ""), root)
-        if not rel or rel.startswith(".."):
-            return None
-        use = tools_only(rel)
-        if use:
-            return "deny", f"{rel} is not written by hand: {use}."
-        why = ask_first(rel)
-        if why:
-            return "ask", (
-                f"{rel} is {why}: the product owner says yes first, and a commit that loosens a gate "
-                "needs their `crissp approve`."
-            )
-        return None
-    if not SHELL_TOOLS.match(name):
-        return None
-    command = str(args.get("command") or "")
-    if DATA_LOSS.search(command):
-        return "deny", (
-            "this deletes data (volumes or images): only the product owner runs it. Ask them, with what "
-            "it deletes; `docker compose down` without -v keeps the data."
-        )
-    if APPROVE.search(command):
-        return "deny", (
-            "approving a change to the gates is the product owner's, at their own terminal: tell them what "
-            "you changed and why, and let them run `crissp approve`."
-        )
-    if ENGINE_RUN.search(command):
-        return "deny", (
-            "this runs crissp's engine by hand: use the crissp tools (run, status, brief, stage, images) "
-            "or the crissp command (`crissp check`, `crissp repair`), the version the project pins."
-        )
-    if WRITES.search(command):
-        touched = [rel for rel in _paths_in(command, root) if tools_only(rel) or ask_first(rel)]
-        if touched:
-            use = tools_only(touched[0])
-            return "deny", (
-                f"this shell command writes {touched[0]}: "
-                + (f"{use}." if use else "edit it with your file tools, so the product owner sees and approves it.")
-            )
+        return file_verdict(str(args.get("file_path") or args.get("path") or args.get("notebook_path") or ""), root)
+    if SHELL_TOOLS.match(name):
+        return shell_verdict(str(args.get("command") or ""), root)
     return None
+
+
+def file_verdict(path: str, root: Path) -> tuple[str, str] | None:
+    """An agent's file tool writing this path."""
+    rel = relative(path, root)
+    if not rel or rel.startswith(".."):
+        return None
+    use = tools_only(rel)
+    if use:
+        return "deny", f"{rel} is not written by hand: {use}."
+    why = ask_first(rel)
+    if why:
+        return "ask", (
+            f"{rel} is {why}: the product owner says yes first, and a commit that loosens a gate "
+            "needs their `crissp approve`."
+        )
+    return None
+
+
+REFUSED = (
+    (
+        DATA_LOSS,
+        "this deletes data (volumes or images): only the product owner runs it. Ask them, with what "
+        "it deletes; `docker compose down` without -v keeps the data.",
+    ),
+    (
+        APPROVE,
+        "approving a change to the gates is the product owner's, at their own terminal: tell them what "
+        "you changed and why, and let them run `crissp approve`.",
+    ),
+    (
+        ENGINE_RUN,
+        "this runs crissp's engine by hand: use the crissp tools (run, status, brief, stage, images) "
+        "or the crissp command (`crissp check`, `crissp repair`), the version the project pins.",
+    ),
+)
+
+
+def shell_verdict(command: str, root: Path) -> tuple[str, str] | None:
+    """An agent's shell command: refused when it deletes data, approves a gate, runs the engine by hand, or writes
+    into what crissp or the product owner owns."""
+    why = next((why for pattern, why in REFUSED if pattern.search(command)), None)
+    if why:
+        return "deny", why
+    touched = (
+        [rel for rel in _paths_in(command, root) if tools_only(rel) or ask_first(rel)] if WRITES.search(command) else []
+    )
+    if not touched:
+        return None
+    use = tools_only(touched[0])
+    return "deny", (
+        f"this shell command writes {touched[0]}: "
+        + (f"{use}." if use else "edit it with your file tools, so the product owner sees and approves it.")
+    )
 
 
 def _paths_in(command: str, root: Path) -> list[str]:

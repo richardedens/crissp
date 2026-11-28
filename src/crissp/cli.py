@@ -71,6 +71,7 @@ lint_start = engine_module("lint_start")  # F-155: the lint baseline of every fr
 upgrade = engine_module("upgrade")  # F-145: the steps a newer crissp brings, also used by repair
 pin = engine_module("pin")  # F-170: the one pin (.mcp.json) and what to say when the running crissp is another
 guards = engine_module("guards")  # F-171 to F-175: what an agent may not change on its own, and the agents' guard
+gatekeep = engine_module("gatekeep")  # F-176: what crissp init writes into the gates is crissp's own
 
 
 def find_root(start: Path, env: dict) -> Path:
@@ -199,30 +200,21 @@ def init(root: Path, args, env: dict, out=None, ask=input) -> int:
     ).strip().lower() not in ("y", "yes"):
         print("Nothing changed.", file=out)
         return 1
+    before = gatekeep.gate_files(root)
     if not args.no_git and not (root / ".git").exists():
         if not shutil.which("git"):
             print("git is not installed: install it, or pass --no-git.", file=out)
             return 2
         subprocess.run(["git", "init", "-q", str(root)], check=True)
         print(f"git init: {root}", file=out)
-    made, kept = [], []
-    for src, dst, placeholders in plan_init(root, values, deploy=not args.no_deploy):
-        rel = dst.relative_to(root)
-        if dst.exists():
-            kept.append(str(rel))
-            continue
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        if placeholders:
-            dst.write_text(fill(src.read_text(), values))
-        else:
-            shutil.copyfile(src, dst)
-        shutil.copymode(src, dst)
-        made.append(str(rel))
+    made, kept = make_files(root, values, deploy=not args.no_deploy)
     if merge_ignore(root / ".gitignore", (TEMPLATE / "gitignore.crissp").read_text()):
         made.append(".gitignore (rules added)")
     made += add_new_steps(root)
     made += lint_baseline(root, env)
     made += guard_files(root)
+    if gatekeep.vouch(root, before, f"crissp init {__version__}"):  # its own gate files need no approval of yours
+        made.append(f"{gatekeep.APPROVALS} (crissp's own gate files)")
     confirm = (lambda q: True) if args.yes else (lambda q: ask(q).strip().lower() in ("", "y", "yes"))
     print(hook_note(root), file=out)
     print(vibe_note(root, env, confirm), file=out)  # F-24/F-25: Vibe loads project-local config only in trusted folders
@@ -249,6 +241,24 @@ def init(root: Path, args, env: dict, out=None, ask=input) -> int:
         file=out,
     )
     return 0
+
+
+def make_files(root: Path, values: dict, deploy: bool) -> tuple[list[str], list[str]]:
+    """The template's files that are not there yet (made, filled in), and the ones that are (kept as they are)."""
+    made, kept = [], []
+    for src, dst, placeholders in plan_init(root, values, deploy=deploy):
+        rel = dst.relative_to(root)
+        if dst.exists():
+            kept.append(str(rel))
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if placeholders:
+            dst.write_text(fill(src.read_text(), values))
+        else:
+            shutil.copyfile(src, dst)
+        shutil.copymode(src, dst)
+        made.append(str(rel))
+    return made, kept
 
 
 def guard_files(root: Path) -> list[str]:
@@ -401,6 +411,23 @@ def split(argv: list[str]) -> tuple[list[str], list[str]]:
     return argv, []
 
 
+def quiet(command: str, root: Path, passed: list[str], env: dict) -> int:
+    """The commands that say no versions first: guard (every tool call of an agent: no stderr, no network), approve
+    (F-176: at the product owner's own terminal, it reads /dev/tty) and version (it is the version talk)."""
+    if command == "guard":
+        return guard(root)
+    if command == "approve":
+        return subprocess.run(
+            [sys.executable, str(ENGINE / "testsuite" / "lib" / "gatekeep.py"), *passed],
+            cwd=root,
+            env=engine_env(root, env),
+            check=False,
+        ).returncode
+    newest = None if env.get("CRISSP_OFFLINE") else pin.latest(env)
+    print(pin.report(__version__, running_from(), root, env, newest))
+    return 0
+
+
 def main(argv: list[str] | None = None, env: dict | None = None) -> int:
     env = dict(os.environ if env is None else env)
     own, passed = split(dashes(sys.argv[1:] if argv is None else argv))
@@ -414,19 +441,8 @@ def main(argv: list[str] | None = None, env: dict | None = None) -> int:
         say_versions(root, env)
         return init(root, args, env)
     root = Path(args.root).resolve() if args.root else find_root(Path(os.getcwd()).resolve(), env)
-    if args.command == "guard":  # every tool call: no version talk on stderr, no network
-        return guard(root)
-    if args.command == "approve":  # F-176: at the product owner's own terminal (it reads /dev/tty)
-        return subprocess.run(
-            [sys.executable, str(ENGINE / "testsuite" / "lib" / "gatekeep.py"), *passed],
-            cwd=root,
-            env=engine_env(root, env),
-            check=False,
-        ).returncode
-    if args.command == "version":
-        newest = None if env.get("CRISSP_OFFLINE") else pin.latest(env)
-        print(pin.report(__version__, running_from(), root, env, newest))
-        return 0
+    if args.command in ("guard", "approve", "version"):
+        return quiet(args.command, root, passed, env)
     say_versions(root, env)
     if args.command == "dashboard":
         return run_script(root, "test.sh", ["--dashboard"], env)

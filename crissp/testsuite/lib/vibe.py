@@ -138,8 +138,14 @@ def pinned(text: str, root: PurePath) -> bool:
         and _key(env.get("CRISSP_ROOT", "")) == _key(root)
         and bool(env.get("PATH"))
         and steady(str(env["PATH"])) == str(env["PATH"])  # F-170: no older crissp from uv's cache on its PATH
-        and all(  # F-175: Vibe's own tools ask before they write the product owner's files
-            set(guards.VIBE_ASK) <= set(((data.get("tools") or {}).get(tool) or {}).get("sensitive_patterns") or [])
-            for tool in ("write_file", "edit")
-        )
+        and asks_first(data)
+    )
+
+
+def asks_first(data: dict) -> bool:
+    """F-175: Vibe's own file tools ask before they write the product owner's files."""
+    tools = data.get("tools") or {}
+    return all(
+        set(guards.VIBE_ASK) <= set((tools.get(t) or {}).get("sensitive_patterns") or [])
+        for t in ("write_file", "edit")
     )

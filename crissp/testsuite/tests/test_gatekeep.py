@@ -223,3 +223,54 @@ def test_main_reads_the_files_and_the_reason(tmp_path, monkeypatch):
     assert calls == [(tmp_path.resolve(), ["a.toml", "b.json"], "because")]
     monkeypatch.setenv("CRISSP_ROOT", str(tmp_path))
     assert gatekeep.main(["--why"]) == 0 and calls[-1] == (tmp_path.resolve(), ["--why"], "")
+
+
+def test_what_crissp_init_and_repair_write_into_the_gates_is_crissps_own(tmp_path):
+    """F-176: a fresh project's first commit passes (init's own suites.json, git hook and agents' guard); a loosening
+    an agent made before crissp ran stays the product owner's."""
+    root = repo(tmp_path)
+    before = gatekeep.gate_files(root)
+    write(root / "crissp/testsuite/suites.json", '{"steps": []}\n')
+    write(root / ".claude/settings.json", "{}\n")
+    write(root / "app/backend/main.py", "print(1)\n")
+    at = lambda: datetime.datetime(2026, 11, 28, 16, 0, tzinfo=datetime.UTC)  # noqa: E731
+    assert gatekeep.vouch(root, before, "crissp init 0.2.3", now=at) == [
+        ".claude/settings.json",
+        "crissp/testsuite/suites.json",
+    ]
+    assert gatekeep.approvals(root)[0] == {
+        "file": ".claude/settings.json",
+        "sha256": gatekeep.sha(b"{}\n"),
+        "why": "written by crissp init 0.2.3",
+        "by": "crissp init 0.2.3",
+        "at": "2026-11-28T16:00:00+00:00",
+    }
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root)) == []
+    commit(root)
+    write(root / "crissp/testsuite/suites.json", '{"steps": [], "loose": true}\n')  # an agent, before repair
+    write(root / "app/backend/pyproject.toml", "[tool.ruff]\n")
+    before = gatekeep.gate_files(root)
+    write(root / "crissp/testsuite/suites.json", '{"steps": [{"key": "lint"}], "loose": true}\n')  # repair adds
+    write(root / ".claude/settings.json", '{"permissions": {}}\n')  # as committed before: crissp's
+    assert gatekeep.vouch(root, before, "crissp repair") == [".claude/settings.json"]
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root))[:2] == [
+        "app/backend/pyproject.toml changed (ruff, pytest and coverage settings)",
+        "crissp/testsuite/suites.json changed (every step crissp runs)",
+    ]
+    assert gatekeep.approve(root, ["crissp/testsuite/suites.json"], "ok", ask=lambda q: True, out=io.StringIO()) == 0
+    before = gatekeep.gate_files(root)
+    write(root / "crissp/testsuite/suites.json", "{}\n")
+    assert gatekeep.vouch(root, before, "crissp repair") == ["crissp/testsuite/suites.json"]  # was approved
+    assert gatekeep.vouch(root, gatekeep.gate_files(root), "crissp repair") == []  # nothing written
+
+
+def test_a_folder_without_git_has_its_gate_files_read_from_disk(tmp_path):
+    write(tmp_path / "pyproject.toml", "[tool.ruff]\n")
+    write(tmp_path / "node_modules/x/eslint.config.js", "x\n")
+    write(tmp_path / "app/frontend/eslint.config.mjs", "y\n")
+    assert gatekeep.gate_files(tmp_path) == {
+        "app/frontend/eslint.config.mjs": b"y\n",
+        "pyproject.toml": b"[tool.ruff]\n",
+    }
