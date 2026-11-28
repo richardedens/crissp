@@ -12,6 +12,7 @@ this run and results/steps.jsonl has each step's label and duration too. The cov
 A parallel step (E1-F1) gets WORKERS and WORKERS_WHY: how many workers this machine gives it, and the limit that
 decided it (lib/workers.py); the run prints them and steps.jsonl keeps them. Every step's pytest writes each test as
 it finishes into results/timing/ (CRISSP_TIMING_DIR, lib/pytest_plugin/crissp_timing.py): what /workers shows.
+F-178: a failed step says its one next action under it, and to stop and ask after two failed tries (lib/nextstep.py).
 """
 
 import json
@@ -23,6 +24,7 @@ from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ENGINE))
+import nextstep  # noqa: E402
 import project  # noqa: E402
 import workers  # noqa: E402
 
@@ -130,6 +132,17 @@ def clear(chosen: list[dict], results: Path) -> None:
         (results / name).unlink(missing_ok=True)
 
 
+def say_next(row: dict, results: Path, out) -> None:
+    """F-178: a failed step says its one next action, and after two failed tries in a row to stop and ask."""
+    ok = row["status"] == "passed"
+    count = nextstep.strike(results, row["key"], ok)
+    if not ok:
+        log = results / f"{row['key']}.log"
+        text = log.read_text(errors="replace") if log.is_file() else ""
+        for line in nextstep.said(row["key"], text, count):
+            print(line, file=out, flush=True)
+
+
 def main(argv: list[str], root: Path | None = None, runner=subprocess.run, out=None) -> int:
     out = out or sys.stdout
     root = root or project.root()
@@ -156,6 +169,7 @@ def main(argv: list[str], root: Path | None = None, runner=subprocess.run, out=N
         n = row.get("workers")
         spread = f", {n} worker{'s' if n != 1 else ''}" if n else ""
         print(f"{row['status']} ({row['seconds']}s{spread})", file=out, flush=True)
+        say_next(row, results, out)
         rows.append(row)
         with open(results / "steps.jsonl", "a") as f:
             f.write(json.dumps(row) + "\n")

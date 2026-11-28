@@ -10,7 +10,7 @@ folder is skipped, and crissp's lint helpers (frontend_lint, ruff_check) lint th
 crissp check and CI still lint everything. First (F-171 to F-173, lib/guards.py): crissp's own files unchanged, the
 project's one Python everywhere, every image pinned by digest from an allowed registry; any of them stops the commit.
 It writes no results: the checks still run every step. A red lint stops
-the commit; `git commit --no-verify` skips the hook once.
+the commit; skipping it (--no-verify) gets nothing past crissp check and CI, which run the same.
 
 The hook is on when the repository's core.hooksPath is .githooks. crissp init and crissp repair set it (turn_on), but
 only where it switches nothing off: not over a core.hooksPath of the project's own, nor over hooks in .git/hooks.
@@ -91,8 +91,9 @@ def run(root: Path, env: dict, runner=subprocess.run) -> int:
         red = _each(root, steps, paths, {**env, **extra}, runner)
     if red:
         print(
-            f"crissp hook: not committed, the lint is red ({', '.join(red)}). Fix it, or commit once without it: "
-            "git commit --no-verify (crissp check and CI still run it)."
+            f"crissp hook: not committed, the lint is red ({', '.join(red)}). Fix the code it names (a suppression "
+            "comment does nothing: crissp's tools ignore it). Skipping the hook gets nothing past: crissp check and "
+            "CI run the same lint and stay red."
         )
         return 1
     return 0
