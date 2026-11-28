@@ -33,11 +33,11 @@ DAY = 24 * 3600  # seconds the newest version on PyPI is remembered
 TIMEOUT = 3  # seconds PyPI may take; it is asked at most once a day
 RELEASE = re.compile(r"(\d+(?:\.\d+)*)(?:\.?(a|b|rc)(\d*))?(?:\.?post(\d*))?(?:\.?dev(\d*))?")
 PRE = {"a": 0, "b": 1, "rc": 2}
-# a crissp version as the files name it: crissp==0.2.0, crissp@0.2.0, crissp 0.2.0, crissp v0.2.0, C.R.I.S.S.P. 0.2.0
+# a crissp version as the files name it: crissp==X.Y.Z, crissp@X.Y.Z, crissp X.Y.Z, crissp vX.Y.Z, C.R.I.S.S.P. X.Y.Z
 NAMED = re.compile(
     r"(?i:\b(?:crissp|C\.R\.I\.S\.S\.P\.))(?:==|@| v?)(\d+\.\d+(?:\.\d+)*(?:\.?(?:a|b|rc|dev|post)\d*)*)(?![\w.]*\d)"
 )
-UNPINNED = re.compile(r"\buvx crissp (?=[a-z-]+\b)")  # `uvx crissp init`: whatever uvx cached, never the newest
+UNPINNED = re.compile(r"\buvx crissp (?=[a-z-]+\b)")  # uvx, crissp, a command: what uvx cached, never the newest
 HISTORY = ("CHANGELOG.md", "crissp/backlog/", "crissp/testsuite/changes.json")
 FIXTURES = ("crissp/testsuite/tests/", "crissp/testsuite/package_tests/", "crissp/uxsuite/tests/")
 BIG = 1_000_000  # bytes: a file this large is no script, settings file or text

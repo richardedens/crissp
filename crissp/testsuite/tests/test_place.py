@@ -131,3 +131,11 @@ def test_this_projects_dashboard_started_by_another_crissp_is_restarted(tmp_path
         assert place.whose(port) == mine
     finally:
         httpd.shutdown()
+
+
+def test_a_stamp_that_is_no_object_is_no_dashboard(tmp_path):
+    httpd, port = listen([1])
+    try:
+        assert place.answer(port) == ("", "")
+    finally:
+        httpd.shutdown()
