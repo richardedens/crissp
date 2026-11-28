@@ -17,4 +17,4 @@ This repository works the C.R.I.S.S.P. way. You need no exploring to start: thes
 
 How the product is built, tested and released: `crissp/CLAUDE.md` (read the section you need, not the whole file).
 The playbook for the crissp tools: the `crissp` skill (`.agents/skills/crissp/SKILL.md`). An agent started by a main
-session for one part: `crissp/AGENTS.md`. No crissp tools? Run `crissp repair --yes` in a terminal, restart the agent.
+session for one part: `crissp/AGENTS.md`. No crissp tools? Run `uvx crissp@latest repair --yes` in a terminal, restart the agent.

@@ -8,6 +8,7 @@ removes an entry, and leaves a file it does not know (anything but the two lists
 
 import json
 import os
+import re
 import shutil
 import sys
 import tomllib
@@ -74,6 +75,16 @@ def trust(vibe_home: Path, root: PurePath) -> str:
     return f"trusted {root} in {db} (to undo: remove that line)"
 
 
+# F-170: a folder of uv's cache (the crissp `uvx` happened to run): gone after an upgrade or a `uv cache prune`, and
+# an older crissp while it lasts, so it is never baked into a config's PATH
+EPHEMERAL = re.compile(r"[\\/]uv[\\/](?:cache[\\/])?(?:archive|builds)-v\d+[\\/]")
+
+
+def steady(path: str) -> str:
+    """F-170: a PATH without uv's cache folders."""
+    return os.pathsep.join(p for p in path.split(os.pathsep) if not EPHEMERAL.search(p + "/"))
+
+
 def fields(root: PurePath, command: str, args: list[str], path: str | None = None) -> dict[str, str]:
     """F-100: the config's placeholders as TOML values (json.dumps: a backslash in a Windows path stays valid). F-107:
     the PATH of the shell this runs in (else the given one), for what the server starts."""
@@ -81,7 +92,7 @@ def fields(root: PurePath, command: str, args: list[str], path: str | None = Non
         "VIBE_COMMAND": json.dumps(command),
         "VIBE_ARGS": json.dumps(args),
         "VIBE_ROOT": json.dumps(str(root)),
-        "VIBE_PATH": json.dumps(os.environ.get("PATH", "") if path is None else path),
+        "VIBE_PATH": json.dumps(steady(os.environ.get("PATH", "") if path is None else path)),
     }
 
 
@@ -121,4 +132,5 @@ def pinned(text: str, root: PurePath) -> bool:
         _key(mine[0].get("cwd", "")) == _key(root)
         and _key(env.get("CRISSP_ROOT", "")) == _key(root)
         and bool(env.get("PATH"))
+        and steady(str(env["PATH"])) == str(env["PATH"])  # F-170: no older crissp from uv's cache on its PATH
     )

@@ -38,6 +38,10 @@ guards as findings. -->
 - **The lint runs before every commit**: git runs `.githooks/pre-commit` (`crissp hook`: the `lint` and `*-lint`
   steps). In a fresh clone, `crissp repair --yes` turns it on (`core.hooksPath .githooks`). Never `--no-verify` to
   get past a red lint; fix it.
+- **One crissp version**: the `crissp==<version>` in `.mcp.json` is the pin; everything else follows it. The upgrade
+  is `uvx crissp@latest repair --yes` (never a bare `uvx crissp`, which runs what uv cached). When a crissp tool says
+  crissp was upgraded, ask the product owner to restart the crissp tools (Claude Code: `/mcp`, crissp, Reconnect;
+  Vibe: restart it); never work around it with another crissp.
 - Tests never read a developer `.env`, never touch a real database, real AI keys or real identity providers.
 - **Parallel tests share one PostgreSQL server, with a database per worker**: never a server per worker. A session
   fixture (`conftest.py`) creates the worker's own database on that one server, named after `PYTEST_XDIST_WORKER`

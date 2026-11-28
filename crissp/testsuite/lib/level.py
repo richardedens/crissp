@@ -17,34 +17,16 @@ Nothing here writes: repair.py does, with --yes. Standard library only.
 """
 
 import re
-import subprocess
 from pathlib import Path
 
+import pin  # F-170: the one pin, and how versions compare
 import upgrade  # F-145: the newest steps (quality, licenses, dast) and their settings are its to add
+from pin import text_of, tracked  # the tracked files and their text, shared with the CI guard
 
-PIN = re.compile(r"crissp==(\d+(?:\.\d+)*)((?:\.?(?:a|b|rc|dev|post)\d*)*)")
-HISTORY = ("CHANGELOG.md", "crissp/backlog/", "crissp/testsuite/changes.json")
+# crissp==<version> (pip, uvx) and crissp@<version> (uvx): both pin; crissp@latest does not
+PIN = re.compile(r"crissp(==|@)(\d+(?:\.\d+)*(?:\.?(?:a|b|rc|dev|post)\d*)*)")
+HISTORY = pin.HISTORY
 OWN_REPAIR = (".mcp.json", ".vibe/config.toml")  # fix_pin and fix_vibe_pin
-BIG = 1_000_000  # bytes: a file this large is no script or settings file
-
-
-def tracked(root: Path) -> list[str]:
-    """The files git tracks in the project; none without git."""
-    try:
-        done = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=False)
-    except OSError:  # no git at all
-        return []
-    return sorted(p for p in done.stdout.decode(errors="replace").split("\0") if p) if done.returncode == 0 else []
-
-
-def text_of(path: Path) -> str | None:
-    """A small text file's text; None for a large, binary or unreadable one."""
-    try:
-        if not path.is_file() or path.stat().st_size > BIG:
-            return None
-        return path.read_bytes().decode()
-    except (OSError, UnicodeDecodeError):
-        return None
 
 
 # --- suites: the template's steps, path rules, shared ground and audit block ---
@@ -106,22 +88,17 @@ def suites(root: Path, data: dict, template: dict) -> tuple[dict | None, list[st
 # --- pins: every crissp==<old> in the tracked files ---
 
 
-def key(version: str) -> tuple[int, ...]:
-    return tuple(int(x) for x in version.split("."))
-
-
 def stale_pins(root: Path, version: str) -> dict[str, list[str]]:
     """Each tracked file that names an older crissp than version (outside the history), with the pins it names."""
-    try:
-        now = key(PIN.fullmatch(f"crissp=={version}").group(1))
-    except AttributeError:  # not a version crissp could pin
+    now = pin.order(version)
+    if now is None:  # not a version crissp could pin
         return {}
     found = {}
     for rel in tracked(root):
         if rel.startswith(HISTORY) or rel in OWN_REPAIR:
             continue
         text = text_of(root / rel)
-        old = sorted({m.group(0) for m in PIN.finditer(text or "") if key(m.group(1)) < now})
+        old = sorted({m.group(0) for m in PIN.finditer(text or "") if (pin.order(m.group(2)) or now) < now})
         if old:
             found[rel] = old
     return found
@@ -134,7 +111,8 @@ def move_pins(root: Path, found: dict[str, list[str]], version: str) -> None:
         stale = set(old)
         path.write_text(
             PIN.sub(
-                lambda m, stale=stale: f"crissp=={version}" if m.group(0) in stale else m.group(0), path.read_text()
+                lambda m, stale=stale: f"crissp{m.group(1)}{version}" if m.group(0) in stale else m.group(0),
+                path.read_text(),
             )
         )
 

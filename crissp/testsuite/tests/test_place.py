@@ -104,7 +104,30 @@ def test_main_prints_port_state_and_note_for_test_sh(tmp_path, capsys, monkeypat
 def test_further_on_other_programs_and_dashboards_are_passed_by_and_the_first_note_kept(tmp_path, monkeypatch):
     """Past the asked port a program that is no dashboard is passed by too; the note names the first other dashboard."""
     answers = {9000: "/a", 9001: "", 9002: "/b", 9003: None}
-    monkeypatch.setattr(place, "whose", answers.get)
+    monkeypatch.setattr(place, "answer", lambda p: (answers.get(p), ""))
     assert place.place(tmp_path, 9000) == (9003, "free", "Port 9000 serves the dashboard of /a")
     answers[9003] = str(tmp_path.resolve())  # this project's own dashboard further on: reused
     assert place.place(tmp_path, 9000) == (9003, "same", "Port 9000 serves the dashboard of /a")
+
+
+def test_this_projects_dashboard_started_by_another_crissp_is_restarted(tmp_path):
+    """F-170: a dashboard an older crissp started kept serving its older pages after an upgrade; now it is `older`
+    (crissp/test.sh stops it and starts this crissp's on the same port)."""
+    mine = str(tmp_path.resolve())
+    httpd, port = listen({"stamp": 1.0, "root": mine, "crissp": "0.2.2"})
+    try:
+        assert place.place(tmp_path, port, "0.2.2") == (port, "same", "")
+        assert place.place(tmp_path, port) == (port, "same", "")  # no crissp asked: as before
+        assert place.place(tmp_path, port, "0.2.3") == (
+            port,
+            "older",
+            f"This project's dashboard on port {port} runs crissp 0.2.2, not 0.2.3",
+        )
+    finally:
+        httpd.shutdown()
+    httpd, port = listen({"stamp": 1.0, "root": mine})
+    try:
+        assert place.place(tmp_path, port, "0.2.3")[2].endswith("runs crissp from before 0.2.3, not 0.2.3")
+        assert place.whose(port) == mine
+    finally:
+        httpd.shutdown()

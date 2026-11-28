@@ -21,7 +21,7 @@ the code, so every step can be traced and every claim can be checked.
 ![The agentic SDLC of C.R.I.S.S.P.: AI colleagues build, guards prove, a person decides](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/agentic-sdlc.svg)
 
 ```bash
-uvx crissp init --product "My product"
+uvx crissp@latest init --product "My product"
 ```
 
 ## Your AI colleagues
@@ -114,7 +114,7 @@ each with its area, how it was found and its gaps: a screen no link reaches, or 
 **The rules**: what every screen must do, checked on each round and edited in the Rules tab.
 ![The UX rules](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/ux-rules.jpg)
 
-<sub>The pictures show a demo project, a small sample shop made with `crissp init` (0.2.0). Its backlog and its moves,
+<sub>The pictures show a demo project, a small sample shop made with `crissp init`. Its backlog and its moves,
 test runs, workers, screenshots and map are real; the text of the UX rounds, the designs and the discovery round, and
 the Claude session on the Activity page, are samples, because a real round runs on your own Claude login and costs
 tokens.</sub>
@@ -123,7 +123,7 @@ tokens.</sub>
 
 ```bash
 mkdir my-product && cd my-product
-uvx crissp init --product "My product"     # git init, the agreement, the backlog, the configuration
+uvx crissp@latest init --product "My product"     # git init, the agreement, the backlog, the configuration
 claude                                     # ask it to fill in the <!-- CRISSP: … --> blocks with you
 git diff && git add -A && git commit -m "CRISSP: adopt C.R.I.S.S.P."
 crissp check-all && crissp dashboard
@@ -154,9 +154,35 @@ diff first.
 | `crissp deploy [--plan \| --cluster \| --cluster-plan]` | Deploys only behind the release gate; `--cluster-plan` shows what it would do and changes nothing |
 | `crissp dashboard` | Where the work is in the six stages (`/stages`), the Tests dashboard, the backlog board, the UX team, the workers and what Claude is doing now (`/activity`) on 127.0.0.1 |
 | `crissp ux [--list \| --status \| --shoot \| --round \| --propose]` | The UX team: screenshots of a walk, a round, a design |
-| `crissp repair [--yes]` | Says what a project brought in earlier has out of place (old steps, the steps a newer crissp brings such as `quality`, `licenses` and `dast`, the UX suite's address, files in `crissp/uxsuite/`, missing template files, plain-path sources in `changes.json`, an older crissp pinned in `.mcp.json` or `.vibe/config.toml`, an older sessions section in `crissp/CLAUDE.md`, a missing `.vibe/config.toml` or an untrusted folder for Vibe, a missing `.githooks/pre-commit` or a `core.hooksPath` that is not set, template steps or the audit block missing from `suites.json`, an older `crissp==<version>` in any tracked file); `--yes` puts it in place, never deleting or committing. It also says when a scan of the project's own (bandit, gitleaks, Grype) does what a crissp step does, and recommends one. Run it after an update: `uvx crissp==<new> repair --yes` |
+| `crissp repair [--yes]` | Says what a project brought in earlier has out of place (old steps, the steps a newer crissp brings such as `quality`, `licenses` and `dast`, the UX suite's address, files in `crissp/uxsuite/`, missing template files, plain-path sources in `changes.json`, an older crissp pinned in `.mcp.json` or `.vibe/config.toml`, an older sessions section in `crissp/CLAUDE.md`, a missing `.vibe/config.toml` or an untrusted folder for Vibe, a missing `.githooks/pre-commit` or a `core.hooksPath` that is not set, template steps or the audit block missing from `suites.json`, an older `crissp==<version>` in any tracked file); `--yes` puts it in place, never deleting or committing. It also says when a scan of the project's own (bandit, gitleaks, Grype) does what a crissp step does, and recommends one. Run it after an update: `uvx crissp@latest repair --yes` (see *One version*) |
 | `crissp hook` | The project's lint steps (`lint` and every `*-lint` step), as git runs them before every commit from `.githooks/pre-commit`; `git commit --no-verify` skips it once |
 | `crissp mcp` | The crissp MCP server that Claude Code starts from `.mcp.json` |
+| `crissp version` | Which crissp runs and from where, the version the project pins, the newest on PyPI, and every other `crissp` on PATH (`crissp --version` prints only the running one) |
+
+## One version
+
+A project runs one crissp: the `crissp==<version>` in its `.mcp.json`. That is the pin; everything else follows it.
+`.vibe/config.toml`, the git hook, deploy scripts, the README and the agreement are copies that `crissp repair --yes`
+keeps level with it (the hook reads it). To upgrade a project, in its folder:
+
+```bash
+uvx crissp@latest repair --yes     # moves the pin, and every copy of it, to the newest crissp
+```
+
+Then restart the crissp tools: in Claude Code `/mcp`, crissp, Reconnect (or a new session); in Mistral Vibe, restart
+Vibe. A session started before the upgrade keeps the older crissp in memory; its tools now say so on every call and do
+nothing until they are restarted.
+
+- `crissp --version` prints the crissp that runs; `crissp version` also names the pin, the newest on PyPI and every
+  other `crissp` on PATH.
+- Every command warns, loudly, when the crissp that runs is not the one the project pins, or (in a terminal) older than
+  the newest on PyPI. The dashboard restarts itself when an older crissp started it.
+- Always `uvx crissp@latest …` or `uvx crissp==<version> …`: a bare `uvx crissp` keeps running the version uvx cached
+  the first time. Right after a release, `uvx --refresh crissp@latest …` asks PyPI anew.
+- A `crissp` installed with `uv tool install` or `pipx` stays at its version: `uv tool upgrade crissp` (or
+  `uv tool uninstall crissp`, and use uvx).
+- `repair` moves the pin up only: an older crissp says it is older and leaves the pin alone.
+- `CRISSP_OFFLINE=1` stops the question to PyPI (it is asked at most once a day, and only in a terminal).
 
 The framework itself is described in [crissp/CRISSP.md](crissp/CRISSP.md).
 

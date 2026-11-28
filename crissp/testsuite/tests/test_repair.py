@@ -576,7 +576,10 @@ def test_a_vibe_config_that_does_not_name_the_folder_is_written_anew(tmp_path):
     assert "does not name this folder" in fix.what
     fix.do()
     server = repair.tomllib.loads((root / ".vibe/config.toml").read_text())["mcp_servers"][0]
-    assert server["cwd"] == str(root) and server["env"] == {"CRISSP_ROOT": str(root), "PATH": repair.os.environ["PATH"]}
+    assert server["cwd"] == str(root) and server["env"] == {
+        "CRISSP_ROOT": str(root),
+        "PATH": repair.vibe.steady(repair.os.environ["PATH"]),
+    }
     assert server["args"] == ["crissp==9.9.9", "mcp"]
     assert "vibe" not in [r.key for r in repair.find(root, "9.9.9")]
 
@@ -740,3 +743,49 @@ def test_new_steps_are_only_said_where_the_steps_are_the_projects_own(tmp_path, 
     monkeypatch.setattr(repair, "is_engine", lambda _: True)
     write(root / repair.SUITES, json.dumps({"steps": [{"key": "api"}]}))
     assert "new-steps" not in keys(root)  # the framework's own steps are its own
+
+
+def test_an_older_crissp_never_moves_the_pin_back_and_says_so(tmp_path, capsys):
+    """F-170: a bare `uvx crissp` (what uv cached) or an old `crissp` on PATH used to move every pin down to itself;
+    now the pin moves up only, and the older crissp says it is older."""
+    root = tmp_path / "shop"
+    bring_in(root)
+    write(
+        root / ".mcp.json", json.dumps({"mcpServers": {"crissp": {"command": "uvx", "args": ["crissp==0.2.2", "mcp"]}}})
+    )
+    write(root / "deploy.sh", "exec uvx crissp==0.2.2 deploy\n")
+    vibe_home = str(tmp_path / "vibe-home")
+    env = {"CRISSP_ROOT": str(root), "CRISSP_VERSION": "0.1.9", "VIBE_HOME": vibe_home}
+    assert "mcp-pin" not in [r.key for r in repair.find(root, "0.1.9")]
+    repair.main(["--yes"], env)
+    out = capsys.readouterr().out
+    assert (
+        "this crissp (0.1.9) is older than the project's pin crissp==0.2.2 (.mcp.json): nothing was moved back" in out
+    )
+    assert "uvx crissp@latest repair --yes" in out and repair.RESTART not in out
+    assert "crissp==0.2.2" in (root / ".mcp.json").read_text() and "crissp==0.2.2" in (root / "deploy.sh").read_text()
+    assert '"crissp==0.2.2"' in (root / ".vibe/config.toml").read_text()  # made anew: the pin, never the older one
+    assert repair.older(root, "0.2.2") == [] and repair.older(root, None) == []
+    assert repair.older(tmp_path / "none", "0.1.9") == []
+
+
+def test_a_pin_that_moves_says_to_restart_the_open_sessions(tmp_path, capsys):
+    """F-170: a session started before the upgrade keeps the older crissp's tools in memory."""
+    root = tmp_path / "shop"
+    bring_in(root)
+    write(
+        root / ".mcp.json", json.dumps({"mcpServers": {"crissp": {"command": "uvx", "args": ["crissp==0.2.2", "mcp"]}}})
+    )
+    repair.main(["--yes"], {"CRISSP_ROOT": str(root), "CRISSP_VERSION": "0.2.3", "VIBE_HOME": str(tmp_path / "v")})
+    out = capsys.readouterr().out
+    assert "crissp==0.2.2 → crissp==0.2.3" in out and repair.RESTART in out and "/mcp" in repair.RESTART
+    repair.main(["--yes"], {"CRISSP_ROOT": str(root), "CRISSP_VERSION": "0.2.3", "VIBE_HOME": str(tmp_path / "v")})
+    assert repair.RESTART not in capsys.readouterr().out  # nothing moved: nothing to restart
+
+
+def test_a_pin_moves_up_only(tmp_path):
+    assert repair.up("crissp==0.2.2", "0.2.3") and repair.up("crissp==oops", "0.2.3")
+    assert not repair.up("crissp==0.2.3", "0.2.3") and not repair.up("crissp==0.2.4", "0.2.3")
+    assert not repair.up("crissp==0.2.2", "0+unknown")
+    assert repair.newest("0.2.3", "0.2.2") == "0.2.3" and repair.newest("0.1.9", "0.2.2") == "0.2.2"
+    assert repair.newest(None, "0.2.2") == "0.2.2" and repair.newest("0.2.3", None) == "0.2.3"

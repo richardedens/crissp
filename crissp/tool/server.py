@@ -58,6 +58,9 @@ ENGINE = (
     Path(__file__).resolve().parent.parent
 )  # the framework this tool belongs to: its guards, when a project has none
 PROTOCOL = "2025-06-18"
+# F-170: the crissp this server is, fixed when the session starts it (the crissp command passes it); the checkout's
+# VERSION in the framework's own repository
+RUNNING = os.environ.get("CRISSP_VERSION")
 ITEM = re.compile(
     r"^### (E\d+(?:-F\d+)?-\d+) · (.+?)\s+\[(todo|doing|review|done|parked)\](?:\s+\[(\w+)\])?", re.MULTILINE
 )
@@ -846,8 +849,32 @@ def dashboard(root: Path, args: dict | None = None) -> str:
     )
 
 
+def engine_module(name: str) -> types.ModuleType | None:
+    """A module of the engine's testsuite/lib (F-170: pin); None in an engine without it (a test's empty engine)."""
+    path = ENGINE / "testsuite" / "lib" / f"{name}.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location(f"crissp_{name}_for_the_tool", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+pin = engine_module("pin")
+
+
+def version() -> str:
+    """The crissp this server is: CRISSP_VERSION, else the framework checkout's VERSION."""
+    return RUNNING or read(ENGINE.parent / "VERSION").strip() or "unknown"
+
+
 def call(root: Path, name: str, args: dict) -> dict:
-    """A tool's answer as MCP content; a wrong question is an answer that says so (isError), never a crash."""
+    """A tool's answer as MCP content; a wrong question is an answer that says so (isError), never a crash. F-170: when
+    the project's pin moved after this server started (an upgrade), every answer says to restart it, and nothing runs
+    with the older crissp."""
+    moved = pin.restart(RUNNING, root) if pin else None
+    if moved:
+        return {"content": [{"type": "text", "text": moved}], "isError": True}
     try:
         if name == "brief":
             text = brief(root)
@@ -887,7 +914,7 @@ def handle(root: Path, msg: dict) -> dict | None:
         result = {
             "protocolVersion": (msg.get("params") or {}).get("protocolVersion", PROTOCOL),
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "crissp", "version": "0.1.0"},
+            "serverInfo": {"name": "crissp", "version": version()},
             "instructions": "The way of working of this repository. Call brief and stage at the start, and call stage "
             "on a <!-- CRISSP --> prompt: say which stage the work is in and offer to help "
             'with it ("crissp: help me with <stage>" asks for it; call stage with that stage '

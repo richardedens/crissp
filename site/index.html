@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>C.R.I.S.S.P. — the agentic SDLC framework</title>
-<meta name="description" content="C.R.I.S.S.P. is the open-source agentic SDLC framework for Claude Code and Mistral Vibe: AI colleagues plan, build, review and test your product, guards prove every change, and you decide. uvx crissp init.">
+<meta name="description" content="C.R.I.S.S.P. is the open-source agentic SDLC framework for Claude Code and Mistral Vibe: AI colleagues plan, build, review and test your product, guards prove every change, and you decide. uvx crissp@latest init.">
 <meta name="theme-color" content="#0b0c12">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%239b7bff'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='36' font-weight='800' fill='white' text-anchor='middle'%3EC%3C/text%3E%3C/svg%3E">
 <script src="look/look.js"></script>
@@ -38,15 +38,15 @@
         product with you. Guards prove every change. You, the product owner, decide what gets built, what is accepted
         and what goes live. The whole software lifecycle runs in plain files next to the code.</p>
       <div class="install" role="group" aria-label="Install">
-        <code id="cmd">uvx crissp init</code>
-        <button class="primary" type="button" data-copy="uvx crissp init">Copy</button>
+        <code id="cmd">uvx crissp@latest init</code>
+        <button class="primary" type="button" data-copy="uvx crissp@latest init">Copy</button>
       </div>
       <p class="small muted">Python 3.12+, git and bash. The engine uses only the Python standard library.</p>
     </div>
 
     <figure class="term card" aria-label="An example session">
       <div class="dots" aria-hidden="true"><i></i><i></i><i></i><span>shop</span></div>
-<pre><span class="p">$</span> uvx crissp init --product Shop
+<pre><span class="p">$</span> uvx crissp@latest init --product Shop
 git init: ~/shop
 C.R.I.S.S.P. {{VERSION}} for Shop: 47 made, 0 kept as they were.
 <span class="muted">Nothing was committed: review the diff first.</span>
@@ -142,7 +142,7 @@ Release gate: <span class="ok">green</span> · deploying 3f2a9c1</pre>
     <h2>Four steps to a project that proves itself.</h2>
     <div class="steps">
       <div class="card step"><span class="n">1</span><div><h3>Bring a folder in</h3><pre>mkdir my-product &amp;&amp; cd my-product
-uvx crissp init --product "My product"</pre><p class="muted">In an existing repository it adds only what is missing and never overwrites a file.</p></div></div>
+uvx crissp@latest init --product "My product"</pre><p class="muted">In an existing repository it adds only what is missing and never overwrites a file.</p></div></div>
       <div class="card step"><span class="n">2</span><div><h3>Fill it in with Claude</h3><pre>claude</pre><p class="muted">Ask it to fill in the <code>&lt;!-- CRISSP: … --&gt;</code> blocks: your parts, your tests, your deploy.</p></div></div>
       <div class="card step"><span class="n">3</span><div><h3>Review and commit</h3><pre>git diff
 git add -A &amp;&amp; git commit -m "CRISSP: adopt C.R.I.S.S.P."</pre><p class="muted">Nothing is committed before you have seen it.</p></div></div>

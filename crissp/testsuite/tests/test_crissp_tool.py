@@ -986,3 +986,28 @@ def test_stage_comes_from_the_project_s_engine_or_this_one(tmp_path, monkeypatch
         "def state(root, crissp):\n    return {}\n\ndef text(state, key=None):\n    return 'own'\n"
     )
     assert srv.call(root, "stage", {})["content"][0]["text"] == "own"
+
+
+def test_an_upgrade_after_the_session_started_is_said_on_every_call(tmp_path, monkeypatch):
+    """F-170: Claude Code and Vibe start the crissp tools once per session; after `uvx crissp@latest repair --yes`
+    moved the pin they quietly kept running the older crissp. Now every call says to restart, and runs nothing."""
+    root = _repo(tmp_path)
+    (root / ".mcp.json").write_text(json.dumps({"mcpServers": {"crissp": {"args": ["crissp==0.2.3", "mcp"]}}}))
+    monkeypatch.setattr(srv, "RUNNING", "0.2.2")
+    answer = srv.call(root, "brief", {})
+    assert answer["isError"] and answer["content"][0]["text"].startswith("crissp was upgraded to 0.2.3")
+    assert "/mcp" in answer["content"][0]["text"]
+    monkeypatch.setattr(srv, "RUNNING", "0.2.3")
+    assert "isError" not in srv.call(root, "brief", {})
+    init = srv.handle(root, {"id": 1, "method": "initialize"})
+    assert init["result"]["serverInfo"]["version"] == "0.2.3"  # F-170: was always 0.1.0
+
+
+def test_the_checkout_names_its_own_version(monkeypatch):
+    monkeypatch.setattr(srv, "RUNNING", None)
+    assert srv.version() == (SERVER.parents[2] / "VERSION").read_text().strip()
+    monkeypatch.setattr(srv, "ENGINE", Path("/nowhere/crissp"))
+    assert srv.version() == "unknown"
+    assert srv.engine_module("pin") is None  # an engine without lib/pin.py: the tools still answer
+    monkeypatch.setattr(srv, "pin", None)
+    assert srv.call(Path("/nowhere"), "nothing", {})["content"][0]["text"] == "unknown tool nothing"

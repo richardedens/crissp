@@ -19,7 +19,12 @@
                               server, files in crissp/uxsuite/); --yes puts it in place, never deleting or committing
     crissp hook               the lint steps, as git runs them before every commit (.githooks/pre-commit; F-50)
     crissp mcp                the crissp MCP server on stdin/stdout (.mcp.json starts it)
-    crissp --version
+    crissp version            which crissp runs and from where, the project's pin (.mcp.json), the newest on PyPI and
+                              every other crissp on PATH (F-170)
+    crissp --version          the crissp that runs: `crissp <version>`
+
+Every command says loudly, on stderr, when the crissp that runs is not the one the project pins, or (in a terminal)
+older than the newest on PyPI (F-170). The one upgrade: `uvx crissp@latest repair --yes`.
 
 The engine (the guards, the tool, the suites, the look and the templates) is part of this package; a project keeps only
 its own data. The project is --root, CRISSP_ROOT, or the nearest folder upwards with crissp/testsuite/suites.json
@@ -58,6 +63,7 @@ vibe = engine_module("vibe")
 hook = engine_module("hook")  # F-50: the lint before every commit, also used by repair
 lint_start = engine_module("lint_start")  # F-155: the lint baseline of every frontend_lint step, also used by init
 upgrade = engine_module("upgrade")  # F-145: the steps a newer crissp brings, also used by repair
+pin = engine_module("pin")  # F-170: the one pin (.mcp.json) and what to say when the running crissp is another
 
 
 def find_root(start: Path, env: dict) -> Path:
@@ -270,6 +276,23 @@ def engine_env(root: Path, env: dict) -> dict:
     }
 
 
+def asks_pypi(env: dict, err) -> bool:
+    """F-170: PyPI is asked only for a person at a terminal (at most once a day), never with CRISSP_OFFLINE."""
+    return not env.get("CRISSP_OFFLINE") and bool(getattr(err, "isatty", lambda: False)())
+
+
+def say_versions(root: Path, env: dict, err=None) -> None:
+    """F-170: loudly, on stderr, when the crissp that runs is not the pinned one, or older than the newest."""
+    err = sys.stderr if err is None else err
+    newest = pin.latest(env) if asks_pypi(env, err) else None
+    err.write(pin.loud(pin.warnings(__version__, root, newest)))
+    err.flush()
+
+
+def running_from() -> str:
+    return f"{sys.executable}, {HERE}"
+
+
 def run_script(root: Path, name: str, argv: list[str], env: dict) -> int:
     return subprocess.run(
         ["bash", str(ENGINE / name), *argv], cwd=root, env=engine_env(root, env), check=False
@@ -278,7 +301,7 @@ def run_script(root: Path, name: str, argv: list[str], env: dict) -> int:
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="crissp", description="C.R.I.S.S.P. for the project in this folder.")
-    p.add_argument("--version", action="version", version=f"crissp {__version__}")
+    p.add_argument("--version", action="store_true", help="print the crissp that runs (crissp version: more)")
     p.add_argument("--root", help="the project (default: CRISSP_ROOT or the nearest crissp project upwards)")
     sub = p.add_subparsers(dest="command", required=True)
     i = sub.add_parser(
@@ -303,6 +326,7 @@ def parser() -> argparse.ArgumentParser:
     r = sub.add_parser("repair", help="what this project has out of place; --yes puts it in place")
     r.add_argument("--yes", action="store_true", help="put it in place (never deletes, never commits)")
     sub.add_parser("mcp", help="the crissp MCP server on stdin/stdout")
+    sub.add_parser("version", help="which crissp runs, the project's pin, the newest on PyPI, other crissps on PATH")
     return p
 
 
@@ -327,10 +351,21 @@ def split(argv: list[str]) -> tuple[list[str], list[str]]:
 def main(argv: list[str] | None = None, env: dict | None = None) -> int:
     env = dict(os.environ if env is None else env)
     own, passed = split(dashes(sys.argv[1:] if argv is None else argv))
+    if "--version" in own:  # F-170: the running crissp on stdout (the hook compares it), what is off on stderr
+        print(f"crissp {__version__}")
+        say_versions(find_root(Path(os.getcwd()).resolve(), env), env)
+        return 0
     args = parser().parse_args(own)
     if args.command == "init":
-        return init(Path(args.root or os.getcwd()).resolve(), args, env)
+        root = Path(args.root or os.getcwd()).resolve()
+        say_versions(root, env)
+        return init(root, args, env)
     root = Path(args.root).resolve() if args.root else find_root(Path(os.getcwd()).resolve(), env)
+    if args.command == "version":
+        newest = None if env.get("CRISSP_OFFLINE") else pin.latest(env)
+        print(pin.report(__version__, running_from(), root, env, newest))
+        return 0
+    say_versions(root, env)
     if args.command == "dashboard":
         return run_script(root, "test.sh", ["--dashboard"], env)
     if args.command == "repair":

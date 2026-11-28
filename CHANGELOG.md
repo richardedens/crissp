@@ -2,6 +2,29 @@
 
 What changed in C.R.I.S.S.P., newest first. One entry per version (the version is in `VERSION`).
 
+## 0.2.3 — 2026-11-28
+
+- **One crissp version per project, and loud when another one runs (F-170).** The `crissp==<version>` in `.mcp.json`
+  is the one pin; `.vibe/config.toml`, the git hook, deploy scripts and docs follow it. Every `crissp` command (so the
+  hook, `deploy` and the checks too) says on stderr, with `!! crissp:`, when the crissp that runs is not the pinned
+  one, or, at a terminal, older than the newest on PyPI (asked at most once a day; `CRISSP_OFFLINE=1` never asks).
+- **The one upgrade: `uvx crissp@latest repair --yes`.** It moves the pin and every copy of it (now also
+  `crissp@<version>`) to the newest crissp, and then says to restart the crissp tools of open sessions. An older
+  crissp no longer moves a project's pins back: it says it is older and leaves them. A `.vibe/config.toml` written anew
+  never pins lower than `.mcp.json`.
+- **Open sessions no longer quietly run the older crissp.** The crissp tools (Claude Code, Vibe) check the pin on every
+  call; once it moved past them, they answer with how to restart them (Claude Code: `/mcp`, crissp, Reconnect; Vibe:
+  restart it) and do nothing else. They name their real version (they said 0.1.0). This works from the tools of
+  0.2.3 on: a session still on 0.2.2 tools needs one restart by hand.
+- **The dashboard follows the upgrade.** `crissp dashboard` stops this project's dashboard when another crissp started
+  it, and starts its own on the same port.
+- **`crissp version`** names the crissp that runs and from where, the project's pin, the newest on PyPI and every other
+  `crissp` on PATH (an old `uv tool install` or `pipx` one) with how to bring it level. `crissp --version` still prints
+  just `crissp <version>`.
+- The docs say `uvx crissp@latest init`: a bare `uvx crissp` keeps running the version uv cached first. Right after a
+  release, `uvx --refresh crissp@latest` asks PyPI anew. A test holds every tracked file of crissp, and a freshly
+  brought-in project, to the one version.
+
 ## 0.2.2 — 2026-11-28
 
 - **The frontend lint switches itself on in a project that already has code (F-155).** `crissp repair --yes` and

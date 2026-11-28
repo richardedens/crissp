@@ -2067,7 +2067,10 @@
    "problem": "The Pages workflow ran only on changes to site/, docs/images/ and crissp/look/, so the bump to 0.2.0 left the published site naming 0.1.10.",
    "fix": "VERSION is in the workflow's paths; a test checks that every input of site/build.sh is there.",
    "sources": [
-    ".github/workflows/pages.yml"
+    {
+     "file": ".github/workflows/pages.yml",
+     "symbol": ""
+    }
    ],
    "tests": [
     "test_site.py::test_the_site_is_rebuilt_when_anything_it_is_built_from_changes"
@@ -2453,10 +2456,22 @@
    "problem": "The pre-commit hook linted the whole project, so old findings in untouched files blocked a commit and every commit waited for a full lint.",
    "fix": "lib/hook.py lists the staged paths (git diff --cached), writes them to a file CRISSP_STAGED names and skips a part's step with nothing staged in its folder; sources.staged() gives a folder's staged files, frontend_lint.py lints those (judging the baseline without shrinking it) and steps.sh's ruff_check lints the staged Python with --force-exclude.",
    "sources": [
-    "crissp/testsuite/lib/hook.py",
-    "crissp/testsuite/lib/sources.py",
-    "crissp/testsuite/lib/frontend_lint.py",
-    "crissp/testsuite/lib/steps.sh"
+    {
+     "file": "crissp/testsuite/lib/hook.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/sources.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/frontend_lint.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/steps.sh",
+     "symbol": ""
+    }
    ],
    "tests": [
     "test_hook.py::test_the_hook_lints_only_the_staged_files_and_skips_a_part_with_none",
@@ -2472,9 +2487,18 @@
    "problem": "Writing a project's lint baseline took the engine's path and the frontend's folder.",
    "fix": "lib/lint_start.py finds every frontend_lint step that is there (suites.json, its folder and flags) and writes its baseline; crissp repair --yes and crissp init do it for the steps without one, crissp lint --baseline for all of them again.",
    "sources": [
-    "crissp/testsuite/lib/lint_start.py",
-    "crissp/testsuite/lib/repair.py",
-    "src/crissp/cli.py"
+    {
+     "file": "crissp/testsuite/lib/lint_start.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": ""
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": ""
+    }
    ],
    "tests": [
     "test_lint_start.py::test_every_frontend_lint_step_that_is_there_gets_its_baseline_once",
@@ -2482,6 +2506,58 @@
     "test_level.py::test_repair_names_the_missing_steps_and_yes_adds_them",
     "test_cli.py::test_lint_baseline_writes_every_frontend_s_lint_baseline_with_no_paths",
     "test_cli.py::test_init_over_a_project_with_a_frontend_writes_its_lint_baseline"
+   ]
+  },
+  {
+   "id": "one-crissp-version",
+   "title": "F-170: every crissp version follows the one pin",
+   "problem": "Older crissp versions kept running a project that pinned a newer one: a bare `uvx crissp` runs what uv cached first, repair moved every pin to the crissp that ran it (also down), a dashboard an older crissp started was reused, and an open session's crissp tools kept the older crissp after the pin moved (their serverInfo said 0.1.0). Nothing said any of it.",
+   "fix": "lib/pin.py: the crissp==<version> in .mcp.json is the one pin. The crissp command (and so the hook, deploy and every guard) says loudly on stderr when the crissp that runs is not the pinned one, or older than the newest on PyPI (asked once a day, at a terminal only); `crissp version` names the pin, the newest and every other crissp on PATH. repair moves pins up only (also crissp@<version>), says when it is older, and says to restart the sessions when a pin moved. The MCP server answers every call with the restart instruction when the pin moved after it started, and names its own version. The dashboard's stamp names its crissp; another crissp's dashboard of this project is stopped and started anew. The docs say uvx crissp@latest; a test holds every tracked file and a fresh project to the one version.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/pin.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/level.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/place.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/serve.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/tool/server.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/test.sh",
+     "symbol": ""
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_pin.py::test_this_repository_names_no_other_crissp_version",
+    "test_pin.py::test_an_older_or_newer_crissp_than_the_pin_is_said",
+    "test_pin.py::test_the_newest_is_asked_once_a_day_and_remembered",
+    "test_repair.py::test_an_older_crissp_never_moves_the_pin_back_and_says_so",
+    "test_repair.py::test_a_pin_that_moves_says_to_restart_the_open_sessions",
+    "test_level.py::test_uvx_at_pins_move_too_and_latest_stays",
+    "test_crissp_tool.py::test_an_upgrade_after_the_session_started_is_said_on_every_call",
+    "test_place.py::test_this_projects_dashboard_started_by_another_crissp_is_restarted",
+    "test_cli.py::test_every_command_says_when_another_crissp_is_pinned",
+    "test_package.py::test_init_makes_a_crissp_project_that_is_green"
    ]
   }
  ],

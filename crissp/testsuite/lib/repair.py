@@ -69,6 +69,7 @@ from pathlib import Path
 import hook  # F-50: the lint before every commit, shared with crissp init
 import level  # F-160 to F-162: the template's steps, every stale pin, scans the project runs itself
 import lint_start  # F-155: the lint baseline of every frontend_lint step, shared with crissp lint
+import pin  # F-170: the one pin; a pin only moves up
 import upgrade  # F-145: the steps a newer crissp brings, shared with crissp init
 import vibe  # F-26: Vibe's trusted folders, shared with crissp init
 
@@ -433,6 +434,40 @@ def fix_changes(root: Path) -> Repair | None:
     )
 
 
+def up(old: str, version: str) -> bool:
+    """F-170: a pin moves up only, to the crissp that repairs: an older crissp never moves a project back. A pin that
+    is no version (a word, a typo) moves to it too."""
+    now, was = pin.order(version), pin.order(old.removeprefix("crissp=="))
+    return now is not None and (was is None or was < now)
+
+
+def newest(version: str | None, have: str | None) -> str | None:
+    """F-170: the newer of the crissp that repairs and the project's pin (a config written anew never pins lower)."""
+    if pin.order(have) is not None and (pin.order(version) is None or pin.order(have) > pin.order(version)):
+        return have
+    return version
+
+
+def older(root: Path, version: str | None) -> list[str]:
+    """F-170: the crissp that repairs is older than the project's pin: said, and nothing is moved back."""
+    have = pin.project_pin(root)
+    if pin.order(version) is None or pin.order(have) is None or pin.order(version) >= pin.order(have):
+        return []
+    return [
+        f"this crissp ({version}) is older than the project's pin crissp=={have} ({pin.MCP}): nothing was moved "
+        f"back. Run `{pin.UPGRADE}` (a bare `uvx crissp` runs what uvx cached; `crissp version` names every crissp on "
+        "PATH)"
+    ]
+
+
+RESTART = (
+    "The pin moved: restart the crissp tools of every open session, they still run the older crissp. Claude Code: "
+    "/mcp, then crissp, Reconnect (or a new session); Mistral Vibe: restart Vibe. A running dashboard restarts itself "
+    "on its next `crissp dashboard`."
+)
+MOVES = ("mcp-pin", "vibe-pin", "pins")  # the repairs that move a pin
+
+
 def fix_pin(root: Path, version: str | None) -> Repair | None:
     """F-20: .mcp.json pins crissp for its MCP tools; the crissp that repairs moves the pin to itself."""
     path = root / ".mcp.json"
@@ -440,7 +475,7 @@ def fix_pin(root: Path, version: str | None) -> Repair | None:
     server = ((data or {}).get("mcpServers") or {}).get("crissp")
     args = server.get("args") if isinstance(server, dict) else None
     pins = [i for i, a in enumerate(args or []) if isinstance(a, str) and a.startswith("crissp==")]
-    if not version or not pins or args[pins[0]] == f"crissp=={version}":
+    if not version or not pins or not up(args[pins[0]], version):
         return None
     old = args[pins[0]]
 
@@ -467,7 +502,7 @@ def fix_vibe_pin(root: Path, version: str | None) -> Repair | None:
         else None
     )
     pins = [a for a in args if isinstance(a, str) and a.startswith("crissp==")] if isinstance(args, list) else []
-    if not version or not pins or pins[0] == f"crissp=={version}" or text.count(json.dumps(pins[0])) != 1:
+    if not version or not pins or not up(pins[0], version) or text.count(json.dumps(pins[0])) != 1:
         return None
     old, new = pins[0], f"crissp=={version}"
 
@@ -506,7 +541,7 @@ def fix_vibe(root: Path, version: str | None, home: Path | None) -> Repair | Non
     stale = text is not None and not vibe.pinned(text, root) and only_crissp(text)
     if (text is not None and not stale) and trusted:
         return None
-    command, args = vibe.server(root, version, engine)
+    command, args = vibe.server(root, newest(version, pin.project_pin(root)), engine)
     parts = []
     if text is None:
         parts.append(
@@ -718,7 +753,8 @@ def main(argv: list[str], env: dict, lint=lint_start.start) -> int:
         print("usage: crissp repair [--yes]")
         return 2
     root = Path(env.get("CRISSP_ROOT") or os.getcwd()).resolve()
-    fixes, yes = find(root, env.get("CRISSP_VERSION"), vibe.home(env)), argv == ["--yes"]
+    version = env.get("CRISSP_VERSION")
+    fixes, yes = find(root, version, vibe.home(env)), argv == ["--yes"]
     print(f"crissp repair: {len(fixes)} out of place." if fixes else "crissp repair: nothing out of place.")
     for r in fixes:
         print(f"  {r.key:<10} {r.what}")
@@ -726,13 +762,15 @@ def main(argv: list[str], env: dict, lint=lint_start.start) -> int:
             r.do()
     if yes:
         write_lint_baselines(root, env, lint)
-    left = needs(root)
+    left = older(root, version) + needs(root)
     if left:
         print("Needs you:")
         for line in left:
             print(f"  - {line}")
     if fixes and yes:
         print(f"Repaired {len(fixes)}. Review the diff and commit when you are happy.")
+        if any(r.key in MOVES for r in fixes):
+            print(RESTART)
     elif fixes:
         print("crissp repair --yes puts them in place. Nothing is committed.")
     return 0 if yes or not (fixes or left) else 1

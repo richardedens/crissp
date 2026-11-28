@@ -1,6 +1,8 @@
 """The crissp command passes every option of a guard on to it untouched (crissp check --plan, crissp deploy --cluster,
 crissp ux --shoot <walk>), for the project it is started in. Fast: the scripts are stood in, nothing is run."""
 
+import io
+import json
 import os
 import subprocess
 import sys
@@ -354,3 +356,40 @@ def test_init_over_a_project_with_a_frontend_writes_its_lint_baseline(tmp_path, 
     assert cli.main(["init", "--yes"], env={"HOME": str(tmp_path)}) == 0
     assert started == [(project.resolve(), str(project.resolve()))]
     assert "made  crissp/testsuite/lint-baseline.json" in capsys.readouterr().out
+
+
+class Tty(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def test_pypi_is_asked_only_at_a_terminal_and_never_offline(monkeypatch, tmp_path):
+    """F-170: the newest crissp is asked for a person at a terminal (a hook, a test or Claude's run never waits)."""
+    assert cli.asks_pypi({}, Tty()) and not cli.asks_pypi({"CRISSP_OFFLINE": "1"}, Tty())
+    assert not cli.asks_pypi({}, io.StringIO()) and not cli.asks_pypi({}, object())
+    monkeypatch.setattr(cli.pin, "latest", lambda env: "999.0")
+    monkeypatch.setattr(cli, "__version__", "0.2.2")  # a checkout never installed is 0+unknown: nothing to compare
+    err = Tty()
+    cli.say_versions(tmp_path, {}, err)
+    assert f"crissp 999.0 is the newest on PyPI; this is {cli.__version__}" in err.getvalue()
+    quiet = io.StringIO()
+    cli.say_versions(tmp_path, {}, quiet)
+    assert quiet.getvalue() == ""
+
+
+def test_every_command_says_when_another_crissp_is_pinned(ran, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "__version__", "0.2.2")
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {"crissp": {"args": ["crissp==0.0.1", "mcp"]}}}))
+    assert cli.main(["check"], env={}) == 0
+    assert "this project pins crissp==0.0.1" in capsys.readouterr().err
+    assert cli.main(["--version"], env={}) == 0
+    out = capsys.readouterr()
+    assert out.out == f"crissp {cli.__version__}\n" and "!! crissp:" in out.err
+    assert cli.main(["version"], env={"CRISSP_OFFLINE": "1"}) == 0
+    assert "project pin: crissp==0.0.1" in capsys.readouterr().out
+
+
+def test_version_asks_pypi_unless_offline(ran, monkeypatch, capsys):
+    monkeypatch.setattr(cli.pin, "latest", lambda env: "999.0")
+    assert cli.main(["version"], env={}) == 0
+    assert "newest on PyPI: 999.0" in capsys.readouterr().out

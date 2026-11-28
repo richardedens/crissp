@@ -31,6 +31,7 @@ import functools
 import http.server
 import importlib.util
 import json
+import os
 import sys
 import threading
 from pathlib import Path
@@ -144,7 +145,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, stages.state(self.live.root))
         if path == "/dashboard/stamp":
             stamp = self.live.stamp()  # whose (F-09), and why it is not current when it is not (F-32)
-            return self._json(200, {"stamp": stamp, "root": str(self.live.root.resolve()), "error": self.live.error})
+            return self._json(
+                200,
+                {
+                    "stamp": stamp,
+                    "root": str(self.live.root.resolve()),
+                    "error": self.live.error,
+                    "crissp": os.environ.get("CRISSP_VERSION", ""),  # F-170: an older crissp's server is restarted
+                },
+            )
         if path.startswith("/look/"):
             return self._look(path[len("/look/") :])
         if path == "/ux" or path.startswith("/ux/"):

@@ -44,7 +44,9 @@ repository so you do not have to read files for them. Each answer is a few lines
 - A call that does not answer within your tool time limit: call `status` (for a run) or `dashboard` again; a run or
   the dashboard keeps going in the background, it is not lost.
 - No crissp tools at all: the project's `.vibe/config.toml` (Vibe) or `.mcp.json` (Claude Code) is missing or old.
-  Ask the product owner to run `crissp repair --yes` in a terminal and restart the agent.
+  Ask the product owner to run `uvx crissp@latest repair --yes` in a terminal and restart the agent.
+- A crissp tool answers that crissp was upgraded: the session still runs the older crissp. Ask the product owner to
+  restart the crissp tools (Claude Code: `/mcp`, crissp, Reconnect; Vibe: restart it), then ask again.
 
 ## Keep the session small
 

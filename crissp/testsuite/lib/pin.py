@@ -1,0 +1,230 @@
+"""The one pin (F-170): the crissp a project runs is the `crissp==<version>` in its .mcp.json, and nothing else.
+
+Every other place that names a crissp (.vibe/config.toml, the git hook, a deploy script, the README, the agreement) is
+a copy that `crissp repair --yes` keeps level with it, or reads it (the hook). The crissp command, the hook, the MCP
+server and the dashboard compare the crissp that runs with the pin, and with the newest on PyPI, and say it loudly
+when they differ: an older crissp quietly running a project is what this module is for.
+
+    project_pin(root)        the version .mcp.json pins, or None (no pin: crissp's own checkout, or not brought in)
+    order(version)           a version as something to compare (PEP 440's release, pre, post and dev), or None
+    latest(env)              the newest crissp on PyPI: asked at most once a day (a cache under ~/.cache/crissp),
+                             never with CRISSP_OFFLINE, and None when PyPI does not answer
+    warnings(running, ...)   what to say when the crissp that runs is not the pinned one, or not the newest
+    restart(running, root)   the MCP server's answer when the project moved its pin after the server started
+    strays(root, version)    every other crissp version a tracked file names, outside the history (the CI guard)
+    others(env, running)     every other `crissp` command on PATH and the version it is (crissp version lists them)
+
+The one upgrade, for every project: `uvx crissp@latest repair --yes`. Standard library only.
+"""
+
+import json
+import os
+import re
+import subprocess
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+MCP = ".mcp.json"
+UPGRADE = "uvx crissp@latest repair --yes"
+PYPI = "https://pypi.org/pypi/crissp/json"
+DAY = 24 * 3600  # seconds the newest version on PyPI is remembered
+TIMEOUT = 3  # seconds PyPI may take; it is asked at most once a day
+RELEASE = re.compile(r"(\d+(?:\.\d+)*)(?:\.?(a|b|rc)(\d*))?(?:\.?post(\d*))?(?:\.?dev(\d*))?")
+PRE = {"a": 0, "b": 1, "rc": 2}
+# a crissp version as the files name it: crissp==0.2.0, crissp@0.2.0, crissp 0.2.0, crissp v0.2.0, C.R.I.S.S.P. 0.2.0
+NAMED = re.compile(
+    r"(?i:\b(?:crissp|C\.R\.I\.S\.S\.P\.))(?:==|@| v?)(\d+\.\d+(?:\.\d+)*(?:\.?(?:a|b|rc|dev|post)\d*)*)(?![\w.]*\d)"
+)
+UNPINNED = re.compile(r"\buvx crissp (?=[a-z-]+\b)")  # `uvx crissp init`: whatever uvx cached, never the newest
+HISTORY = ("CHANGELOG.md", "crissp/backlog/", "crissp/testsuite/changes.json")
+FIXTURES = ("crissp/testsuite/tests/", "crissp/testsuite/package_tests/", "crissp/uxsuite/tests/")
+BIG = 1_000_000  # bytes: a file this large is no script, settings file or text
+
+
+def order(version: str | None) -> tuple | None:
+    """A version as a tuple that compares the way PEP 440 orders them (1.0.dev1 < 1.0a1 < 1.0rc1 < 1.0 < 1.0.post1);
+    None for what is no version (0+unknown, a word)."""
+    m = RELEASE.fullmatch(str(version or ""))
+    if m is None:
+        return None
+    release, pre, pre_n, post, dev = m.groups()
+    numbers = tuple(int(x) for x in release.split("."))
+    numbers += (0,) * (6 - len(numbers))
+    final = (-1, 0) if dev is not None and post is None else (3, 0)  # 1.0.dev1 comes before 1.0a1
+    rank = (PRE[pre], int(pre_n or 0)) if pre else final
+    return (
+        numbers,
+        rank,
+        -1 if post is None else int(post or 0),
+        (1, 0) if dev is None else (0, int(dev or 0)),
+    )
+
+
+def project_pin(root: Path) -> str | None:
+    """The version the project pins: the crissp==<version> argument of the crissp server in its .mcp.json."""
+    try:
+        data = json.loads((Path(root) / MCP).read_text())
+    except (OSError, ValueError):
+        return None
+    server = ((data if isinstance(data, dict) else {}).get("mcpServers") or {}).get("crissp")
+    args = server.get("args") if isinstance(server, dict) else None
+    pins = [a for a in args if isinstance(a, str) and a.startswith("crissp==")] if isinstance(args, list) else []
+    return pins[0].removeprefix("crissp==") if pins else None
+
+
+def cache_file(env: dict) -> Path:
+    base = env.get("XDG_CACHE_HOME") or str(Path(env.get("HOME") or Path.home()) / ".cache")
+    return Path(base) / "crissp" / "latest.json"
+
+
+def ask_pypi(url: str) -> str:
+    """The newest version PyPI's JSON API names. Only https, or this machine (a test's stand-in)."""
+    where = urllib.parse.urlsplit(url)
+    if where.scheme != "https" and where.hostname != "127.0.0.1":
+        raise ValueError(f"not asked: {url} is not https")
+    with urllib.request.urlopen(url, timeout=TIMEOUT) as answer:  # noqa: S310 - https, or 127.0.0.1 (see above)
+        return str(json.loads(answer.read(1_000_000))["info"]["version"])
+
+
+def latest(env: dict, now=time.time, fetch=ask_pypi) -> str | None:
+    """The newest crissp on PyPI, remembered for a day; the remembered one (or None) when PyPI does not answer."""
+    if env.get("CRISSP_OFFLINE"):
+        return None
+    path = cache_file(env)
+    try:
+        cached = json.loads(path.read_text())
+        version, at = str(cached["version"]), float(cached.get("at", 0))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        version, at = None, 0.0
+    if version and 0 <= now() - at < DAY:
+        return version
+    try:
+        found = fetch(env.get("CRISSP_PYPI_URL") or PYPI)
+    except (OSError, ValueError, KeyError, TypeError):
+        return version
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"version": found, "at": now()}) + "\n")
+    except OSError:
+        pass  # a cache that cannot be written: asked again next time
+    return found
+
+
+def warnings(running: str, root: Path, newest: str | None = None) -> list[str]:
+    """What to say, loudly, when the crissp that runs is older or newer than the project's pin, or older than the
+    newest on PyPI. Nothing for a version that is no version (a checkout never installed)."""
+    now = order(running)
+    if now is None:
+        return []
+    out = []
+    pin = project_pin(root)
+    if order(pin) is not None and order(pin) != now:
+        older = now < order(pin)
+        out.append(
+            f"crissp {running} is running, but this project pins crissp=={pin} ({MCP}): "
+            + (
+                f"an older crissp than the project's. Run `{UPGRADE}` (or `uvx crissp=={pin} <command>`); a `crissp` "
+                "installed with uv tool or pipx stays at its version: `crissp version` names every one on PATH."
+                if older
+                else f"a newer crissp than the pin. Run `{UPGRADE}`: it moves the pin and every copy of it."
+            )
+        )
+    if order(newest) is not None and now < order(newest):
+        out.append(
+            f"crissp {newest} is the newest on PyPI; this is {running}. Run `{UPGRADE}`. A bare `uvx crissp` keeps "
+            "running the crissp uvx cached first; `uvx crissp@latest` asks PyPI (and `uvx --refresh crissp@latest` "
+            "right after a release)."
+        )
+    return out
+
+
+def loud(lines: list[str]) -> str:
+    """The warnings as a block nobody reads past."""
+    return "".join(f"!! crissp: {line}\n" for line in lines)
+
+
+def restart(running: str | None, root: Path) -> str | None:
+    """F-170: the MCP server is started once per session; when the project's pin moved after it started (an upgrade),
+    every answer says so instead of quietly running the older crissp."""
+    pin = project_pin(root)
+    if order(running) is None or order(pin) is None or order(pin) == order(running):
+        return None
+    return (
+        f"crissp was {'upgraded' if order(pin) > order(running) else 'moved back'} to {pin} ({MCP}), but these crissp "
+        f"tools are still {running}, started before that. Restart them, then ask again: in Claude Code /mcp, then "
+        "crissp, Reconnect (or start a new session); in Mistral Vibe, restart Vibe. Nothing was done with the older "
+        "crissp."
+    )
+
+
+def tracked(root: Path) -> list[str]:
+    """The files git tracks in the project; none without git."""
+    try:
+        done = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=False)
+    except OSError:
+        return []
+    return sorted(p for p in done.stdout.decode(errors="replace").split("\0") if p) if done.returncode == 0 else []
+
+
+def text_of(path: Path) -> str | None:
+    """A small text file's text; None for a large, binary or unreadable one."""
+    try:
+        if not path.is_file() or path.stat().st_size > BIG:
+            return None
+        return path.read_bytes().decode()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def strays(root: Path, version: str, files: list[str] | None = None) -> list[str]:
+    """Every crissp version other than version a tracked file names, and every unpinned `uvx crissp <command>`, as
+    "file:line: what"; the history (CHANGELOG.md, the backlog, changes.json) and the tests' fixtures are left out."""
+    out = []
+    for rel in tracked(root) if files is None else files:
+        if rel.startswith(HISTORY + FIXTURES) or rel.endswith(("package-lock.json", ".lock")):
+            continue
+        for number, line in enumerate((text_of(Path(root) / rel) or "").splitlines(), 1):
+            named = sorted({m.group(1) for m in NAMED.finditer(line) if m.group(1) != version})
+            out += [f"{rel}:{number}: crissp {v}, not {version}" for v in named]
+            if UNPINNED.search(line):
+                out.append(f"{rel}:{number}: an unpinned `uvx crissp <command>` (uvx runs what it cached)")
+    return out
+
+
+def others(env: dict, running: str, run=subprocess.run) -> list[tuple[str, str]]:
+    """Every `crissp` command on PATH that is another version than the one running: (where, what it says)."""
+    seen, out = set(), []
+    for folder in (env.get("PATH") or "").split(os.pathsep):
+        path = Path(folder or ".") / "crissp"
+        if not folder or not os.access(path, os.X_OK) or path.is_dir() or path.resolve() in seen:
+            continue
+        seen.add(path.resolve())
+        try:
+            said = run([str(path), "--version"], capture_output=True, text=True, timeout=10, check=False).stdout
+        except (OSError, subprocess.SubprocessError):
+            said = ""
+        said = said.strip() or "no answer to --version"
+        if said != f"crissp {running}":
+            out.append((str(path), said))
+    return out
+
+
+def report(running: str, where: str, root: Path, env: dict, newest: str | None, run=subprocess.run) -> str:
+    """crissp version: which crissp runs and from where, the project's pin, the newest on PyPI, every other crissp on
+    PATH, and what to do about any of them."""
+    pin = project_pin(root)
+    lines = [
+        f"crissp {running} (running: {where})",
+        f"project pin: crissp=={pin} in {Path(root) / MCP}" if pin else f"project pin: none in {Path(root) / MCP}",
+        f"newest on PyPI: {newest}" if newest else "newest on PyPI: not asked (CRISSP_OFFLINE) or not reached",
+    ]
+    for path, said in others(env, running, run):
+        lines.append(
+            f"another crissp on PATH: {path} says {said!r}: `uv tool upgrade crissp` (or pipx upgrade crissp) "
+            "brings it level, `uv tool uninstall crissp` removes it"
+        )
+    lines += [f"!! {line}" for line in warnings(running, root, newest)]
+    lines.append(f"The one upgrade, in every project: {UPGRADE} (moves the pin and every copy of it).")
+    return "\n".join(lines)

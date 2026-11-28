@@ -317,12 +317,15 @@ them.
   mode follows that repository's agreement.
 - The **template** ([crissp/](README.md)) holds the agreement, the agents' rules, the backlog skeleton,
   release notes, ignore rules, the testsuite's and the UX suite's configuration, and the deployment template (a Helm
-  chart and Terraform). `uvx crissp init` writes it into the repository (`git init` first when it is none yet), fills
+  chart and Terraform). `uvx crissp@latest init` writes it into the repository (`git init` first when it is none yet), fills
   the placeholders, and Claude fills in the rest from the real repository — its actual tests, deploy and release notes;
   what is missing becomes its first findings. The product owner reviews the diff; nothing is committed before that.
 - The engine (the guards, the crissp tool, the suites, the look) is not copied: it is the `crissp` package, pinned per
   project (`.mcp.json` for Claude Code and `.vibe/config.toml` for Mistral Vibe: `uvx crissp==<version> mcp`), so every
   project runs the same, proven framework and the release
-  certificate says which one.
+  certificate says which one. The pin in `.mcp.json` is the one source: every other place that names a crissp is a
+  copy `crissp repair --yes` keeps level with it, and every entry point (the command, the git hook, the crissp tools,
+  the dashboard) says loudly when the crissp that runs is another one. The one upgrade is
+  `uvx crissp@latest repair --yes`; then the open sessions restart their crissp tools.
 - What a repository already has and is still true is kept; history (old stories, old boards) stays as history.
 - The template follows this file: a change to the framework changes CRISSP.md and the template in one commit.

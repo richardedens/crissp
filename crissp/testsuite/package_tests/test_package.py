@@ -17,6 +17,13 @@ REPO = Path(__file__).resolve().parents[3]
 VERSION = (REPO / "VERSION").read_text().strip()
 
 
+def engine_module(name: str):
+    spec = importlib.util.spec_from_file_location(f"engine_{name}", REPO / "crissp/testsuite/lib" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def run(cmd, cwd, env=None, check=True):
     done = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, check=False)
     if check and done.returncode != 0:
@@ -104,7 +111,15 @@ def test_the_wheel_carries_the_licences_and_the_engine_but_no_project_data(wheel
 
 
 def test_crissp_says_its_version(crissp, tmp_path):
-    assert run([str(crissp), "--version"], tmp_path).stdout.strip() == f"crissp {VERSION}"
+    said = run([str(crissp), "--version"], tmp_path)
+    assert said.stdout.strip() == f"crissp {VERSION}" and said.stderr == ""
+    # F-170: in a project that pins another crissp, it says so loudly (on stderr: the hook compares stdout)
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {"crissp": {"args": ["crissp==0.0.1", "mcp"]}}}))
+    said = run([str(crissp), "--version"], tmp_path)
+    assert said.stdout.strip() == f"crissp {VERSION}"
+    assert f"!! crissp: crissp {VERSION} is running, but this project pins crissp==0.0.1" in said.stderr
+    report = run([str(crissp), "version"], tmp_path, {**os.environ, "CRISSP_OFFLINE": "1"}).stdout
+    assert report.startswith(f"crissp {VERSION} (running: ") and "project pin: crissp==0.0.1" in report
 
 
 def test_init_makes_a_crissp_project_that_is_green(crissp, tmp_path):
@@ -159,6 +174,9 @@ def test_init_makes_a_crissp_project_that_is_green(crissp, tmp_path):
     assert f"cwd = {json.dumps(str(project.resolve()))}" in vibe  # F-100: names this folder, for Vibe's desktop app
     assert ".vibe/" in (project / ".gitignore").read_text().splitlines()  # F-100: so it stays out of git
     assert not (tmp_path / "vibe-home").exists()
+    # F-170: a freshly brought-in project names no other crissp than this one, and no unpinned `uvx crissp <command>`
+    files = [str(p.relative_to(project)) for p in project.rglob("*") if p.is_file() and ".git" not in p.parts]
+    assert engine_module("pin").strays(project, VERSION, files) == []
     assert run(["git", "log"], project, env, check=False).returncode != 0  # nothing committed: the owner reviews first
 
     # a second init keeps what is there
