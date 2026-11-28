@@ -52,6 +52,26 @@ Guards are plain scripts, with no AI in them. They decide what is green.
   every change since, on the commit being deployed. It has no bypass.
 - **Secrets** never go into git, an image, a log or a chat. Only their presence is ever printed.
 
+### Guardrails for AI agents
+
+An agent never grades its own work: every rule it works under is enforced by a check, never by prose alone. A project
+names its Python (`python` in `suites.json`) and its image policy (`audit.image_policy`: `dhi.io` first, then the
+official images, every image pinned by digest; the crissp tool `images` says which one to use). Then each layer holds
+what it can, and says what gets past it:
+
+| Layer | Holds | Gets past it |
+|---|---|---|
+| `crissp guard` (Claude Code's PreToolUse hook and deny rules in `.claude/settings.json`, Vibe's pre_tool hook in `.vibe/hooks.toml`) | An agent's own edit of crissp's files (the backlog, results, baselines, approvals, `crissp/CRISSP.md`, the git hook, the skill, the chart's templates) is refused, with the crissp tool to use instead; the product's gate files and `crissp/` ask the product owner first; `docker compose down -v` and `docker rmi` ask too | A script the agent writes that writes the file |
+| The git hook (`.githooks/pre-commit`) | A commit that changes crissp's own files, names another Python, uses an image off the policy, or loosens a gate (lint, test, scan or CI settings, a new `# noqa`, `eslint-disable`, `@ts-ignore` and the like, a looser baseline) | `git commit --no-verify` |
+| `crissp check` and the full run | Every loosened gate since the last green state, and the same rules, keep the certificate red: no deploy | Nothing that runs, but an agent with a shell could forge an approval in the file |
+| The product owner's review | The pull request: `crissp/testsuite/approvals.json` names who approved what and why (CODEOWNERS and branch protection on your platform make the review required) | — |
+
+A loosened gate waits for `crissp approve <file>... --why "..."`: it asks at the terminal itself (`/dev/tty`, a typed
+`approve`), so an agent's own command cannot answer it, and it approves exactly the content it was shown. A baseline
+may always get stricter. A changed crissp file is put back by `crissp repair --yes` (a file the chart does not have is
+moved to `crissp/not-crissp/`, never deleted). An accepted CVE in an image names that image (`image` in
+`accepted-risks.json`), one entry per image.
+
 ## See it
 
 One local server (`crissp dashboard`, on 127.0.0.1) shows where the work is, the tests, the backlog board, the UX team,
@@ -156,6 +176,8 @@ diff first.
 | `crissp ux [--list \| --status \| --shoot \| --round \| --propose]` | The UX team: screenshots of a walk, a round, a design |
 | `crissp repair [--yes]` | Says what a project brought in earlier has out of place (old steps, the steps a newer crissp brings such as `quality`, `licenses` and `dast`, the UX suite's address, files in `crissp/uxsuite/`, missing template files, plain-path sources in `changes.json`, an older crissp pinned in `.mcp.json` or `.vibe/config.toml`, an older sessions section in `crissp/CLAUDE.md`, a missing `.vibe/config.toml` or an untrusted folder for Vibe, a missing `.githooks/pre-commit` or a `core.hooksPath` that is not set, template steps or the audit block missing from `suites.json`, an older `crissp==<version>` in any tracked file); `--yes` puts it in place, never deleting or committing. It also says when a scan of the project's own (bandit, gitleaks, Grype) does what a crissp step does, and recommends one. Run it after an update: `uvx crissp@latest repair --yes` (see *One version*) |
 | `crissp hook` | The project's lint steps (`lint` and every `*-lint` step), as git runs them before every commit from `.githooks/pre-commit`; `git commit --no-verify` skips it once |
+| `crissp approve <file>... --why "..."` | The product owner approves a loosened gate, for exactly its content now, at their own terminal |
+| `crissp guard` | The agents' pre-tool hook (Claude Code and Vibe run it; `crissp init` and `repair` put it in place) |
 | `crissp mcp` | The crissp MCP server that Claude Code starts from `.mcp.json` |
 | `crissp version` | Which crissp runs and from where, the version the project pins, the newest on PyPI, and every other `crissp` on PATH (`crissp --version` prints only the running one) |
 

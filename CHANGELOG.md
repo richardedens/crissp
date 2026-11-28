@@ -24,6 +24,29 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 - The docs say `uvx crissp@latest init`: a bare `uvx crissp` keeps running the version uv cached first. Right after a
   release, `uvx --refresh crissp@latest` asks PyPI anew. A test holds every tracked file of crissp, and a freshly
   brought-in project, to the one version.
+- **An agent never grades its own work.** Every rule an AI agent works under is now also a check that refuses, never
+  only a line in CLAUDE.md or AGENTS.md (README, *Guardrails for AI agents*, says which layer holds what):
+  - **The gates are the product owner's (F-176).** The git hook and `crissp check` stop a commit that loosens a lint,
+    test, scan or CI setting, adds a suppression comment (`# noqa`, `# nosec`, `eslint-disable`, `@ts-ignore`, ...)
+    or loosens a baseline, until `crissp approve <file> --why "..."`. It asks at the terminal itself, so an agent's own
+    command cannot answer it, and approves exactly the content shown. A baseline may always get stricter.
+  - **The agents' own tools refuse what crissp owns (F-175).** `crissp guard` is the pre-tool hook of Claude Code
+    (`.claude/settings.json`, with deny rules) and Mistral Vibe (`.vibe/hooks.toml`): an edit of the backlog, the
+    results, the baselines, the approvals or crissp's own files is refused with the crissp tool to use; the product's
+    gate files and `crissp/` ask first, and so do `docker compose down -v` and `docker rmi`. `crissp init` and
+    `crissp repair --yes` put it in place and keep your own settings.
+  - **crissp's own files stay crissp's (F-171).** A changed `crissp/CRISSP.md`, git hook, crissp skill or chart
+    template stops the commit and the full run; `crissp repair --yes` puts crissp's copy back (a file of your own in
+    the chart's templates is moved to `crissp/not-crissp/`, never deleted).
+  - **CVE-free base images (F-172).** `audit.image_policy` in `suites.json`: `dhi.io` (Docker Hardened Images) first,
+    then the official images, every image pinned by digest. A floating tag or another registry stops the commit, and
+    the crissp tool `images` says which image to use, and loudly when `dhi.io` does not answer here (`docker login
+    dhi.io`). `crissp repair --yes` adds the policy to a project that has none.
+  - **One Python (F-173).** `python` in `suites.json` (`crissp init --python 3.15`; the default is the one crissp runs
+    on). A Dockerfile, `requires-python`, ruff's `target-version` or `.python-version` that names another stops the
+    commit and the full run, and every brief, AGENTS.md and the agreement say it.
+  - **An image's accepted CVE holds for that image only (F-174).** An acceptance in `accepted-risks.json` for a
+    finding in an image names the image (`image`), one entry per image.
 
 ## 0.2.2 — 2026-11-28
 

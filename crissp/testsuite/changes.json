@@ -2559,6 +2559,165 @@
     "test_cli.py::test_every_command_says_when_another_crissp_is_pinned",
     "test_package.py::test_init_makes_a_crissp_project_that_is_green"
    ]
+  },
+  {
+   "id": "crissp-files-stay-crissps",
+   "title": "F-171: crissp's own files stay crissp's own",
+   "problem": "An agent could change crissp's own files in a project (the chart's templates, CRISSP.md, the git hook, the skill) and nothing said so.",
+   "fix": "lib/guards.py drift and restore: the git hook and the full run refuse a changed crissp file; crissp repair --yes puts crissp's copy back and moves a file crissp's chart does not have to crissp/not-crissp/.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/hook.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/audit.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_guards.py::test_a_hand_edit_of_crissps_own_files_is_named_and_put_back",
+    "test_guards.py::test_a_project_without_the_chart_and_the_engine_itself_have_nothing_to_drift",
+    "test_repair.py::test_a_crissp_file_changed_by_hand_is_crissps_own_again_and_an_added_one_moved_aside"
+   ]
+  },
+  {
+   "id": "image-policy",
+   "title": "F-172: base images come from dhi.io or the official images, pinned by digest",
+   "problem": "Agents picked base images by a floating tag, from any registry.",
+   "fix": "audit.image_policy in suites.json (template: dhi.io, docker.io/library, digest); the git hook and the full run refuse an image off the policy and say the one to use; the crissp tool images says it per image and whether dhi.io answers here (loudly when it does not).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/tool/server.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_guards.py::test_a_floating_tag_or_another_registry_is_refused_with_the_one_to_use",
+    "test_guards.py::test_dhi_io_answers_when_it_asks_for_a_login",
+    "test_crissp_tool.py::test_the_images_tool_says_which_image_to_use_and_whether_dhi_answers",
+    "test_repair.py::test_a_project_without_an_image_policy_gets_the_templates"
+   ]
+  },
+  {
+   "id": "one-python",
+   "title": "F-173: the project's one Python, everywhere",
+   "problem": "Agents used another Python than the project's in Dockerfiles, pyproject.toml and .python-version.",
+   "fix": "python in suites.json (crissp init --python, default the one crissp runs on); every place that names another is refused at commit and in the full run, and said in the brief, AGENTS.md and the agreement.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": ""
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/audit.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_guards.py::test_the_project_names_its_python",
+    "test_guards.py::test_every_place_that_names_another_python_is_said",
+    "test_hook.py::test_a_commit_that_breaks_the_projects_rules_stops_and_tells_the_agent",
+    "test_repair.py::test_a_project_that_names_no_python_hears_which_to_set"
+   ]
+  },
+  {
+   "id": "cve-per-image",
+   "title": "F-174: an image's accepted CVE holds for that image only",
+   "problem": "An accepted CVE held for every image that had it, though its reason was about one.",
+   "fix": "apply_accepted: an image's finding is accepted only by an acceptance that names the image; one without an image is said as a problem.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/audit.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_audit.py::test_an_images_cve_is_accepted_for_that_image_only"
+   ]
+  },
+  {
+   "id": "agents-guard",
+   "title": "F-175: the agents' own tools refuse what crissp owns",
+   "problem": "Vibe edited the backlog and crissp's files directly, without the crissp tools.",
+   "fix": "crissp guard: the pre-tool hook of Claude Code (.claude/settings.json, plus deny rules) and Vibe (.vibe/hooks.toml, plus sensitive_patterns that ask); crissp-owned files are refused with the tool to use, gate files and crissp/ ask first, destructive docker commands ask. init and repair put it in place, keeping the project's own settings.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": ""
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/vibe.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_guards.py::test_what_only_crissp_writes_is_refused_with_the_tool_to_use",
+    "test_guards.py::test_the_product_owners_files_are_asked_first",
+    "test_guards.py::test_a_shell_command_that_writes_there_runs_the_engine_or_deletes_data_is_refused",
+    "test_guards.py::test_the_answer_speaks_each_agents_protocol",
+    "test_guards.py::test_the_guard_is_written_for_both_agents",
+    "test_repair.py::test_the_guard_is_written_for_vibe_and_claude_and_kept_when_only_one_is_off"
+   ]
+  },
+  {
+   "id": "gatekeeper",
+   "title": "F-176: the gates are the product owner's",
+   "problem": "An agent could loosen its own gates to get green: a lint ignore, a coverage omit, accepted risks, suppression comments, a looser baseline.",
+   "fix": "lib/gatekeep.py in the git hook and crissp check (every commit since the last green state): a looser gate file, a new suppression comment or a looser baseline stops until crissp approve <file> --why at the product owner's terminal (/dev/tty), for exactly that content (approvals.json); a baseline may always get stricter.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/hook.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/check.py",
+     "symbol": ""
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_gatekeep.py::test_a_loosened_lint_setting_stops_until_the_product_owner_approves_it",
+    "test_gatekeep.py::test_a_new_suppression_comment_stops_in_any_file",
+    "test_gatekeep.py::test_a_baseline_may_get_stricter_but_never_looser",
+    "test_gatekeep.py::test_the_yes_comes_from_the_terminal_itself",
+    "test_check_scripts.py::test_a_loosened_gate_since_the_last_green_state_keeps_check_sh_red"
+   ]
   }
  ],
  "gaps": [

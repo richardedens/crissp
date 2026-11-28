@@ -127,6 +127,11 @@ What `crissp/check.sh` runs per change:
   - secrets come only from untracked files, are written into private mode-600 files, and those are removed afterwards;
   - `--cluster-plan` changes nothing.
 - The release gate has no bypass, and Claude never builds one.
+- **An agent never grades its own work** (CRISSP.md, *The guards*): a rule is a check, not prose alone. In a project
+  crissp brought in, the commit guard and `crissp check` refuse a loosened gate until `crissp approve` (the product
+  owner, at a terminal), crissp's own files changed by hand, another Python and an image off the policy; `crissp guard`
+  refuses an agent's own edit of what crissp owns (`lib/guards.py`, `lib/gatekeep.py`). This checkout is held by its
+  own review instead (it is the engine).
 - Secrets never go through chat, logs or the Claude panel: print that a secret is present, never its value.
 
 ## Fixing — every fix proves itself
