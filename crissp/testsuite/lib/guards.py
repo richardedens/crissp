@@ -31,6 +31,7 @@ from pathlib import Path
 
 SUITES = "crissp/testsuite/suites.json"
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))  # audit and gatekeep, imported when they are needed (audit imports this module)
 # F-171: in a project, these are crissp's own (copied as they are by crissp init); the template's files with
 # placeholders (the agreement, the backlog, suites.json) and the deploy settings are the product's to fill in
 OWNED = (
@@ -94,7 +95,7 @@ def drift(root: Path, engine: Path) -> list[str]:
 
 def restore(root: Path, engine: Path) -> list[str]:
     """crissp's own copy of every drifted file back in place (a file crissp does not have is moved aside, never
-    deleted: <name>.not-crissp); what it did."""
+    deleted: crissp/not-crissp/<path>); what it did."""
     done = []
     for rel, src in owned(root, engine):
         here = Path(root) / rel
@@ -105,8 +106,10 @@ def restore(root: Path, engine: Path) -> list[str]:
             shutil.copymode(src, here)
             done.append(f"{rel}: crissp's own again")
         else:
-            here.rename(here.with_name(here.name + ".not-crissp"))
-            done.append(f"{rel}: not crissp's, moved to {here.name}.not-crissp")
+            aside = Path(root) / "crissp" / "not-crissp" / rel
+            aside.parent.mkdir(parents=True, exist_ok=True)
+            here.rename(aside)
+            done.append(f"{rel}: not crissp's, moved to {aside.relative_to(root)} (yours to keep or remove)")
     return done
 
 
@@ -221,8 +224,6 @@ def advice(image: str, registries: list[str], dhi: bool | None = None) -> str:
 
 def found(root: Path, conf: dict) -> tuple[list[str], set[str]]:
     """(every image the audit's places name, the ones a compose file builds itself): the audit's own reading."""
-    if str(HERE) not in sys.path:
-        sys.path.insert(0, str(HERE))
     import audit  # the audit's parsers: imported here, so audit can import this module
 
     built = set()
@@ -354,16 +355,10 @@ def ask_first(rel: str) -> str | None:
     rel = _norm(rel)
     if any(fnmatch.fnmatchcase(rel, pattern) for pattern in ASK_FIRST):
         return "the product owner's (the agreement, the configuration, the UX team, the deploy settings)"
-    if str(HERE) not in sys.path:
-        sys.path.insert(0, str(HERE))
     import gatekeep  # a module of this folder, loaded when it is needed
 
     gate = gatekeep.gate_of(rel)
     return f"a gate's configuration ({gate})" if gate else None
-
-
-def protected(rel: str) -> bool:
-    return tools_only(rel) is not None
 
 
 def relative(path: str, root: Path) -> str | None:

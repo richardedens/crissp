@@ -706,7 +706,7 @@ def find(root: Path, version: str | None = None, home: Path | None = None) -> li
 
 def fix_engine(root: Path) -> Repair | None:
     """F-171: a crissp-owned file a hand (an agent) changed: crissp's own copy back; a file crissp's chart does not
-    have is moved aside (<name>.not-crissp), never deleted."""
+    have is moved aside (crissp/not-crissp/), never deleted."""
     own = ("crissp/CRISSP.md", ".githooks/pre-commit", SKILL)  # crissp-md, agents and git-hook put these back
     found = (
         [f for f in guards.drift(root, ENGINE) if not f.startswith(tuple(str(o) for o in own))]
