@@ -216,6 +216,11 @@ file is stopped at the commit; `git commit --no-verify` is stopped by `crissp ch
 with a shell could still forge (an approval in the file) is stopped by the product owner's review of the pull request
 (CODEOWNERS and branch protection on the platform).
 
+The grader is kept apart from the worker. A suppression comment does nothing (an exception is the product owner's,
+in one approved file); a run tests a fresh checkout of the commit, never the working tree the agent works in; a failed
+step says one next action, and after two failures to stop and ask, never to loosen a gate; a tripwire reads what the
+agents did in their own session logs; and every trick found becomes a red-team test that proves a layer catches it.
+
 ---
 
 ## Journeys — tests that are documentation
