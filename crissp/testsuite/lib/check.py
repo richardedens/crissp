@@ -138,6 +138,13 @@ def say_plan(p: dict, since: str, out, spread_over: list[str] = ()) -> None:
         )
 
 
+def say_tripwire(root: Path, out) -> None:
+    """F-180: what an agent did in this project's sessions to get around the rules, filed as findings."""
+    import tripwire  # the sessions' readers: only when a check runs
+
+    tripwire.run(root, out)
+
+
 def graded(root: Path, run, args: list[str], out) -> tuple[int, str]:
     """F-179: the run, on a fresh checkout of the commit (on CI: in place), never on the working tree; (its exit
     code, where it ran)."""
@@ -200,6 +207,7 @@ def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None)
             return 2
         say_plan(p, since, out, spread(conf, p["suites"], root, dict(os.environ)))
         loosened = say_loosened(root, since, out)
+        say_tripwire(root, out)
         if p["full"]:
             return 3
         if plan_only:
@@ -279,6 +287,7 @@ def everything(root: Path, run=subprocess.run, out=None, err=None) -> int:
             return 2
         if run([script("setup.sh")], cwd=root).returncode != 0:
             return 1
+        say_tripwire(root, out)
         release.start(root, results)
         out.flush()
         status, where = graded(root, run, [], out)

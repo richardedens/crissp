@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "66ca9c23ab3366adbbe11e2144ddca006c4d7f3e",
+ "commit": "4128511c35afb3495dab730022be918453604ba0",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -14,6 +14,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/check.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/clean.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -73,6 +77,10 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/nextstep.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/pin.py": {
      "branch": 100.0,
      "line": 100.0
@@ -126,6 +134,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/tools.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/tripwire.py": {
      "branch": 100.0,
      "line": 100.0
     },

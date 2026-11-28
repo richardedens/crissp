@@ -67,8 +67,14 @@ def product(tmp_path: Path) -> Path:
         "gatekeep.py",
         "guards.py",
         "clean.py",
+        "tripwire.py",
+        "sessionview.py",
+        "vibe.py",
+        "vibesessions.py",
+        "measure.py",
     ):
         shutil.copy(LIB / name, root / "crissp/testsuite/lib" / name)
+    shutil.copytree(LIB.parent / "dashboard", root / "crissp/testsuite/dashboard")  # the sessions' look (tripwire)
     (root / "crissp/testsuite/run.sh").write_text(STAND_IN)
     (root / "crissp/testsuite/setup.sh").write_text(
         '#!/usr/bin/env bash\n[ -z "${SETUP_FAILS:-}" ] || { echo "setup: uv is missing" >&2; exit 1; }\n'
