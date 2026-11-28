@@ -17,3 +17,11 @@ startup_timeout_sec = 60
 [mcp_servers.env]
 CRISSP_ROOT = {{VIBE_ROOT}}
 PATH = {{VIBE_PATH}}
+
+# F-175: the product owner's files (crissp/, the agreement, the gates' configuration) ask before Vibe's own tools write
+# them; what only crissp writes (the backlog, crissp's own files) .vibe/hooks.toml refuses
+[tools.write_file]
+sensitive_patterns = {{VIBE_ASK}}
+
+[tools.edit]
+sensitive_patterns = {{VIBE_ASK}}

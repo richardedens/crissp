@@ -1,6 +1,7 @@
 """F-26: Vibe's trusted_folders.toml is read with tomllib and written in Vibe's own shape, in one place for init and
 repair: never a duplicate, never invalid TOML, never a folder the user marked untrusted, never a file it does not know."""
 
+import os
 import sys
 import tomllib
 from pathlib import Path
@@ -151,3 +152,17 @@ def test_the_config_gives_the_server_this_machines_path(monkeypatch):
     assert vibe.pinned(text, REPO)
     older = text.replace('PATH = "/home/me/.local/bin:/usr/bin"\n', "")
     assert "PATH =" not in older and not vibe.pinned(older, REPO)
+
+
+def test_uvs_cache_never_lands_on_the_configs_path(tmp_path):
+    """F-170: init ran from uv's cache (uvx), so the config's PATH began with that crissp's folder: an older crissp after
+    an upgrade, and a folder that is gone after `uv cache prune`. It is left out, and a config with it is redone."""
+    cached = os.pathsep.join(
+        ["/Users/u/.cache/uv/archive-v0/7kXm85/bin", "/usr/bin", "/home/u/.local/share/uv/tools/x/bin"]
+    )
+    assert vibe.steady(cached) == os.pathsep.join(["/usr/bin", "/home/u/.local/share/uv/tools/x/bin"])
+    assert vibe.steady("/x/AppData/Local/uv/cache/archive-v12/y/Scripts") == ""
+    assert vibe.steady("/root/.cache/uv/builds-v0/.tmpCQ/bin") == ""  # uv run's own throwaway environment
+    text = vibe.config(tmp_path, "uvx", ["crissp==0.2.3", "mcp"], cached)
+    assert "archive-v0" not in text and vibe.pinned(text, tmp_path)
+    assert not vibe.pinned(text.replace('PATH = "', 'PATH = "/u/.cache/uv/archive-v0/a/bin' + os.pathsep), tmp_path)

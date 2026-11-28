@@ -2,7 +2,9 @@
 
     python3 crissp/testsuite/lib/place.py <port>   prints "<port> <state> <note>"
 
-- this project's dashboard already answers there (its stamp names this project): `same`, reuse it;
+- this project's dashboard already answers there (its stamp names this project): `same`, reuse it; F-170: unless
+  another crissp started it (its stamp names another crissp than CRISSP_VERSION, or none): `older`, crissp/test.sh
+  stops it and starts this crissp's on the same port;
 - the port is free: `free`, start there;
 - another project's dashboard (or one that does not say whose it is) holds it: leave it alone, try the next port, and
   say so in the note; the first free port, or this project's own dashboard further on, is the answer;
@@ -11,6 +13,7 @@
 """
 
 import json
+import os
 import socket
 import sys
 import urllib.request
@@ -25,24 +28,38 @@ TRIES = 20  # ports tried after the asked one
 def whose(port: int) -> str | None:
     """What answers on the port: None when nothing listens, "" for a program that is no dashboard, the project a
     dashboard serves (or "?" when its stamp does not say)."""
+    return answer(port)[0]
+
+
+def answer(port: int) -> tuple[str | None, str]:
+    """(whose, which crissp serves it): whose as whose() says it, and the crissp the stamp names ("" when none)."""
     with socket.socket() as s:
         if s.connect_ex(("127.0.0.1", port)) != 0:
-            return None
+            return None, ""
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/dashboard/stamp", timeout=2) as answer:
-            stamp = json.loads(answer.read(65536))
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/dashboard/stamp", timeout=2) as said:
+            stamp = json.loads(said.read(65536))
     except (OSError, ValueError):
-        return ""
-    return str(stamp.get("root") or "?") if isinstance(stamp, dict) and "stamp" in stamp else ""
+        return "", ""
+    if not isinstance(stamp, dict) or "stamp" not in stamp:
+        return "", ""
+    return str(stamp.get("root") or "?"), str(stamp.get("crissp") or "")
 
 
-def place(root: Path, port: int) -> tuple[int, str, str]:
-    """(port, state, note) for this project's dashboard, starting at the asked port."""
+def place(root: Path, port: int, running: str | None = None) -> tuple[int, str, str]:
+    """(port, state, note) for this project's dashboard, starting at the asked port. F-170: running is the crissp that
+    asks (CRISSP_VERSION); this project's dashboard started by another crissp is `older`, to be restarted."""
     mine, note = str(Path(root).resolve()), ""
     for p in range(port, port + 1 + TRIES):
-        found = whose(p)
+        found, by = answer(p)
         if found is None:
             return p, "free", note
+        if found == mine and running and by != running:
+            return (
+                p,
+                "older",
+                f"This project's dashboard on port {p} runs crissp {by or 'from before 0.2.3'}, not {running}",
+            )
         if found == mine:
             return p, "same", note
         if found == "" and p == port:
@@ -56,7 +73,7 @@ def main(argv: list[str]) -> int:
     if len(argv) != 1:
         print("usage: place.py <port>", file=sys.stderr)
         return 2
-    port, state, note = place(project.root(), int(argv[0]))
+    port, state, note = place(project.root(), int(argv[0]), os.environ.get("CRISSP_VERSION"))
     print(f"{port} {state} {note}")
     return 0
 

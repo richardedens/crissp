@@ -27,6 +27,7 @@ from pathlib import Path
 import measure
 import project
 import sessionview as sv
+import tripwire  # F-180: the tricks crissp check found in the sessions
 import vibe
 import vibesessions
 
@@ -159,4 +160,5 @@ def state(root: Path, projects: Path = sv.PROJECTS, now: float | None = None, vi
         "now": now,
         "product": conf["product"],
         "monogram": conf["monogram"],
+        "tripwire": tripwire.load(root).get("hits", [])[-20:],  # F-180: as crissp check last found them
     }

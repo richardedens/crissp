@@ -119,6 +119,7 @@ def test_a_quiet_session_and_no_sessions_at_all(tmp_path):
         "now": NOW,
         "product": "repo",
         "monogram": "R",
+        "tripwire": [],
     }  # no suites.json: the folder's name
     (repo / "crissp" / "testsuite").mkdir(parents=True)
     (repo / "crissp" / "testsuite" / "suites.json").write_text('{"product": "Shop", "monogram": "S", "steps": []}')

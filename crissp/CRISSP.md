@@ -202,7 +202,24 @@ The same in **Mistral Vibe** (the same habits, its own commands):
 | UX team | Virtual people walk the running interface and debate it with a UX expert; their advice and the product owner's verdicts build up in `crissp/uxsuite/results/` (advice for people, not a pass/fail gate) |
 | `./docs.sh` | The docs locally; `--live` streams what a running check does (screenshots as they are taken, films in progress) |
 
+| Commit guard | `.githooks/pre-commit` (`crissp hook`): besides the lint, it refuses a commit that changes crissp's own files, names another Python than the project's, uses an image off the image policy, loosens a gate (lint, test, scan or CI settings, a suppression comment, a looser baseline) without the product owner's approval |
+| `crissp approve` | The product owner approves a loosened gate at their own terminal (it reads `/dev/tty`), for that exact content, with a reason (`crissp/testsuite/approvals.json`); `crissp check` holds every loosening since the last green state until then |
+| Agents' guard | `crissp guard`, the pre-tool hook of Claude Code (`.claude/settings.json`) and Mistral Vibe (`.vibe/hooks.toml`): an agent's own edit of what crissp owns is refused, with the crissp tool to use instead; the product's gate files ask the product owner first |
+
 There is no bypass for any guard, and nobody builds one.
+
+**An agent never grades its own work: every rule it works under is enforced by a check, never by prose alone.** An
+instruction in CLAUDE.md or AGENTS.md is advice an agent may forget, misread or argue its way past; a rule that
+matters is also a check that refuses (the commit guard, `crissp check`, the full run, the release gate). Each layer
+says what it holds and what gets past it: an agent's edit tools are stopped at the edit; a shell script that writes a
+file is stopped at the commit; `git commit --no-verify` is stopped by `crissp check` and the full run; what an agent
+with a shell could still forge (an approval in the file) is stopped by the product owner's review of the pull request
+(CODEOWNERS and branch protection on the platform).
+
+The grader is kept apart from the worker. A suppression comment does nothing (an exception is the product owner's,
+in one approved file); a run tests a fresh checkout of the commit, never the working tree the agent works in; a failed
+step says one next action, and after two failures to stop and ask, never to loosen a gate; a tripwire reads what the
+agents did in their own session logs; and every trick found becomes a red-team test that proves a layer catches it.
 
 ---
 
@@ -317,12 +334,15 @@ them.
   mode follows that repository's agreement.
 - The **template** ([crissp/](README.md)) holds the agreement, the agents' rules, the backlog skeleton,
   release notes, ignore rules, the testsuite's and the UX suite's configuration, and the deployment template (a Helm
-  chart and Terraform). `uvx crissp init` writes it into the repository (`git init` first when it is none yet), fills
+  chart and Terraform). `uvx crissp@latest init` writes it into the repository (`git init` first when it is none yet), fills
   the placeholders, and Claude fills in the rest from the real repository — its actual tests, deploy and release notes;
   what is missing becomes its first findings. The product owner reviews the diff; nothing is committed before that.
 - The engine (the guards, the crissp tool, the suites, the look) is not copied: it is the `crissp` package, pinned per
   project (`.mcp.json` for Claude Code and `.vibe/config.toml` for Mistral Vibe: `uvx crissp==<version> mcp`), so every
   project runs the same, proven framework and the release
-  certificate says which one.
+  certificate says which one. The pin in `.mcp.json` is the one source: every other place that names a crissp is a
+  copy `crissp repair --yes` keeps level with it, and every entry point (the command, the git hook, the crissp tools,
+  the dashboard) says loudly when the crissp that runs is another one. The one upgrade is
+  `uvx crissp@latest repair --yes`; then the open sessions restart their crissp tools.
 - What a repository already has and is still true is kept; history (old stories, old boards) stays as history.
 - The template follows this file: a change to the framework changes CRISSP.md and the template in one commit.

@@ -24,7 +24,21 @@ open_url() {
   [ "${CRISSP_NO_BROWSER:-}" = 1 ] && return 0  # the tests: never a real browser
   if command -v open >/dev/null; then open "$URL"; else xdg-open "$URL" >/dev/null 2>&1; fi
 }
-[ -n "$NOTE" ] && [ "$STATE" != taken ] && echo "$NOTE: this project gets port $PORT."
+[ -n "$NOTE" ] && [ "$STATE" != taken ] && [ "$STATE" != older ] && echo "$NOTE: this project gets port $PORT."
+if [ "$STATE" = older ]; then  # F-170: another crissp's dashboard of this project: stopped, this crissp's started
+  holder=$(lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | head -1 || true)
+  if [ -z "$holder" ]; then
+    echo "!! crissp: $NOTE, and its process was not found (lsof): stop it, then run this again." >&2
+    exit 1
+  fi
+  echo "!! crissp: $NOTE: stopped (pid $holder), crissp ${CRISSP_VERSION:-} starts it again."
+  kill "$holder" 2>/dev/null || true
+  for _ in $(seq 1 50); do
+    lsof -tiTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1 || break
+    sleep 0.1
+  done
+  NOTE=""
+fi
 if [ "$STATE" = same ]; then  # this project's dashboard is served live already
   echo "Dashboard: $URL"
   open_url

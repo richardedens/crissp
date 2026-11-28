@@ -146,7 +146,15 @@ STYLE = ["src/app.css"]
 
 
 def eslint_argv(place: Path, *files: str) -> list[str]:
-    return ["--config", str(place / "eslint.config.mjs"), "--no-warn-ignored", "--format", "json", *files]
+    return [
+        "--config",
+        str(place / "eslint.config.mjs"),
+        "--no-warn-ignored",
+        "--no-inline-config",
+        "--format",
+        "json",
+        *files,
+    ]
 
 
 def stylelint_argv(place: Path, *files: str) -> list[str]:
@@ -156,6 +164,7 @@ def stylelint_argv(place: Path, *files: str) -> list[str]:
         "--config-basedir",
         str(place),
         "--allow-empty-input",
+        "--ignore-disables",
         "--formatter",
         "json",
         *files,

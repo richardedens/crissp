@@ -182,13 +182,13 @@ def test_no_git_at_all_tracks_nothing(tmp_path, monkeypatch):
     def gone(*a, **k):
         raise OSError("no git")
 
-    monkeypatch.setattr(level.subprocess, "run", gone)
+    monkeypatch.setattr(level.pin.subprocess, "run", gone)
     assert level.tracked(tmp_path) == []
 
 
 def test_a_large_file_is_no_script(tmp_path, monkeypatch):
     write(tmp_path / "big.sh", "crissp==0.1.8\n")
-    monkeypatch.setattr(level, "BIG", 3)
+    monkeypatch.setattr(level.pin, "BIG", 3)
     assert level.text_of(tmp_path / "big.sh") is None and level.text_of(tmp_path / "missing") is None
 
 
@@ -218,3 +218,16 @@ def test_a_project_without_scans_of_its_own_hears_none(tmp_path):
     write(tmp_path / "Makefile", "test:\n\tpytest\n")
     commit_all(tmp_path)
     assert level.overlaps(tmp_path) == []
+
+
+def test_uvx_at_pins_move_too_and_latest_stays(behind):
+    """F-170: `uvx crissp@0.2.0 check` pins as crissp==0.2.0 does; crissp@latest names no version and stays."""
+    write(behind / "deploy.sh", "uvx crissp@0.2.0 check && uvx crissp@latest check && uvx crissp@0.2.0rc1 x\n")
+    commit_all(behind)
+    found = level.stale_pins(behind, "0.2.3")
+    assert found == {"deploy.sh": ["crissp@0.2.0", "crissp@0.2.0rc1"]}
+    level.move_pins(behind, found, "0.2.3")
+    assert (
+        behind / "deploy.sh"
+    ).read_text() == "uvx crissp@0.2.3 check && uvx crissp@latest check && uvx crissp@0.2.3 x\n"
+    assert level.stale_pins(behind, "0+unknown") == {}

@@ -9,7 +9,8 @@
 Exit codes: 0 green · 1 red (or setup could not install) · 2 refused (no commit, uncommitted changes, no full run yet,
 not a git checkout) · 3 the changes touch shared ground: run crissp/check-all.sh · 4 another run holds the lock.
 
-Commit first: both test what is committed (that is what gets deployed). One run at a time: a lock in
+Commit first: both test what is committed (that is what gets deployed), and F-179 on a fresh checkout of the commit
+(lib/clean.py; on CI in place): what an agent left in the working tree counts for nothing. One run at a time: a lock in
 crissp/testsuite/results/.run.lock (the plan only reads, it takes none). Without git there are no commits to compare:
 check.sh says so and stops; check-all.sh still runs every step for proof, but writes no certificate.
 """
@@ -24,6 +25,9 @@ from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ENGINE))
+import clean  # noqa: E402  F-179: only a clean checkout of the commit is graded
+import gatekeep  # noqa: E402  F-176: the gates are the product owner's
+import guards  # noqa: E402
 import impact  # noqa: E402
 import project  # noqa: E402
 import release  # noqa: E402
@@ -134,6 +138,38 @@ def say_plan(p: dict, since: str, out, spread_over: list[str] = ()) -> None:
         )
 
 
+def say_tripwire(root: Path, out) -> None:
+    """F-180: what an agent did in this project's sessions to get around the rules, filed as findings."""
+    import tripwire  # the sessions' readers: only when a check runs
+
+    tripwire.run(root, out)
+
+
+def graded(root: Path, run, args: list[str], out) -> tuple[int, str]:
+    """F-179: the run, on a fresh checkout of the commit (on CI: in place), never on the working tree; (its exit
+    code, where it ran)."""
+
+    def step(folder: Path) -> int:
+        return run([script("run.sh"), *args], cwd=folder, env={**os.environ, "CRISSP_ROOT": str(folder)}).returncode
+
+    try:
+        code, where = clean.run_clean(root, step)
+    except RuntimeError as e:
+        print(f"Not run: {e}", file=out)
+        return 1, ""
+    print(f"(tested: a {where} of {git(root, 'rev-parse', '--short', 'HEAD').stdout.strip()})", file=out)
+    return code, where
+
+
+def say_loosened(root: Path, since: str, out) -> list[str]:
+    """F-176: every gate loosened since the last green state without the product owner's approval, said (crissp's own
+    checkout is held by its review instead)."""
+    loosened = [] if guards.is_engine(root) else gatekeep.check(root, gatekeep.since(root, since))
+    for line in loosened:
+        print(f"  ✗ {line}", file=out)
+    return loosened
+
+
 def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None) -> int:
     out = out or sys.stdout
     err = err or sys.stderr
@@ -170,20 +206,24 @@ def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None)
             print(f"The plan could not be made: {getattr(e, 'stderr', '') or e}".strip(), file=err)
             return 2
         say_plan(p, since, out, spread(conf, p["suites"], root, dict(os.environ)))
+        loosened = say_loosened(root, since, out)
+        say_tripwire(root, out)
         if p["full"]:
             return 3
         if plan_only:
-            return 0
-        ok = True
+            return int(bool(loosened))
+        ok = not loosened
         for _check in p["light"]:  # the one light check: the release notes
             problems = impact.check_release_notes(root)
             print(f"▸ {'Release notes (VERSION, CHANGELOG.md)':<44}" + ("FAILED" if problems else "passed"), file=out)
             for line in problems:
                 print(f"  - {line}", file=out)
             ok = ok and not problems
+        where = "nothing to run"
         if p["suites"]:
             out.flush()
-            ok = run([script("run.sh"), "--quick", *p["suites"]], cwd=root).returncode == 0 and ok
+            code, where = graded(root, run, ["--quick", *p["suites"]], out)
+            ok = code == 0 and ok
             gate_log = results / "gate.log"
             if gate_log.is_file() and "coverage gate: RED" in gate_log.read_text():
                 for line in [x for x in gate_log.read_text().splitlines() if x.startswith("✗")][:40]:
@@ -195,7 +235,7 @@ def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None)
                 file=out,
             )
             return 1
-        why = release.advance({**p, "passed": True}, root, results)
+        why = release.advance({**p, "passed": True, "where": where}, root, results)
         for line in why:
             print(f"  - {line}", file=out)
         print("Certificate not moved." if why else f"Certificate moved: green for this commit.\n{GREEN}", file=out)
@@ -247,10 +287,11 @@ def everything(root: Path, run=subprocess.run, out=None, err=None) -> int:
             return 2
         if run([script("setup.sh")], cwd=root).returncode != 0:
             return 1
+        say_tripwire(root, out)
         release.start(root, results)
         out.flush()
-        status = run([script("run.sh")], cwd=root).returncode
-        release.finish(root, results)
+        status, where = graded(root, run, [], out)
+        release.finish(root, results, where)
         print(file=out)
         why = release.check(root, results)
         for line in why:

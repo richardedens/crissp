@@ -1,0 +1,337 @@
+"""What an agent may not change on its own (lib/guards.py, F-171 to F-175): crissp's own files, the one Python, the
+image policy, and the agents' own guard (Vibe's pre_tool hook, Claude Code's PreToolUse hook and deny rules). Cases
+from a real Vibe run: sed on the chart, python:3.15-slim and postgres:18-alpine as floating tags, the engine's audit.py
+run from uv's cache, docker compose down -v."""
+
+import json
+import sys
+import urllib.error
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+
+import guards
+
+ENGINE = Path(__file__).resolve().parents[2]  # this checkout's crissp/: the engine
+DIGEST = "@sha256:" + "a" * 64
+
+
+def write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def project(root: Path, python: str | None = "3.15", policy: dict | None = None, **audit) -> Path:
+    data = {
+        "product": "shop",
+        "steps": [],
+        "audit": {"dockerfiles": ["app/*/Dockerfile"], "images": ["docker-compose.yml"], **audit},
+    }
+    if python:
+        data["python"] = python
+    if policy is not None:
+        data["audit"]["image_policy"] = policy
+    write(root / guards.SUITES, json.dumps(data))
+    return root
+
+
+# --- F-171: crissp's own files ---
+
+
+def chart(root: Path) -> None:
+    for src in (ENGINE / "deploy/helm/app/templates").iterdir():
+        write(root / "crissp/deploy/helm/app/templates" / src.name, src.read_text())
+    write(root / "crissp/CRISSP.md", (ENGINE / "CRISSP.md").read_text())
+
+
+def test_a_hand_edit_of_crissps_own_files_is_named_and_put_back(tmp_path):
+    chart(tmp_path)
+    assert guards.drift(tmp_path, ENGINE) == []
+    backend = tmp_path / "crissp/deploy/helm/app/templates/backend.yaml"
+    backend.write_text(backend.read_text() + "# securityContext: {}\n")
+    write(tmp_path / "crissp/deploy/helm/app/templates/extra.yaml", "kind: Pod\n")
+    (tmp_path / "crissp/CRISSP.md").write_text("ours\n")
+    assert guards.drift(tmp_path, ENGINE) == [
+        "crissp/CRISSP.md (changed)",
+        "crissp/deploy/helm/app/templates/backend.yaml (changed)",
+        "crissp/deploy/helm/app/templates/extra.yaml (added)",
+    ]
+    done = guards.restore(tmp_path, ENGINE)
+    assert any(
+        d.startswith("crissp/deploy/helm/app/templates/extra.yaml: not crissp's, moved to crissp/not-crissp/")
+        for d in done
+    )
+    assert guards.drift(tmp_path, ENGINE) == [] and (tmp_path / "crissp/CRISSP.md").read_text().startswith("#")
+    assert (tmp_path / "crissp/not-crissp/crissp/deploy/helm/app/templates/extra.yaml").is_file()
+
+
+def test_a_project_without_the_chart_and_the_engine_itself_have_nothing_to_drift(tmp_path):
+    assert guards.drift(tmp_path, ENGINE) == [] and guards.restore(tmp_path, ENGINE) == []
+    assert guards.is_engine(ENGINE.parent) and guards.drift(ENGINE.parent, ENGINE) == []
+    assert guards.owned(tmp_path, tmp_path / "no-engine")[-1][0] == ".agents/skills/crissp/SKILL.md"  # no chart there
+    assert guards.digest(tmp_path / "none") is None
+
+
+# --- F-173: the one Python ---
+
+
+def test_the_project_names_its_python(tmp_path):
+    assert guards.python(tmp_path) is None and guards.load(tmp_path) == {}
+    write(tmp_path / guards.SUITES, "[1]")
+    assert guards.load(tmp_path) == {}
+    project(tmp_path, "{{PYTHON}}")
+    assert guards.python(tmp_path) is None  # a template not filled in
+    project(tmp_path, "3.15")
+    assert guards.python(tmp_path) == "3.15"
+    assert guards.python_problems(tmp_path / "none", {}, ["python:3.12"]) == []
+
+
+def test_every_place_that_names_another_python_is_said(tmp_path):
+    root = project(tmp_path)
+    write(
+        root / "app/backend/pyproject.toml",
+        '[project]\nrequires-python = ">=3.14"\n[tool.ruff]\ntarget-version = "py314"\n',
+    )
+    write(
+        root / "app/other/pyproject.toml",
+        '[project]\nrequires-python = ">=3.15"\n[tool.ruff]\ntarget-version = "py315"\n',
+    )
+    write(root / "app/broken/pyproject.toml", "not toml [")
+    write(root / "node_modules/x/pyproject.toml", '[project]\nrequires-python = ">=3.9"\n')
+    write(root / ".venv/x/pyproject.toml", '[project]\nrequires-python = ">=3.9"\n')
+    write(root / "app/backend/.python-version", "3.13.2\n")
+    write(root / "app/other/.python-version", "3.15\n")
+    write(root / "node_modules/y/.python-version", "3.8\n")
+    write(root / "empty/.python-version", "\n")
+    said = guards.python_problems(
+        root, {"python": "3.14"}, ["python:3.14-slim", "python:3.15" + DIGEST, "python", "node:24"]
+    )
+    assert [s.split(" (crissp/testsuite/suites.json")[0] for s in said] == [
+        "python:3.14-slim: Python 3.14, the project's is 3.15",
+        "app/backend/pyproject.toml: requires-python '>=3.14', the project's Python is 3.15",
+        "app/backend/pyproject.toml: [tool.ruff] target-version 'py314', the project's Python is 3.15",
+        "app/backend/.python-version: '3.13.2', the project's Python is 3.15",
+        "crissp/testsuite/suites.json: audit.python '3.14', the project's Python is 3.15 (`python`)",
+    ]
+
+
+# --- F-172: the images ---
+
+
+@pytest.mark.parametrize(
+    "image, parts",
+    [
+        ("python:3.15-slim", ("docker.io", "library/python", "3.15-slim", None)),
+        ("postgres", ("docker.io", "library/postgres", None, None)),
+        ("bitnami/redis:7", ("docker.io", "bitnami/redis", "7", None)),
+        ("dhi.io/python:3.15" + DIGEST, ("dhi.io", "python", "3.15", "sha256:" + "a" * 64)),
+        ("localhost:5000/app:1", ("localhost:5000", "app", "1", None)),
+        ("localhost/app", ("localhost", "app", None, None)),
+    ],
+)
+def test_an_image_is_read_as_docker_reads_it(image, parts):
+    assert guards.split(image) == parts
+
+
+def test_the_policy_says_where_images_come_from(tmp_path):
+    default = {"registries": guards.DEFAULT_REGISTRIES, "digest": True}
+    assert guards.policy({}) == default and guards.policy({"image_policy": "no"}) == default  # F-181: never off
+    assert guards.policy({"image_policy": {}}) == {"registries": guards.DEFAULT_REGISTRIES, "digest": True}
+    assert guards.policy({"image_policy": {"registries": ["ghcr.io/me"], "digest": False}}) == {
+        "registries": ["ghcr.io/me"],
+        "digest": False,
+    }
+    assert guards.allowed("python:3.15", ["docker.io/library"]) and guards.allowed("dhi.io/python:3", ["dhi.io"])
+    assert not guards.allowed("bitnami/redis:7", ["dhi.io", "docker.io/library"])
+    assert guards.allowed("ghcr.io/me/app:1", ["ghcr.io/*"])
+
+
+def test_a_floating_tag_or_another_registry_is_refused_with_the_one_to_use(tmp_path):
+    conf = {"image_policy": {}}
+    images = [
+        "python:3.15-slim",
+        "postgres:18-alpine",
+        "dhi.io/python:3.15" + DIGEST,
+        "nginx:latest",
+        "bitnami/redis:7" + DIGEST,
+        "shop-backend:dev",
+        "scratch",
+    ]
+    said = guards.image_problems(tmp_path, conf, images, {"shop-backend:dev"})
+    assert said[0] == (
+        "image python:3.15-slim: not pinned by digest: use dhi.io/python:3.15-slim@sha256:<digest> (after `docker login "
+        "dhi.io` (a free Docker account), `docker buildx imagetools inspect dhi.io/python:3.15-slim` prints it)"
+    )
+    assert said[1].startswith("image postgres:18-alpine: not pinned by digest: use dhi.io/postgres:18-alpine@")
+    assert "use dhi.io/nginx:<version>@sha256" in said[2]  # never latest
+    assert said[3].startswith("image bitnami/redis:7" + DIGEST + ": not from dhi.io, docker.io/library: use ")
+    assert len(said) == 4  # pinned from dhi.io, the compose file's own image and scratch pass
+    assert guards.image_problems(tmp_path, {}, images, {"shop-backend:dev"}) == said  # F-181: no policy is the default
+    official = guards.advice("python:3.15-slim", ["dhi.io", "docker.io/library"], dhi=False)
+    assert official.startswith("use python:3.15-slim@sha256:<digest> (dhi.io does not answer here, so the official")
+    assert guards.advice("ghcr.io/me/app:1", ["ghcr.io/me"]).startswith("use ghcr.io/me/app:1@sha256:<digest> (`docker")
+
+
+def test_the_images_are_the_audits_reading_and_a_compose_files_own_are_left_out(tmp_path):
+    write(tmp_path / "app/backend/Dockerfile", "FROM python:3.15-slim AS build\nFROM dhi.io/python:3.15\n")
+    write(
+        tmp_path / "docker-compose.yml",
+        "services:\n  api:\n    image: shop-api:dev\n    build: app/backend\n  db:\n    image: postgres:18\n",
+    )
+    conf = {"dockerfiles": ["app/*/Dockerfile"], "images": ["docker-compose.yml", "missing.yml"]}
+    images, built = guards.found(tmp_path, conf)
+    assert set(images) == {"python:3.15-slim", "dhi.io/python:3.15", "shop-api:dev", "postgres:18"}
+    assert built == {"shop-api:dev"}
+
+
+def test_dhi_io_answers_when_it_asks_for_a_login(tmp_path):
+    class Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def login(url, timeout):
+        raise urllib.error.HTTPError(url, 401, "login", {}, None)
+
+    def down(url, timeout):
+        raise OSError("no route")
+
+    assert guards.reachable(opener=lambda url, timeout: Answer())
+    assert guards.reachable(opener=login) and not guards.reachable(opener=down)
+
+
+def test_what_stops_a_commit_is_all_three(tmp_path):
+    root = project(tmp_path, policy={})
+    write(root / "app/backend/Dockerfile", "FROM python:3.14-slim\n")
+    said = guards.commit_problems(root, ENGINE)
+    assert any(s.startswith("python:3.14-slim: Python 3.14") for s in said)
+    assert any(s.startswith("image python:3.14-slim: not pinned by digest") for s in said)
+    write(root / "crissp/CRISSP.md", "ours\n")
+    assert (
+        "crissp/CRISSP.md (changed): crissp's own file; `crissp repair --yes` puts it back"
+        in guards.commit_problems(root, ENGINE)
+    )
+
+
+def test_the_rules_every_agent_is_told(tmp_path):
+    assert guards.rules(project(tmp_path))[0].startswith("Python 3.15 everywhere")
+    assert guards.rules(tmp_path / "none")[0].startswith("Python: the project names none yet")
+    assert len(guards.rules(tmp_path)) == 4
+
+
+# --- F-175: the agents' own tools ---
+
+
+def call(tool: str, root: Path, **args) -> tuple[str, str] | None:
+    return guards.verdict({"tool_name": tool, "tool_input": args}, root)
+
+
+@pytest.mark.parametrize(
+    "path, use",
+    [
+        ("crissp/backlog/FINDINGS.md", "finding, decision, epic, feature and item"),
+        ("crissp/deploy/helm/app/templates/backend.yaml", "crissp repair --yes"),
+        ("crissp/testsuite/quality-baseline.json", "the steps write their baselines"),
+        ("crissp/testsuite/approvals.json", "crissp approve"),
+        (".githooks/pre-commit", "crissp repair --yes"),
+        (".claude/settings.json", "its guard"),
+    ],
+)
+def test_what_only_crissp_writes_is_refused_with_the_tool_to_use(tmp_path, path, use):
+    decision, why = call("write_file", tmp_path, path=path)
+    assert decision == "deny" and use in why and why.startswith(f"{path} is not written by hand")
+    assert call("Edit", tmp_path, file_path=str(tmp_path / path))[0] == "deny"  # an absolute path, Claude's name
+
+
+@pytest.mark.parametrize(
+    "path, why",
+    [
+        ("crissp/testsuite/suites.json", "the product owner's"),
+        ("crissp/deploy/helm/app/values.yaml", "the product owner's"),
+        ("crissp/uxsuite/team.json", "the product owner's"),
+        ("AGENTS.md", "the product owner's"),
+        ("app/backend/pyproject.toml", "a gate's configuration (ruff, pytest and coverage settings)"),
+        ("app/frontend/eslint.config.js", "a gate's configuration (the JavaScript lint (ESLint))"),
+    ],
+)
+def test_the_product_owners_files_are_asked_first(tmp_path, path, why):
+    decision, said = call("file_system.edit", tmp_path, file_path=path)
+    assert decision == "ask" and why in said
+
+
+def test_the_products_own_code_and_other_tools_are_left_to_the_agent(tmp_path):
+    assert call("write_file", tmp_path, path="app/backend/main.py") is None
+    assert call("write_file", tmp_path, path="/elsewhere/notes.md") is None
+    assert call("write_file", tmp_path, path="../outside.md") is None
+    assert call("read_file", tmp_path, path="crissp/backlog/FINDINGS.md") is None  # reading is fine
+    assert guards.verdict({"tool_name": "bash", "tool_input": "ls"}, tmp_path) is None
+    assert call("bash", tmp_path, command="ls crissp/backlog && cat crissp/CRISSP.md") is None
+
+
+@pytest.mark.parametrize(
+    "command, says",
+    [
+        ("sed -i 's/x/y/' crissp/deploy/helm/app/values.yaml", "edit it with your file tools"),
+        ("echo '| F-9 |' >> crissp/backlog/FINDINGS.md", "finding, decision, epic, feature and item"),
+        ("docker compose down -v", "deletes data"),
+        ("docker rmi shop-api:dev", "deletes data"),
+        ("docker volume prune -f", "deletes data"),
+        (
+            "python3 ~/.cache/uv/archive-v0/7kX/lib/python3.12/site-packages/crissp/engine/testsuite/lib/audit.py run",
+            "engine by hand",
+        ),
+        ("uvx crissp==0.2.3 approve pyproject.toml --why ok", "the product owner's, at their own terminal"),
+    ],
+)
+def test_a_shell_command_that_writes_there_runs_the_engine_or_deletes_data_is_refused(tmp_path, command, says):
+    decision, why = call("bash", tmp_path, command=command)
+    assert decision == "deny" and says in why
+    assert call("bash", tmp_path, command="docker compose down") is None
+    assert call("bash", tmp_path, command="cp app/a.py app/b.py") is None  # a write, but not there
+
+
+def test_the_answer_speaks_each_agents_protocol(tmp_path):
+    deny = {"tool_name": "write_file", "tool_input": {"path": "crissp/backlog/PLAN.md"}}
+    out, code = guards.answer({**deny, "hook_event_name": "pre_tool"}, tmp_path)
+    assert code == 0 and json.loads(out)["decision"] == "deny"
+    claude = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Write",
+        "tool_input": {"file_path": "crissp/backlog/PLAN.md"},
+    }
+    said = json.loads(guards.answer(claude, tmp_path)[0])["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny" and said["hookEventName"] == "PreToolUse"
+    ask = {"tool_name": "Edit", "tool_input": {"file_path": "crissp/CLAUDE.md"}}
+    assert (
+        json.loads(guards.answer({**ask, "hook_event_name": "PreToolUse"}, tmp_path)[0])["hookSpecificOutput"][
+            "permissionDecision"
+        ]
+        == "ask"
+    )
+    assert guards.answer({**ask, "hook_event_name": "pre_tool"}, tmp_path) == ("", 0)  # Vibe asks through its config
+    assert guards.answer({"tool_name": "read_file"}, tmp_path) == ("", 0)
+
+
+def test_the_guard_is_written_for_both_agents(tmp_path):
+    line = guards.guard_command("/opt/my uv/uvx", ["crissp==0.2.3", "mcp"])
+    assert line == '"/opt/my uv/uvx" crissp==0.2.3 guard'
+    hooks = guards.vibe_hooks(line)
+    assert 'type = "pre_tool"' in hooks and "strict = true" in hooks and json.dumps(line) in hooks
+    own = {
+        "permissions": {"deny": ["Bash(rm -rf *)"]},
+        "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "mine"}]}]},
+        "model": "x",
+    }
+    settings = guards.claude_settings(own, line)
+    assert settings["model"] == "x" and settings["permissions"]["deny"][0] == "Bash(rm -rf *)"
+    assert "Edit(crissp/backlog/**)" in settings["permissions"]["deny"]
+    assert [h["matcher"] for h in settings["hooks"]["PreToolUse"]] == ["Bash", guards.CLAUDE_MATCH]
+    again = guards.claude_settings(settings, line.replace("0.2.3", "0.2.4"))
+    assert again["permissions"]["deny"] == settings["permissions"]["deny"]  # never doubled
+    assert [h["hooks"][0]["command"] for h in again["hooks"]["PreToolUse"]] == ["mine", line.replace("0.2.3", "0.2.4")]
+    assert not guards._is_guard("not a hook")

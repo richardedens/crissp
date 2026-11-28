@@ -74,6 +74,8 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gatekeep  # F-176: an acceptance holds only as the product owner approved it
+import guards  # F-171 to F-174: crissp's own files, the one Python, the image policy
 import project
 import sources
 import tools
@@ -88,7 +90,8 @@ RULES = Path(__file__).resolve().parents[1] / "sast"  # crissp's Semgrep rules, 
 # own .semgrepignore leaves Semgrep's defaults out
 UNBUILT_TRIVY = [x for name in sources.BUILD for x in ("--skip-dirs", f"**/{name}")]
 UNBUILT_SEMGREP = [x for name in sources.BUILD for x in ("--exclude", name)]
-PYTHON = "3.14"  # what pip-audit resolves for, unless the project names another
+PYTHON = "3.14"  # what pip-audit resolves for, unless the project names another (suites.json python, F-173)
+ENGINE = Path(__file__).resolve().parents[2]  # the engine's crissp/ folder: crissp's own copy of the files it owns
 
 
 def binary(name: str) -> str:
@@ -212,29 +215,102 @@ def _date(text: str) -> datetime.date:
 
 def apply_accepted(findings: list[dict], accepted: dict, on: datetime.date) -> tuple[list[dict], list[str]]:
     valid, problems = [], []
+    copied = copied_reasons(accepted.get("accepted", []))
+    problems += [
+        f"{n} accepted risks give the same why ({why[:60]!r}): one reason per risk, written for it; none of them holds"
+        for why, n in copied.items()
+    ]
     for r in accepted.get("accepted", []):
-        name = f"accepted risk {r.get('id', '?')} ({r.get('package', '?')})"
-        if not all(str(r.get(k) or "").strip() for k in NEEDED):
-            problems.append(f"{name} needs id, package, why, by, since and until")
-            continue
-        try:
-            since, until = _date(r["since"]), _date(r["until"])
-        except ValueError:
-            problems.append(f"{name}: dates are YYYY-MM-DD")
-            continue
-        if until < since:
-            problems.append(f"{name} ends before it starts")
-        elif (until - since).days > MAX_DAYS:
-            problems.append(f"{name}: an acceptance lasts at most {MAX_DAYS} days")
-        elif until < on:
-            problems.append(f"{name} expired on {until}: fix it or accept it again")
-        else:
+        why = None if _reason(r) in copied and _complete(r) else risk_problem(r, on)
+        if why:
+            problems.append(f"accepted risk {r.get('id', '?')} ({r.get('package', '?')}){why}")
+        elif _reason(r) not in copied:
             valid.append(r)
-    out = []
+    out, unscoped = [], {}
     for f in findings:
-        hit = next((r for r in valid if r["package"] == f["package"] and r["id"] in (f["id"], *f["aliases"])), None)
+        hit = accepted_by(f, valid, unscoped)
         out.append({**f, "blocks": False, "accepted": f"{hit['by']} until {hit['until']}: {hit['why']}"} if hit else f)
+    problems += [
+        f"accepted risk {r['id']} ({r['package']}) is found in an image: name the image it holds for (image), one "
+        "entry per image"
+        for r in unscoped.values()
+    ]
     return out, problems
+
+
+def _complete(r: dict) -> bool:
+    return all(str(r.get(k) or "").strip() for k in NEEDED)
+
+
+def risk_problem(r: dict, on: datetime.date) -> str | None:
+    """What is wrong with one acceptance (said after its name), or None when it holds on that day."""
+    if not _complete(r):
+        return " needs id, package, why, by, since and until"
+    if "image" in r and (not isinstance(r["image"], str) or not r["image"].strip() or "*" in r["image"]):
+        return f": image names one image (one entry per image), not {r['image']!r}"
+    try:
+        since, until = _date(r["since"]), _date(r["until"])
+    except ValueError:
+        return ": dates are YYYY-MM-DD"
+    if until < since:
+        return " ends before it starts"
+    if (until - since).days > MAX_DAYS:
+        return f": an acceptance lasts at most {MAX_DAYS} days"
+    if until < on:
+        return f" expired on {until}: fix it or accept it again"
+    return None
+
+
+COPIED = 3  # F-176: this many acceptances with one reason are a reason copied, not one written per risk
+
+
+def _reason(risk: dict) -> str:
+    return " ".join(str(risk.get("why") or "").lower().split())
+
+
+def copied_reasons(risks: list) -> dict[str, int]:
+    """The reasons (normalised) that COPIED or more acceptances give, with how many."""
+    counts: dict[str, int] = {}
+    for r in risks:
+        if isinstance(r, dict) and _reason(r):
+            counts[_reason(r)] = counts.get(_reason(r), 0) + 1
+    return {why: n for why, n in counts.items() if n >= COPIED}
+
+
+def vetted(root: Path, path: Path) -> tuple[dict, list[str]]:
+    """F-176: the accepted risks, only as the product owner approved them (`crissp approve`, at a terminal): an
+    acceptance list nobody approved accepts nothing, and says so. crissp's own checkout is held by its review."""
+    try:
+        data = json.loads(path.read_text()) if path.is_file() else {"accepted": []}
+    except ValueError:
+        return {"accepted": []}, [f"{path.relative_to(root)} is not JSON: it accepts nothing"]
+    if not isinstance(data, dict) or not isinstance(data.get("accepted", []), list):
+        return {"accepted": []}, [f'{path.relative_to(root)} is not {{"accepted": [...]}}: it accepts nothing']
+    rel = str(path.relative_to(root))
+    if not data.get("accepted") or guards.is_engine(root) or gatekeep.approved(root, rel, path.read_bytes()):
+        return data, []
+    return {"accepted": []}, [
+        f"{rel} is not approved as it is now: it accepts nothing until the product owner runs "
+        f'`crissp approve {rel} --why "..."` at a terminal'
+    ]
+
+
+def accepted_by(finding: dict, valid: list[dict], unscoped: dict) -> dict | None:
+    """The acceptance that holds for a finding. F-174: an image's finding only by one that names the image; one that
+    names none is kept in unscoped (by id), to be said."""
+    same = [r for r in valid if r["package"] == finding["package"] and r["id"] in (finding["id"], *finding["aliases"])]
+    if not str(finding.get("target", "")).startswith("image "):
+        return same[0] if same else None
+    hit = next((r for r in same if holds_for(r, finding["target"])), None)
+    if hit is None:
+        unscoped.update({r["id"]: r for r in same if not r.get("image")})
+    return hit
+
+
+def holds_for(risk: dict, target: str) -> bool:
+    """F-174: an acceptance with image holds for that image's findings only (its name as the finding names it)."""
+    image = str(risk.get("image") or "")
+    return bool(image) and (target == f"image {image}" or target.startswith(f"image {image} ("))
 
 
 _FROM = re.compile(r"^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE | re.MULTILINE)
@@ -411,7 +487,7 @@ def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> d
             problems.append(f"{label}: {path} is not there")
         return False
 
-    python = str(conf.get("python") or PYTHON)
+    python = project_python(root, conf)
     for req in [r for r in conf.get("pip", []) if there(f"pip-audit {r}", r)]:
         # resolved first (every transitive package, pinned), then audited as is: no throwaway environment, no pip run
         with tempfile.TemporaryDirectory(prefix="audit-") as tmp:
@@ -482,6 +558,7 @@ def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> d
     for target in configs if trivy_bin else []:
         scan(f"trivy config {target}", [*trivy("config"), "--format", "json", target], root, from_trivy, target)
     found = scan_images(root, conf, run, problems, scan, roles, trivy("image")) if trivy_bin else []
+    problems += rule_problems(root, conf, found_images)
     if not skip and not any(conf.get(k) for k in ("pip", "npm", "fs", "config", "dockerfiles", "images")):
         problems.append("nothing to audit: name what to scan in crissp/testsuite/suites.json (audit)")
     return _report(
@@ -495,6 +572,22 @@ def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> d
         absent=absent,
         images=found,
     )
+
+
+def project_python(root: Path, conf: dict) -> str:
+    """F-173: the project's one Python (suites.json python), else the audit's own, else crissp's default."""
+    return str(guards.python(root) or conf.get("python") or PYTHON)
+
+
+def rule_problems(root: Path, conf: dict, image_list: list[str]) -> list[str]:
+    """The project's rules, held by the full run too: one Python (F-173), the image policy (F-172; a compose file's
+    own images are the product's), crissp's own files (F-171)."""
+    built = guards.found(root, conf)[1]
+    return [
+        *guards.python_problems(root, conf, image_list),
+        *guards.image_problems(root, conf, image_list, built),
+        *(f"{f}: crissp's own file; `crissp repair --yes` puts it back" for f in guards.drift(root, ENGINE)),
+    ]
 
 
 TEST_FAKE = (
@@ -1045,7 +1138,7 @@ def licenses_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict,
                     "compile",
                     "--quiet",
                     "--python-version",
-                    conf.get("python", PYTHON),
+                    project_python(root, conf),
                     place,
                     "-o",
                     str(resolved),
@@ -1253,8 +1346,7 @@ def main(argv: list[str], root: Path | None = None) -> int:
     except project.ConfigError as e:
         print(f"audit: {e}", file=sys.stderr)
         return 2
-    risks = root / "crissp/testsuite/accepted-risks.json"
-    accepted = json.loads(risks.read_text()) if risks.is_file() else {"accepted": []}
+    accepted, unvetted = vetted(root, root / "crissp/testsuite/accepted-risks.json")
     if argv[1] == "secrets":
         report = secrets_all(root, runner, today(), accepted)
     elif argv[1] == "sast":
@@ -1266,6 +1358,7 @@ def main(argv: list[str], root: Path | None = None) -> int:
         report, bom = licenses_all(root, runner, today(), accepted, conf, pypi_lookup(cache))
     else:
         report = run_all(root, runner, today(), accepted, conf)
+    report["problems"] = unvetted + report["problems"]
     results = project.results(root)
     results.mkdir(parents=True, exist_ok=True)
     if argv[1] == "licenses":

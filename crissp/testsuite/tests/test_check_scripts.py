@@ -58,8 +58,23 @@ def product(tmp_path: Path) -> Path:
     (root / "crissp/testsuite/lib").mkdir(parents=True)
     for name in ("check.sh", "check-all.sh"):
         shutil.copy(ROOT / "crissp" / name, root / "crissp" / name)
-    for name in ("check.py", "impact.py", "release.py", "project.py", "workers.py"):
+    for name in (
+        "check.py",
+        "impact.py",
+        "release.py",
+        "project.py",
+        "workers.py",
+        "gatekeep.py",
+        "guards.py",
+        "clean.py",
+        "tripwire.py",
+        "sessionview.py",
+        "vibe.py",
+        "vibesessions.py",
+        "measure.py",
+    ):
         shutil.copy(LIB / name, root / "crissp/testsuite/lib" / name)
+    shutil.copytree(LIB.parent / "dashboard", root / "crissp/testsuite/dashboard")  # the sessions' look (tripwire)
     (root / "crissp/testsuite/run.sh").write_text(STAND_IN)
     (root / "crissp/testsuite/setup.sh").write_text(
         '#!/usr/bin/env bash\n[ -z "${SETUP_FAILS:-}" ] || { echo "setup: uv is missing" >&2; exit 1; }\n'
@@ -446,3 +461,29 @@ def test_the_plan_advises_splitting_a_part_that_takes_long(capsys):
     assert "Split that part into smaller ones (several backends or frontends, CRISSP.md: Several parts)" in out
     check.say_plan({**p, "split": [{**p["split"][0], "measured": False}]}, "abcdef123456", sys.stdout)
     assert "Advice: Backend takes about 8 min (suites.json)" in capsys.readouterr().out
+
+
+def test_a_loosened_gate_since_the_last_green_state_keeps_check_sh_red(repo, sh):
+    """F-176: a commit that loosens the lint settings is named in the plan, and check.sh is not green until the
+    product owner approves it (crissp approve)."""
+    first_commit(repo)
+    assert sh(repo, "check-all.sh").returncode == 0
+    before = cert(repo)["commit"]
+    commit(repo, "app/backend/pyproject.toml", '[tool.ruff.lint]\nignore = ["S"]\n')
+    r = sh(repo, "check.sh", "--plan")
+    assert r.returncode == 1 and "✗ app/backend/pyproject.toml changed (ruff, pytest and coverage settings)" in r.stdout
+    r = sh(repo, "check.sh")
+    assert r.returncode == 1 and "crissp approve app/backend/pyproject.toml" in r.stdout
+    assert cert(repo)["commit"] == before
+
+
+def test_without_a_clean_checkout_nothing_is_run_or_certified(repo, sh, monkeypatch):
+    """F-179: the run is graded only on a fresh checkout of the commit; when none can be made, it says so."""
+    first_commit(repo)
+
+    def no_checkout(root, step, env=None):
+        raise RuntimeError("no clean checkout of HEAD: disk full")
+
+    monkeypatch.setattr(_check().clean, "run_clean", no_checkout)
+    r = sh(repo, "check-all.sh")
+    assert r.returncode == 1 and "Not run: no clean checkout of HEAD: disk full" in r.stdout

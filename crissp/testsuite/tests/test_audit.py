@@ -23,6 +23,8 @@ CONF = {
     "config": ["helm/shop"],
     "images": ["docker-compose.yml", "helm/shop/values.yaml"],
     "own_images": {"values": "helm/shop/values.yaml", "parts": ["backend", "frontend"]},
+    # F-181: the image policy is always on; these tests are about the scans, so their images are allowed
+    "image_policy": {"registries": ["dhi.io", "docker.io"], "digest": False},
 }
 
 PIP = {
@@ -777,14 +779,24 @@ def test_a_local_image_is_labelled_with_its_build_date_and_how_to_scan_it_fresh(
 def test_build_images_builds_a_compose_files_own_images_fresh_first(tmp_path):
     (tmp_path / "docker-compose.yml").write_text(COMPOSE)
     runner = Runner({**CLEAN, "docker compose": (0, "")})
-    audit.run_all(tmp_path, runner, TODAY, {"accepted": []}, {"images": ["docker-compose.yml"], "build_images": True})
+    audit.run_all(
+        tmp_path,
+        runner,
+        TODAY,
+        {"accepted": []},
+        {"images": ["docker-compose.yml"], "build_images": True, "image_policy": CONF["image_policy"]},
+    )
     calls = [" ".join(a) for a, _ in runner.calls]
     assert calls.index("docker compose -f docker-compose.yml build db") < next(
         i for i, c in enumerate(calls) if "trivy image" in c
     )
     failed = Runner({**CLEAN, "docker compose": (1, "")})
     report = audit.run_all(
-        tmp_path, failed, TODAY, {"accepted": []}, {"images": ["docker-compose.yml"], "build_images": True}
+        tmp_path,
+        failed,
+        TODAY,
+        {"accepted": []},
+        {"images": ["docker-compose.yml"], "build_images": True, "image_policy": CONF["image_policy"]},
     )
     assert report["problems"] == ["docker compose -f docker-compose.yml build: could not build (exit 1): stderr text"]
 
@@ -806,3 +818,66 @@ def test_a_secret_in_a_test_file_says_check_it_is_a_fake_first(path, fake):
     (f,) = audit.from_gitleaks([{**LEAKS[0], "File": path}], "git history")
     assert f["fixed"].startswith("in a test file: check first whether it is a fake") is fake
     assert f["blocks"] is True  # it still blocks until it is allowed or gone
+
+
+def test_an_images_cve_is_accepted_for_that_image_only(tmp_path):
+    """F-174: an acceptance names the image it holds for; one without an image does not hold for an image's finding."""
+    slim = audit.from_trivy(TRIVY, "image python:3.13-slim")
+    built = audit.from_trivy(TRIVY, "image python:3.13-slim (built 2026-11-20)")
+    other = audit.from_trivy(TRIVY, "image nginx:1.27")
+    scoped = {"accepted": [risk(image="python:3.13-slim")]}
+    for found in (slim, built):
+        out, problems = audit.apply_accepted(found, scoped, TODAY)
+        assert next(f for f in out if f["id"] == "CVE-2025-0001")["blocks"] is False and problems == []
+    out, problems = audit.apply_accepted(other, scoped, TODAY)
+    assert next(f for f in out if f["id"] == "CVE-2025-0001")["blocks"] is True and problems == []
+    out, problems = audit.apply_accepted(slim + other, {"accepted": [risk()]}, TODAY)
+    assert next(f for f in out if f["id"] == "CVE-2025-0001")["blocks"] is True
+    assert problems == [
+        "accepted risk CVE-2025-0001 (libssl3) is found in an image: name the image it holds for (image), one entry "
+        "per image"
+    ]  # said once, for both images
+    assert not audit.holds_for(risk(), "image python:3.13-slim")
+
+
+def test_a_reason_copied_over_many_acceptances_accepts_none_of_them():
+    """F-176: 45 accepted risks with one why are not 45 reasons; two may share one (the same package's CVEs)."""
+    risks = [risk(id=f"CVE-2025-000{n}", package=p) for n, p in ((1, "libssl3"), (2, "zlib1g"), (3, "tar"))]
+    out, problems = audit.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": risks}, TODAY)
+    assert not any("accepted" in f for f in out)
+    assert problems == [
+        "3 accepted risks give the same why ('the tls code is not reachable: nginx terminates tls in traef'): one "
+        "reason per risk, written for it; none of them holds"
+    ]
+    out, problems = audit.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": risks[:2]}, TODAY)
+    assert problems == [] and not next(f for f in out if f["id"] == "CVE-2025-0002")["blocks"]
+
+
+def test_an_acceptance_names_one_image():
+    for image in ("*", ["a", "b"], " "):
+        _, problems = audit.apply_accepted([], {"accepted": [risk(image=image)]}, TODAY)
+        assert problems == [
+            f"accepted risk CVE-2025-0001 (libssl3): image names one image (one entry per image), not {image!r}"
+        ]
+
+
+def test_accepted_risks_hold_only_as_the_product_owner_approved_them(tmp_path):
+    """F-176: approved with `crissp approve` at a terminal; an edit after that accepts nothing until approved again."""
+    path = tmp_path / "crissp/testsuite/accepted-risks.json"
+    path.parent.mkdir(parents=True)
+    assert audit.vetted(tmp_path, path) == ({"accepted": []}, [])  # none yet
+    path.write_text('{"accepted": []}')
+    assert audit.vetted(tmp_path, path) == ({"accepted": []}, [])  # an empty list needs no approval
+    path.write_text(json.dumps({"accepted": [risk()]}))
+    accepted, said = audit.vetted(tmp_path, path)
+    assert accepted == {"accepted": []}
+    assert said == [
+        "crissp/testsuite/accepted-risks.json is not approved as it is now: it accepts nothing until the product owner "
+        'runs `crissp approve crissp/testsuite/accepted-risks.json --why "..."` at a terminal'
+    ]
+    audit.gatekeep.record(tmp_path, [("crissp/testsuite/accepted-risks.json", path.read_bytes())], "ok", "Owner")
+    assert audit.vetted(tmp_path, path) == ({"accepted": [risk()]}, [])
+    path.write_text("not json")
+    assert audit.vetted(tmp_path, path)[1] == ["crissp/testsuite/accepted-risks.json is not JSON: it accepts nothing"]
+    path.write_text("[1]")
+    assert "is not {" in audit.vetted(tmp_path, path)[1][0]

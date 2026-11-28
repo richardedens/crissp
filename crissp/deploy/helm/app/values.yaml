@@ -83,7 +83,7 @@ secretKeys: []
 # database: PostgreSQL in a StatefulSet; the backend gets its password from the Secret and its address in urlEnv
 database:
   enabled: true
-  image: postgres:17-alpine  # the official image (uid 70); a hardened private mirror can replace it
+  image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73  # the official image (uid 70), by digest (F-172); dhi.io/postgres can replace it
   name: app
   user: app
   passwordKey: DB_PASSWORD

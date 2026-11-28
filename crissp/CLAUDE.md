@@ -12,7 +12,7 @@ instead of reading the backlog files; write findings, decisions, epics, features
 ## The product
 
 - **C.R.I.S.S.P.** is open source (Apache-2.0, see LICENSE and NOTICE) and ships as the Python package `crissp` on
-  PyPI. People run `uvx crissp init` to bring a project in, then `crissp check`, `check-all`, `deploy`, `dashboard`,
+  PyPI. People run `uvx crissp@latest init` to bring a project in, then `crissp check`, `check-all`, `deploy`, `dashboard`,
   `ux`, `repair` and `mcp`. A product's default place is `app/backend/`, `app/frontend/` and `docker-compose.yml`
   (D-02). Texts, code, commits, docs, backlog and release notes are English.
 - This repository is both the source of the package and a C.R.I.S.S.P. project of its own:
@@ -99,6 +99,10 @@ What `crissp/check.sh` runs per change:
 ## Releasing — nothing goes live untested
 
 - The version is in `VERSION` (semver); the package's version is read from it.
+- **One version** (F-170): a project runs the `crissp==<version>` its `.mcp.json` pins, and upgrades with
+  `uvx crissp@latest repair --yes`. No tracked file names another crissp version than `VERSION` outside the history
+  (`test_pin.py` holds it, and the package test holds a fresh project to it): a bump changes only `VERSION` and the
+  release notes.
 - **Release notes are Claude's job, always, without asking**: every change a user of crissp would notice goes into
   the top entry of `CHANGELOG.md` (newest first), for the version in `VERSION`.
 - A release is a tag the product owner pushes, `v<VERSION>`. Then `.github/workflows/publish.yml`:
@@ -123,6 +127,11 @@ What `crissp/check.sh` runs per change:
   - secrets come only from untracked files, are written into private mode-600 files, and those are removed afterwards;
   - `--cluster-plan` changes nothing.
 - The release gate has no bypass, and Claude never builds one.
+- **An agent never grades its own work** (CRISSP.md, *The guards*): a rule is a check, not prose alone. In a project
+  crissp brought in, the commit guard and `crissp check` refuse a loosened gate until `crissp approve` (the product
+  owner, at a terminal), crissp's own files changed by hand, another Python and an image off the policy; `crissp guard`
+  refuses an agent's own edit of what crissp owns (`lib/guards.py`, `lib/gatekeep.py`). This checkout is held by its
+  own review instead (it is the engine).
 - Secrets never go through chat, logs or the Claude panel: print that a secret is present, never its value.
 
 ## Fixing — every fix proves itself

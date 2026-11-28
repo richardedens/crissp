@@ -137,6 +137,7 @@ def test_covered_runs_pytest_under_coverage_with_the_step_s_settings(tmp_path):
         "BASH_ENV": str(LIB / "steps.sh"),
         "PY": str(bin_ / "py"),
         "RESULTS": str(tmp_path),
+        "CRISSP_ROOT": str(tmp_path),
         "STEP": "unit",
         "JUNIT": "J.xml",
         "COVERAGE_JSON": "C.json",
@@ -152,9 +153,13 @@ def test_covered_runs_pytest_under_coverage_with_the_step_s_settings(tmp_path):
         f"py -m coverage json --rcfile={rc} -q -o C.json",
         f"py -m coverage report --rcfile={rc} --show-missing --fail-under=100",
     ]
-    assert rc.read_text() == (
-        "[run]\nbranch = true\nparallel = true\npatch = subprocess\n"
-        "disable_warnings = no-data-collected\nsource = /s\nomit = */t/*\n"
+    assert (
+        rc.read_text()
+        == (
+            "[run]\nbranch = true\nparallel = true\npatch = subprocess\n"
+            "disable_warnings = no-data-collected\nsource = /s\nomit = */t/*\n"
+            "[report]\nexclude_lines =\n    ^\\s*if __name__ == .__main__.:\npartial_branches =\n    (?!)\n"  # F-176: no pragma
+        )
     )
     below = {**env, "FAIL_ON": f"-m coverage report --rcfile={rc} --show-missing --fail-under=100"}
     assert (
@@ -168,6 +173,7 @@ def test_covered_runs_pytest_under_coverage_with_the_step_s_settings(tmp_path):
     assert (
         rc.read_text()
         == "[run]\nbranch = true\nparallel = true\npatch = subprocess\ndisable_warnings = no-data-collected\n"
+        "[report]\nexclude_lines =\n    ^\\s*if __name__ == .__main__.:\npartial_branches =\n    (?!)\n"
     )
 
 
@@ -201,10 +207,16 @@ def test_ruff_check_adds_the_bandit_rules_and_allows_asserts_and_made_up_passwor
         capture_output=True,
         text=True,
         check=False,
-        env={"PATH": "/usr/bin:/bin", "BASH_ENV": str(LIB / "steps.sh"), "PY": str(bin_ / "py")},
+        env={
+            "PATH": "/usr/bin:/bin",
+            "BASH_ENV": str(LIB / "steps.sh"),
+            "PY": str(bin_ / "py"),
+            "CRISSP_ROOT": str(tmp_path),
+        },
     )
     argv = done.stdout.splitlines()
-    assert argv[:5] == ["-m", "ruff", "check", "--no-cache", "--extend-select"] and argv[5] == "S" and argv[-1] == "."
+    assert argv[:6] == ["-m", "ruff", "check", "--no-cache", "--ignore-noqa", "--extend-select"] and argv[-1] == "."
+    assert argv[6] == "E9,F63,F7,F82,S"  # F-176: crissp's own rules on top, and a
     ignores = {argv[i + 1] for i, a in enumerate(argv) if a == "--extend-per-file-ignores"}
     assert {"**/tests/**:S101", "**/test_*.py:S105", "**/conftest.py:S106"} <= ignores
     assert not any(i.endswith(":S602") for i in ignores)  # a shell=True is never allowed, not even in a test
@@ -291,6 +303,7 @@ def test_covered_spreads_a_parallel_step_over_its_workers_and_combines_their_cov
         "BASH_ENV": str(LIB / "steps.sh"),
         "PY": str(bin_ / "py"),
         "RESULTS": str(tmp_path),
+        "CRISSP_ROOT": str(tmp_path),
         "STEP": "unit",
         "JUNIT": "J.xml",
         "COVERAGE_JSON": "C.json",
@@ -306,9 +319,13 @@ def test_covered_spreads_a_parallel_step_over_its_workers_and_combines_their_cov
         f"py -m coverage json --rcfile={rc} -q -o C.json",
         f"py -m coverage report --rcfile={rc} --show-missing",
     ]
-    assert rc.read_text() == (
-        "[run]\nbranch = true\nparallel = true\npatch = subprocess\n"
-        "disable_warnings = no-data-collected\nsource = /s,/t\nomit = */t/*\n"
+    assert (
+        rc.read_text()
+        == (
+            "[run]\nbranch = true\nparallel = true\npatch = subprocess\n"
+            "disable_warnings = no-data-collected\nsource = /s,/t\nomit = */t/*\n"
+            "[report]\nexclude_lines =\n    ^\\s*if __name__ == .__main__.:\npartial_branches =\n    (?!)\n"  # F-176: no pragma
+        )
     )
     (tmp_path / "calls").unlink()
     one = {**env, "WORKERS": "1"}  # one worker: no xdist, coverage measured the same way
@@ -346,6 +363,7 @@ def test_covered_loads_the_timing_plugin_when_the_run_names_it(tmp_path):  # E1-
         "BASH_ENV": str(LIB / "steps.sh"),
         "PY": str(bin_ / "py"),
         "RESULTS": str(tmp_path),
+        "CRISSP_ROOT": str(tmp_path),
         "STEP": "unit",
         "JUNIT": "J.xml",
         "COVERAGE_JSON": "C.json",

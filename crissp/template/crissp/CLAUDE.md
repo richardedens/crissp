@@ -38,6 +38,16 @@ guards as findings. -->
 - **The lint runs before every commit**: git runs `.githooks/pre-commit` (`crissp hook`: the `lint` and `*-lint`
   steps). In a fresh clone, `crissp repair --yes` turns it on (`core.hooksPath .githooks`). Never `--no-verify` to
   get past a red lint; fix it.
+- **One crissp version**: the `crissp==<version>` in `.mcp.json` is the pin; everything else follows it. The upgrade
+  is `uvx crissp@latest repair --yes` (never a bare `uvx crissp`, which runs what uv cached). When a crissp tool says
+  crissp was upgraded, ask the product owner to restart the crissp tools (Claude Code: `/mcp`, crissp, Reconnect;
+  Vibe: restart it); never work around it with another crissp.
+- **Python {{PYTHON}}** (`python` in `crissp/testsuite/suites.json`), **digest-pinned base images** from the crissp tool
+  `images` (`dhi.io` first, else the official image), and **crissp's own files untouched** (`crissp/CRISSP.md`, the
+  git hook, the crissp skill, the chart's `templates/`, the backlog: the crissp tools write it). The git hook refuses a
+  commit that breaks one of them, the full run fails on it, and crissp's guard (`.claude/settings.json`,
+  `.vibe/hooks.toml`) refuses the edit itself. `docker compose down -v`, `docker rmi` and accepting a CVE wait for the
+  product owner.
 - Tests never read a developer `.env`, never touch a real database, real AI keys or real identity providers.
 - **Parallel tests share one PostgreSQL server, with a database per worker**: never a server per worker. A session
   fixture (`conftest.py`) creates the worker's own database on that one server, named after `PYTEST_XDIST_WORKER`
@@ -126,6 +136,12 @@ The same in **Mistral Vibe** (the same habits, its own commands):
 
 ## Working with the product owner
 
+- **An agent never grades its own work**: every rule here is also a check that refuses (the git hook, `crissp check`,
+  the full run). A loosened gate (lint, test, scan or CI settings, a suppression comment, a looser baseline) waits for
+  `crissp approve <file> --why "..."`, which only the product owner can answer at their own terminal: undo the change,
+  or ask them; never work around a guard. A suppression comment does nothing. A failed step says its one next action:
+  do that, and after two failures of the same step stop and ask the product owner. What the agents run is read back
+  from their session logs, and a trick is filed as a finding.
 - Act when the intent is clear; ask only for real choices that are expensive to undo, with a recommendation.
 - Be honest about what is and is not done; never report something as green that was not run.
 - Anything that leaves the machine or cannot be undone (push, deploy, delete, a production change) waits for an

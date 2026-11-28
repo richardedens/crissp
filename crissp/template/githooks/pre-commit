@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # C.R.I.S.S.P.: before every commit, this project's lint steps (crissp/testsuite/suites.json: lint and *-lint), by
 # the crissp that .mcp.json pins. On when core.hooksPath is .githooks (crissp init and crissp repair set it).
-# git commit --no-verify skips it once; crissp check and CI still run the lint.
+# Skipping it gets nothing past: crissp check and CI run the same lint.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 if [ -f crissp/testsuite/lib/hook.py ]; then  # the framework's own checkout: its engine is right here
@@ -19,5 +19,5 @@ if command -v crissp >/dev/null 2>&1; then
   exec crissp hook
 fi
 echo "crissp hook: no crissp to lint with (install uv for uvx ${pin:-crissp}, or crissp itself)." >&2
-echo "crissp hook: not committed. git commit --no-verify commits without the lint." >&2
+echo "crissp hook: not committed: install uv or crissp, then commit again (crissp check and CI run the same lint)." >&2
 exit 1

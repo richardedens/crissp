@@ -1,6 +1,8 @@
 """The crissp command passes every option of a guard on to it untouched (crissp check --plan, crissp deploy --cluster,
 crissp ux --shoot <walk>), for the project it is started in. Fast: the scripts are stood in, nothing is run."""
 
+import io
+import json
 import os
 import subprocess
 import sys
@@ -205,7 +207,8 @@ def test_the_vibe_config_names_this_folder_and_stays_out_of_git(tmp_path, monkey
     (project / ".vibe" / "cache.json").write_text("{}")
     server = tomllib.loads((project / ".vibe" / "config.toml").read_text())["mcp_servers"][0]
     assert server["cwd"] == str(project.resolve())
-    assert server["env"] == {"CRISSP_ROOT": str(project.resolve()), "PATH": os.environ["PATH"]}  # F-107
+    steady = cli.vibe.steady(os.environ["PATH"])  # F-170: never uv's cache folders, which uv removes
+    assert server["env"] == {"CRISSP_ROOT": str(project.resolve()), "PATH": steady}  # F-107
     assert server["args"] == [f"crissp=={cli.__version__}", "mcp"]
 
     def ignored(rel: str) -> bool:
@@ -354,3 +357,96 @@ def test_init_over_a_project_with_a_frontend_writes_its_lint_baseline(tmp_path, 
     assert cli.main(["init", "--yes"], env={"HOME": str(tmp_path)}) == 0
     assert started == [(project.resolve(), str(project.resolve()))]
     assert "made  crissp/testsuite/lint-baseline.json" in capsys.readouterr().out
+
+
+class Tty(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def test_pypi_is_asked_only_at_a_terminal_and_never_offline(monkeypatch, tmp_path):
+    """F-170: the newest crissp is asked for a person at a terminal (a hook, a test or Claude's run never waits)."""
+    assert cli.asks_pypi({}, Tty()) and not cli.asks_pypi({"CRISSP_OFFLINE": "1"}, Tty())
+    assert not cli.asks_pypi({}, io.StringIO()) and not cli.asks_pypi({}, object())
+    monkeypatch.setattr(cli.pin, "latest", lambda env: "999.0")
+    monkeypatch.setattr(cli, "__version__", "0.2.2")  # a checkout never installed is 0+unknown: nothing to compare
+    err = Tty()
+    cli.say_versions(tmp_path, {}, err)
+    assert f"crissp 999.0 is the newest on PyPI; this is {cli.__version__}" in err.getvalue()
+    quiet = io.StringIO()
+    cli.say_versions(tmp_path, {}, quiet)
+    assert quiet.getvalue() == ""
+
+
+def test_every_command_says_when_another_crissp_is_pinned(ran, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "__version__", "0.2.2")
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {"crissp": {"args": ["crissp==0.0.1", "mcp"]}}}))
+    assert cli.main(["check"], env={}) == 0
+    assert "this project pins crissp==0.0.1" in capsys.readouterr().err
+    assert cli.main(["--version"], env={}) == 0
+    out = capsys.readouterr()
+    assert out.out == f"crissp {cli.__version__}\n" and "!! crissp:" in out.err
+    assert cli.main(["version"], env={"CRISSP_OFFLINE": "1"}) == 0
+    assert "project pin: crissp==0.0.1" in capsys.readouterr().out
+
+
+def test_version_asks_pypi_unless_offline(ran, monkeypatch, capsys):
+    monkeypatch.setattr(cli.pin, "latest", lambda env: "999.0")
+    assert cli.main(["version"], env={}) == 0
+    assert "newest on PyPI: 999.0" in capsys.readouterr().out
+
+
+def test_init_names_the_products_python_and_puts_the_guards_in_place(tmp_path, monkeypatch, capsys):
+    """F-173 and F-175: --python is the project's one Python; the agents' own tools get crissp's guard."""
+    project = tmp_path / "proj"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    assert cli.main(["init", "--yes", "--python", "3.15"], env={"VIBE_HOME": str(tmp_path / "no-home")}) == 0
+    assert json.loads((project / "crissp/testsuite/suites.json").read_text())["python"] == "3.15"
+    assert "guard" in (project / ".vibe/hooks.toml").read_text()
+    settings = json.loads((project / ".claude/settings.json").read_text())
+    assert "Edit(crissp/backlog/**)" in settings["permissions"]["deny"]
+    assert ".claude/settings.json (crissp's guard for Claude Code)" in capsys.readouterr().out
+
+
+def test_the_guard_files_keep_the_projects_own(tmp_path):
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude/settings.json").write_text('{"permissions": {"allow": ["Bash(ls)"]}}')
+    (tmp_path / ".vibe").mkdir()
+    (tmp_path / ".vibe/hooks.toml").write_text("# mine\n")
+    assert cli.guard_files(tmp_path) == [".claude/settings.json (crissp's guard for Claude Code)"]
+    assert (tmp_path / ".vibe/hooks.toml").read_text() == "# mine\n"
+    assert json.loads((tmp_path / ".claude/settings.json").read_text())["permissions"]["allow"] == ["Bash(ls)"]
+    assert cli.guard_files(tmp_path) == []  # in place: nothing again
+    (tmp_path / ".claude/settings.json").write_text("not json")
+    assert cli.guard_files(tmp_path) == [] and (tmp_path / ".claude/settings.json").read_text() == "not json"
+
+
+def test_the_guard_refuses_an_agents_write_into_what_crissp_owns(tmp_path):
+    """F-175: Claude Code's PreToolUse and Vibe's pre_tool hook, the same answer; a call it cannot read passes."""
+    (tmp_path / "crissp/backlog").mkdir(parents=True)
+    write = {"file_path": str(tmp_path / "crissp/backlog/FINDINGS.md"), "content": "x"}
+    out = io.StringIO()
+    claude = {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": write, "cwd": str(tmp_path)}
+    assert cli.guard(tmp_path, io.StringIO(json.dumps(claude)), out) == 0
+    said = json.loads(out.getvalue())["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny" and "finding" in said["permissionDecisionReason"]
+    out = io.StringIO()
+    vibe_call = {"hook_event_name": "pre_tool", "tool_name": "write_file", "tool_input": {"path": write["file_path"]}}
+    assert cli.guard(tmp_path, io.StringIO(json.dumps(vibe_call)), out) == 0
+    assert json.loads(out.getvalue())["decision"] == "deny"
+    for text in ("not json", "[1]", ""):
+        out = io.StringIO()
+        assert cli.guard(tmp_path, io.StringIO(text), out) == 0 and out.getvalue() == ""
+
+
+def test_approve_runs_the_gatekeeper_with_its_arguments_untouched(tmp_path, monkeypatch):
+    """F-176: crissp approve <file> --why "..." is the gatekeeper's, at the product owner's own terminal."""
+    seen = []
+    monkeypatch.setattr(
+        cli.subprocess, "run", lambda cmd, **kw: seen.append((cmd, kw)) or subprocess.CompletedProcess(cmd, 0)
+    )
+    assert cli.main(["--root", str(tmp_path), "approve", "pyproject.toml", "--why", "ruff 0.17"], env={}) == 0
+    cmd, kw = seen[0]
+    assert cmd[1].endswith("gatekeep.py") and cmd[2:] == ["pyproject.toml", "--why", "ruff 0.17"]
+    assert kw["cwd"] == tmp_path.resolve()

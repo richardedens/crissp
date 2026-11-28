@@ -54,7 +54,7 @@ def _repo(tmp_path: Path, version: str = "0.1.0\n", cert: str | None = None) -> 
 
 def test_the_brief_says_where_the_work_stands(tmp_path):
     text = srv.brief(_repo(tmp_path))
-    assert text.splitlines() == [
+    assert text.splitlines()[:7] == [
         f"{tmp_path.name} 0.1.0 · commit no commits yet · release certificate: none",
         "Doing: E1-01 The gate",
         "In review (waiting for the product owner): E1-02 Frontend tests",
@@ -63,6 +63,7 @@ def test_the_brief_says_where_the_work_stands(tmp_path):
         "Open findings: 2 (the backlog tool with open=findings lists them)",
         "Ask the backlog tool for any F-/D-/E- id instead of reading the backlog files.",
     ]
+    assert [line[:6] for line in text.splitlines()[7:]] == ["Rule: "] * 4  # F-171 to F-175: the project's rules
     assert "certificate: green full run on abcdef12" in srv.brief(
         _repo(tmp_path / "c", cert='{"commit": "abcdef123456"}')
     )
@@ -149,6 +150,7 @@ def test_it_speaks_mcp(tmp_path):
         "run",
         "status",
         "dashboard",
+        "images",
     ]
     call = srv.handle(
         root, {"id": 4, "method": "tools/call", "params": {"name": "backlog", "arguments": {"id": "D-04"}}}
@@ -897,7 +899,7 @@ def test_run_status_and_dashboard_answer_over_mcp(tmp_path, monkeypatch):
     assert call("run", {"what": "check-plan"})["content"][0]["text"].endswith("plan")
     assert call("status")["content"][0]["text"].startswith("Lock: free")
     assert call("dashboard")["isError"]  # no crissp/test.sh here
-    assert [t["name"] for t in srv.TOOLS][-3:] == ["run", "status", "dashboard"]
+    assert [t["name"] for t in srv.TOOLS][-4:] == ["run", "status", "dashboard", "images"]
 
 
 def test_an_installed_project_runs_the_engines_own_scripts(tmp_path, monkeypatch):
@@ -986,3 +988,55 @@ def test_stage_comes_from_the_project_s_engine_or_this_one(tmp_path, monkeypatch
         "def state(root, crissp):\n    return {}\n\ndef text(state, key=None):\n    return 'own'\n"
     )
     assert srv.call(root, "stage", {})["content"][0]["text"] == "own"
+
+
+def test_an_upgrade_after_the_session_started_is_said_on_every_call(tmp_path, monkeypatch):
+    """F-170: Claude Code and Vibe start the crissp tools once per session; after `uvx crissp@latest repair --yes`
+    moved the pin they quietly kept running the older crissp. Now every call says to restart, and runs nothing."""
+    root = _repo(tmp_path)
+    (root / ".mcp.json").write_text(json.dumps({"mcpServers": {"crissp": {"args": ["crissp==0.2.3", "mcp"]}}}))
+    monkeypatch.setattr(srv, "RUNNING", "0.2.2")
+    answer = srv.call(root, "brief", {})
+    assert answer["isError"] and answer["content"][0]["text"].startswith("crissp was upgraded to 0.2.3")
+    assert "/mcp" in answer["content"][0]["text"]
+    monkeypatch.setattr(srv, "RUNNING", "0.2.3")
+    assert "isError" not in srv.call(root, "brief", {})
+    init = srv.handle(root, {"id": 1, "method": "initialize"})
+    assert init["result"]["serverInfo"]["version"] == "0.2.3"  # F-170: was always 0.1.0
+
+
+def test_the_checkout_names_its_own_version(monkeypatch):
+    monkeypatch.setattr(srv, "RUNNING", None)
+    assert srv.version() == (SERVER.parents[2] / "VERSION").read_text().strip()
+    monkeypatch.setattr(srv, "ENGINE", Path("/nowhere/crissp"))
+    assert srv.version() == "unknown"
+    assert srv.engine_module("pin") is None  # an engine without lib/pin.py: the tools still answer
+    monkeypatch.setattr(srv, "pin", None)
+    assert srv.call(Path("/nowhere"), "nothing", {})["content"][0]["text"] == "unknown tool nothing"
+
+
+def test_the_images_tool_says_which_image_to_use_and_whether_dhi_answers(tmp_path, monkeypatch):
+    """F-172: every image the project names, against its policy; dhi.io first when it answers here."""
+    suites = tmp_path / "crissp/testsuite/suites.json"
+    suites.parent.mkdir(parents=True)
+    suites.write_text(json.dumps({"product": "x", "audit": {"dockerfiles": ["Dockerfile"], "image_policy": {}}}))
+    (tmp_path / "Dockerfile").write_text("FROM python:3.15-slim\n")
+    text = srv.images(tmp_path, {}, reachable=lambda: True)
+    first, second = text.splitlines()
+    assert first.startswith("Registries, in order: dhi.io, docker.io/library") and first.endswith(
+        "dhi.io answers here."
+    )
+    assert "python:3.15-slim" in second and "keeps the policy" not in second
+    assert "!! dhi.io does not answer here" in srv.images(tmp_path, {}, reachable=lambda: False)
+    pinned = "docker.io/library/python:3.15-slim@sha256:" + "a" * 64
+    assert srv.images(tmp_path, {"image": pinned}, reachable=lambda: False).splitlines()[1] == (
+        f"image {pinned}: keeps the policy"
+    )
+    suites.write_text(json.dumps({"product": "x", "audit": {"image_policy": {"registries": ["ghcr.io/me"]}}}))
+    assert srv.images(tmp_path, {}).splitlines() == [
+        "Registries, in order: ghcr.io/me; every image pinned by digest.",
+        "No images named yet (Dockerfiles, docker-compose.yml, the chart's values).",
+    ]
+    monkeypatch.setattr(srv, "guards", None)
+    answer = srv.call(tmp_path, "images", {})
+    assert answer["isError"] and "no image policy" in answer["content"][0]["text"]

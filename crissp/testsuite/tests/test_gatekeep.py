@@ -1,0 +1,276 @@
+"""The gates are the product owner's (lib/gatekeep.py, F-176): a commit that loosens a lint, test or scan setting, or
+adds a suppression comment, stops until the product owner approves that very content at a terminal; a baseline may
+always get stricter. Cases from a real Vibe run: an S101 ignore for the tests, a .venv coverage omit, 45 accepted
+risks."""
+
+import datetime
+import io
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+
+import gatekeep
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout
+
+
+def repo(tmp_path: Path) -> Path:
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "Owner")
+    git(tmp_path, "config", "user.email", "owner@example.org")
+    return tmp_path
+
+
+def write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def commit(root: Path, message: str = "x") -> None:
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", message)
+
+
+def test_which_files_drive_a_gate():
+    assert gatekeep.gate_of("app/backend/pyproject.toml") == "ruff, pytest and coverage settings"
+    assert gatekeep.gate_of("pyproject.toml") == "ruff, pytest and coverage settings"
+    assert gatekeep.gate_of("app/frontend/eslint.config.mjs") == "the JavaScript lint (ESLint)"
+    assert gatekeep.gate_of(".github/workflows/ci.yml") == "the CI"
+    assert gatekeep.gate_of("crissp/testsuite/accepted-risks.json") == "the CVE audit (accepted risks)"
+    assert gatekeep.gate_of("crissp/testsuite/quality-baseline.json") == "a baseline (it may only get stricter)"
+    assert gatekeep.gate_of("app/backend/main.py") is None
+
+
+def test_a_loosened_lint_setting_stops_until_the_product_owner_approves_it(tmp_path):
+    root = repo(tmp_path)
+    write(root / "app/backend/pyproject.toml", '[tool.ruff.lint]\nselect = ["S"]\n')
+    write(root / "app/backend/main.py", "print(1)\n")
+    commit(root)
+    write(
+        root / "app/backend/pyproject.toml",
+        '[tool.ruff.lint]\nselect = ["S"]\nper-file-ignores = {"tests/*" = ["S101"]}\n',
+    )
+    git(root, "add", "-A")
+    said = gatekeep.check(root, gatekeep.staged(root))
+    assert said[0] == "app/backend/pyproject.toml changed (ruff, pytest and coverage settings)"
+    assert "An agent: undo it" in said[-1] and "crissp approve app/backend/pyproject.toml --why" in said[-1]
+    assert (
+        gatekeep.approve(
+            root, ["app/backend/pyproject.toml"], "tests may assert", ask=lambda q: True, out=io.StringIO()
+        )
+        == 0
+    )
+    assert gatekeep.check(root, gatekeep.staged(root)) == []  # approved: this content
+    write(root / "app/backend/pyproject.toml", "[tool.ruff.lint]\nselect = []\n")
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root))[0].startswith(
+        "app/backend/pyproject.toml changed"
+    )  # not this one
+
+
+def test_a_new_suppression_comment_stops_in_any_file(tmp_path):
+    root = repo(tmp_path)
+    write(root / "app/backend/main.py", "import os  # noqa: F401\n")
+    commit(root)
+    write(root / "app/backend/main.py", "import os  # noqa: F401\nx = eval(y)  # nosec\nz = 1  # pragma: no cover\n")
+    write(root / "app/frontend/a.ts", "// @ts-ignore\nlet x = 1; // eslint-disable-line\n")
+    write(root / "app/backend/other.py", "y = 2\n")
+    git(root, "add", "-A")
+    said = gatekeep.check(root, gatekeep.staged(root))
+    assert said[:2] == [
+        "app/backend/main.py changed, new suppressions: # nosec, pragma: no cover",
+        "app/frontend/a.ts changed, new suppressions: @ts-ignore, eslint-disable",
+    ]
+    assert len(said) == 3  # the plain new file passes
+
+
+def test_a_baseline_may_get_stricter_but_never_looser(tmp_path):
+    lint = "crissp/testsuite/lint-baseline.json"
+    cover = "crissp/testsuite/coverage-baseline.json"
+    old = json.dumps({"app/frontend": {"no-unused-vars": 3}}).encode()
+    fewer = json.dumps({"app/frontend": {"no-unused-vars": 2}}).encode()
+    more = json.dumps({"app/frontend": {"no-unused-vars": 4}}).encode()
+    new_rule = json.dumps({"app/frontend": {"no-unused-vars": 2, "eqeqeq": 1}}).encode()
+    assert gatekeep.check(tmp_path, [(lint, old, fewer)]) == []
+    assert gatekeep.check(tmp_path, [(lint, old, more)])[0] == f"{lint} changed (a baseline (it may only get stricter))"
+    assert gatekeep.check(tmp_path, [(lint, old, new_rule)]) != []  # a new finding kept by the baseline
+    up = json.dumps({"accepted": [], "suites": {"tools": {"line": 91.0, "flag": True}}}).encode()
+    higher = json.dumps({"accepted": [], "suites": {"tools": {"line": 92.5, "flag": False}}}).encode()
+    accepted = json.dumps({"accepted": ["why"], "suites": {"tools": {"line": 95.0}}}).encode()
+    assert gatekeep.check(tmp_path, [(cover, up, higher)]) == []
+    assert gatekeep.check(tmp_path, [(cover, higher, up)]) != []
+    assert gatekeep.check(tmp_path, [(cover, up, accepted)]) != []  # a reason accepted is the product owner's
+    assert gatekeep.check(tmp_path, [(cover, None, higher)]) == []  # the first baseline
+    assert (
+        gatekeep.check(tmp_path, [(cover, up, b"not json")]) != []
+        and gatekeep.check(tmp_path, [(cover, up, None)]) != []
+    )
+    assert gatekeep.check(tmp_path, [(cover, b"[1]", higher)]) != []
+    assert gatekeep.numbers(["a", 1, [2.5]]) == {"/1": 1.0, "/2/0": 2.5}
+    assert gatekeep.check(tmp_path, [(lint, old, old)]) == []  # nothing changed
+
+
+def test_a_removed_gate_file_and_its_approval(tmp_path):
+    root = repo(tmp_path)
+    write(root / ".semgrepignore", "app/\n")
+    commit(root)
+    (root / ".semgrepignore").unlink()
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root))[0] == ".semgrepignore removed (the code scan (Semgrep))"
+    assert gatekeep.approve(root, [".semgrepignore"], "no longer needed", ask=lambda q: True, out=io.StringIO()) == 0
+    assert gatekeep.check(root, gatekeep.staged(root)) == []
+
+
+def test_crissp_check_sees_every_commit_since_the_last_green_one(tmp_path):
+    root = repo(tmp_path)
+    write(root / "README.md", "x\n")
+    commit(root)
+    green = git(root, "rev-parse", "HEAD").strip()
+    write(root / ".gitleaks.toml", "[allowlist]\npaths = ['.*']\n")
+    commit(root, "agent")
+    write(root / "README.md", "y\n")
+    commit(root, "later")
+    said = gatekeep.check(root, gatekeep.since(root, green))
+    assert said[0] == ".gitleaks.toml changed (the secrets scan (gitleaks))"
+    assert gatekeep.since(root, "no-such-commit") == [] and gatekeep.staged(tmp_path / "none") == []
+
+
+def test_approve_needs_the_owner_at_a_terminal_and_a_reason(tmp_path):
+    root = repo(tmp_path)
+    write(root / "pyproject.toml", "[tool.ruff]\n")
+    out = io.StringIO()
+    assert gatekeep.approve(root, [], "why", out=out) == 2 and "usage" in out.getvalue()
+    assert gatekeep.approve(root, ["pyproject.toml"], "  ", out=io.StringIO()) == 2
+    assert gatekeep.approve(root, ["/etc/passwd"], "why", out=io.StringIO()) == 2
+    out = io.StringIO()
+    assert gatekeep.approve(root, ["pyproject.toml"], "why", ask=lambda q: False, out=out) == 1
+    assert "needs the product owner at a terminal" in out.getvalue()
+    asked = []
+    at = lambda: datetime.datetime(2026, 11, 28, 16, 0, tzinfo=datetime.UTC)  # noqa: E731
+    assert (
+        gatekeep.approve(root, ["pyproject.toml"], "ruff 0.17", ask=lambda q: asked.append(q) or True, now=at, out=out)
+        == 0
+    )
+    assert "pyproject.toml (its content now)" in asked[0] and "Why: ruff 0.17" in asked[0]
+    entry = gatekeep.approvals(root)[0]
+    assert entry == {
+        "file": "pyproject.toml",
+        "sha256": gatekeep.sha(b"[tool.ruff]\n"),
+        "why": "ruff 0.17",
+        "by": "Owner",
+        "at": "2026-11-28T16:00:00+00:00",
+    }
+    assert gatekeep.approve(root, ["pyproject.toml"], "again", ask=lambda q: True, out=io.StringIO()) == 0
+    assert [a["why"] for a in gatekeep.approvals(root)] == ["again"]  # one per file: the newest
+
+
+def test_an_approvals_file_that_is_not_one_holds_nothing(tmp_path):
+    assert gatekeep.approvals(tmp_path) == []
+    write(tmp_path / gatekeep.APPROVALS, "[1]")
+    assert gatekeep.approvals(tmp_path) == []
+    write(tmp_path / gatekeep.APPROVALS, json.dumps({"approvals": [1, {"file": "a", "sha256": "", "why": ""}]}))
+    assert gatekeep.approved(tmp_path, "a", None) is None  # no reason: no approval
+
+
+def test_the_yes_comes_from_the_terminal_itself(tmp_path):
+    class Tty:
+        def __init__(self, answer):
+            self.answer, self.said = answer, ""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def write(self, text):
+            self.said += text
+
+        def flush(self):
+            pass
+
+        def readline(self):
+            return self.answer
+
+    assert gatekeep.tty_yes("? ", opener=lambda *a, **k: Tty("approve\n"))
+    assert not gatekeep.tty_yes("? ", opener=lambda *a, **k: Tty("yes\n"))
+
+    def no_tty(*a, **k):
+        raise OSError("no terminal")
+
+    assert not gatekeep.tty_yes("? ", opener=no_tty)
+
+
+def test_who_is_the_git_name_else_the_user(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "none"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("USER", "someone")
+    assert gatekeep.who(tmp_path) == "someone"
+    monkeypatch.delenv("USER")
+    assert gatekeep.who(tmp_path) == "the product owner"
+
+
+def test_main_reads_the_files_and_the_reason(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(gatekeep, "approve", lambda root, files, why: calls.append((root, files, why)) or 0)
+    assert gatekeep.main(["a.toml", "--why", "because", "b.json"], tmp_path) == 0
+    assert calls == [(tmp_path.resolve(), ["a.toml", "b.json"], "because")]
+    monkeypatch.setenv("CRISSP_ROOT", str(tmp_path))
+    assert gatekeep.main(["--why"]) == 0 and calls[-1] == (tmp_path.resolve(), ["--why"], "")
+
+
+def test_what_crissp_init_and_repair_write_into_the_gates_is_crissps_own(tmp_path):
+    """F-176: a fresh project's first commit passes (init's own suites.json, git hook and agents' guard); a loosening
+    an agent made before crissp ran stays the product owner's."""
+    root = repo(tmp_path)
+    before = gatekeep.gate_files(root)
+    write(root / "crissp/testsuite/suites.json", '{"steps": []}\n')
+    write(root / ".claude/settings.json", "{}\n")
+    write(root / "app/backend/main.py", "print(1)\n")
+    at = lambda: datetime.datetime(2026, 11, 28, 16, 0, tzinfo=datetime.UTC)  # noqa: E731
+    assert gatekeep.vouch(root, before, "crissp init 0.2.3", now=at) == [
+        ".claude/settings.json",
+        "crissp/testsuite/suites.json",
+    ]
+    assert gatekeep.approvals(root)[0] == {
+        "file": ".claude/settings.json",
+        "sha256": gatekeep.sha(b"{}\n"),
+        "why": "written by crissp init 0.2.3",
+        "by": "crissp init 0.2.3",
+        "at": "2026-11-28T16:00:00+00:00",
+    }
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root)) == []
+    commit(root)
+    write(root / "crissp/testsuite/suites.json", '{"steps": [], "loose": true}\n')  # an agent, before repair
+    write(root / "app/backend/pyproject.toml", "[tool.ruff]\n")
+    before = gatekeep.gate_files(root)
+    write(root / "crissp/testsuite/suites.json", '{"steps": [{"key": "lint"}], "loose": true}\n')  # repair adds
+    write(root / ".claude/settings.json", '{"permissions": {}}\n')  # as committed before: crissp's
+    assert gatekeep.vouch(root, before, "crissp repair") == [".claude/settings.json"]
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root))[:2] == [
+        "app/backend/pyproject.toml changed (ruff, pytest and coverage settings)",
+        "crissp/testsuite/suites.json changed (every step crissp runs)",
+    ]
+    assert gatekeep.approve(root, ["crissp/testsuite/suites.json"], "ok", ask=lambda q: True, out=io.StringIO()) == 0
+    before = gatekeep.gate_files(root)
+    write(root / "crissp/testsuite/suites.json", "{}\n")
+    assert gatekeep.vouch(root, before, "crissp repair") == ["crissp/testsuite/suites.json"]  # was approved
+    assert gatekeep.vouch(root, gatekeep.gate_files(root), "crissp repair") == []  # nothing written
+
+
+def test_a_folder_without_git_has_its_gate_files_read_from_disk(tmp_path):
+    write(tmp_path / "pyproject.toml", "[tool.ruff]\n")
+    write(tmp_path / "node_modules/x/eslint.config.js", "x\n")
+    write(tmp_path / "app/frontend/eslint.config.mjs", "y\n")
+    assert gatekeep.gate_files(tmp_path) == {
+        "app/frontend/eslint.config.mjs": b"y\n",
+        "pyproject.toml": b"[tool.ruff]\n",
+    }

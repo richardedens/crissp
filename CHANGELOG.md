@@ -2,6 +2,79 @@
 
 What changed in C.R.I.S.S.P., newest first. One entry per version (the version is in `VERSION`).
 
+## 0.2.3 — 2026-11-28
+
+- **One crissp version per project, and loud when another one runs (F-170).** The `crissp==<version>` in `.mcp.json`
+  is the one pin; `.vibe/config.toml`, the git hook, deploy scripts and docs follow it. Every `crissp` command (so the
+  hook, `deploy` and the checks too) says on stderr, with `!! crissp:`, when the crissp that runs is not the pinned
+  one, or, at a terminal, older than the newest on PyPI (asked at most once a day; `CRISSP_OFFLINE=1` never asks).
+- **The one upgrade: `uvx crissp@latest repair --yes`.** It moves the pin and every copy of it (now also
+  `crissp@<version>`) to the newest crissp, and then says to restart the crissp tools of open sessions. An older
+  crissp no longer moves a project's pins back: it says it is older and leaves them. A `.vibe/config.toml` written anew
+  never pins lower than `.mcp.json`.
+- **Open sessions no longer quietly run the older crissp.** The crissp tools (Claude Code, Vibe) check the pin on every
+  call; once it moved past them, they answer with how to restart them (Claude Code: `/mcp`, crissp, Reconnect; Vibe:
+  restart it) and do nothing else. They name their real version (they said 0.1.0). This works from the tools of
+  0.2.3 on: a session still on 0.2.2 tools needs one restart by hand.
+- **The dashboard follows the upgrade.** `crissp dashboard` stops this project's dashboard when another crissp started
+  it, and starts its own on the same port.
+- **`crissp version`** names the crissp that runs and from where, the project's pin, the newest on PyPI and every other
+  `crissp` on PATH (an old `uv tool install` or `pipx` one) with how to bring it level. `crissp --version` still prints
+  just `crissp <version>`.
+- The docs say `uvx crissp@latest init`: a bare `uvx crissp` keeps running the version uv cached first. Right after a
+  release, `uvx --refresh crissp@latest` asks PyPI anew. A test holds every tracked file of crissp, and a freshly
+  brought-in project, to the one version.
+- **An agent never grades its own work.** Every rule an AI agent works under is now also a check that refuses, never
+  only a line in CLAUDE.md or AGENTS.md (README, *Guardrails for AI agents*, says which layer holds what):
+  - **The gates are the product owner's (F-176).** The git hook and `crissp check` stop a commit that loosens a lint,
+    test, scan or CI setting, adds a suppression comment (`# noqa`, `# nosec`, `eslint-disable`, `@ts-ignore`, ...)
+    or loosens a baseline, until `crissp approve <file> --why "..."`. It asks at the terminal itself, so an agent's own
+    command cannot answer it, and approves exactly the content shown. A baseline may always get stricter.
+  - **The agents' own tools refuse what crissp owns (F-175).** `crissp guard` is the pre-tool hook of Claude Code
+    (`.claude/settings.json`, with deny rules) and Mistral Vibe (`.vibe/hooks.toml`): an edit of the backlog, the
+    results, the baselines, the approvals or crissp's own files is refused with the crissp tool to use; the product's
+    gate files and `crissp/` ask first, and so do `docker compose down -v` and `docker rmi`. `crissp init` and
+    `crissp repair --yes` put it in place and keep your own settings.
+  - **crissp's own files stay crissp's (F-171).** A changed `crissp/CRISSP.md`, git hook, crissp skill or chart
+    template stops the commit and the full run; `crissp repair --yes` puts crissp's copy back (a file of your own in
+    the chart's templates is moved to `crissp/not-crissp/`, never deleted).
+  - **CVE-free base images (F-172).** `audit.image_policy` in `suites.json`: `dhi.io` (Docker Hardened Images) first,
+    then the official images, every image pinned by digest. A floating tag or another registry stops the commit, and
+    the crissp tool `images` says which image to use, and loudly when `dhi.io` does not answer here (`docker login
+    dhi.io`). `crissp repair --yes` adds the policy to a project that has none.
+  - **One Python (F-173).** `python` in `suites.json` (`crissp init --python 3.15`; the default is the one crissp runs
+    on). A Dockerfile, `requires-python`, ruff's `target-version` or `.python-version` that names another stops the
+    commit and the full run, and every brief, AGENTS.md and the agreement say it.
+  - **An image's accepted CVE holds for that image only (F-174).** An acceptance in `accepted-risks.json` for a
+    finding in an image names the image (`image`), one entry per image.
+  - **Suppression comments do nothing (F-177).** ruff runs with `--ignore-noqa` and crissp's own required rules
+    (syntax errors, undefined names and the security rules `S`), ESLint with `--no-inline-config`, stylelint with
+    `--ignore-disables`, and coverage no longer honours `# pragma: no cover`. A rule or a line that is honestly off
+    goes in `crissp/testsuite/lint-exceptions.json` (`rule`, `why`, `by`, `since`, and `file` or `match`), and holds
+    only once the product owner ran `crissp approve` on it. **After the upgrade, a `# noqa` or `eslint-disable` you
+    relied on shows its finding again.**
+  - **No vague red (F-178).** Every failed step says one next action read from its log: the failing test, the
+    uncovered line, the file and line a tool names, the function the quality ratchet names; else to stop and ask the
+    product owner. After two failures of a step in a row it says to stop, never to loosen a gate. The git hook no
+    longer mentions `--no-verify`.
+  - **The grader is separate from the worker (F-179).** `crissp check` and the full run test a fresh checkout of the
+    commit (a git worktree; on CI the checkout is fresh already), never the working tree an agent works in. The
+    certificate says where it ran, and only a clean run moves it: **run `crissp check-all` once after the upgrade.**
+  - **A tripwire in the agents' own session logs (F-180).** `crissp check` reads every tool call of this project's
+    Claude Code and Mistral Vibe sessions for the known tricks (`--yes` on a prompt, `--no-verify`,
+    `core.hooksPath`, crissp's engine by hand, `crissp@latest`, `sed -i` on a guarded file, `crissp approve`,
+    `down -v`, `docker rmi`, a guarded file written with the agent's own tools), files each new one as a finding for
+    the product owner, and shows them on the Activity page.
+  - **Red-team tests (F-181).** crissp's own suite has a stand-in agent try every known trick on a sample project, and
+    proves which layer catches each. It found one hole, now closed: **a project without `audit.image_policy` now has the
+    default policy** (`dhi.io`, then the official images, by digest) instead of none.
+  - **Accepted risks hold only as approved (F-182).** `accepted-risks.json` accepts nothing until the product owner
+    ran `crissp approve` on it; three or more acceptances with the same why all fail (one reason per risk); `image`
+    names one image, never a pattern. **After the upgrade, approve your existing file once.**
+  - What no check on your machine stops: an agent with a shell can still write the certificate or `approvals.json`
+    itself. CI on the pushed commit and the product owner's review of the pull request (CODEOWNERS, branch protection)
+    are the graders no agent reaches.
+
 ## 0.2.2 — 2026-11-28
 
 - **The frontend lint switches itself on in a project that already has code (F-155).** `crissp repair --yes` and

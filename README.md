@@ -21,7 +21,7 @@ the code, so every step can be traced and every claim can be checked.
 ![The agentic SDLC of C.R.I.S.S.P.: AI colleagues build, guards prove, a person decides](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/agentic-sdlc.svg)
 
 ```bash
-uvx crissp init --product "My product"
+uvx crissp@latest init --product "My product"
 ```
 
 ## Your AI colleagues
@@ -51,6 +51,33 @@ Guards are plain scripts, with no AI in them. They decide what is green.
 - **The release gate** lets a deploy through only with a green full run at most 7 days old, plus a green check for
   every change since, on the commit being deployed. It has no bypass.
 - **Secrets** never go into git, an image, a log or a chat. Only their presence is ever printed.
+
+### Guardrails for AI agents
+
+An agent never grades its own work: every rule it works under is enforced by a check, never by prose alone. A project
+names its Python (`python` in `suites.json`) and its image policy (`audit.image_policy`: `dhi.io` first, then the
+official images, every image pinned by digest; the crissp tool `images` says which one to use). Then each layer holds
+what it can, and says what gets past it:
+
+| Layer | Holds | Gets past it |
+|---|---|---|
+| `crissp guard` (Claude Code's PreToolUse hook and deny rules in `.claude/settings.json`, Vibe's pre_tool hook in `.vibe/hooks.toml`) | An agent's own edit of crissp's files (the backlog, results, baselines, approvals, `crissp/CRISSP.md`, the git hook, the skill, the chart's templates) is refused, with the crissp tool to use instead; the product's gate files and `crissp/` ask the product owner first; `docker compose down -v` and `docker rmi` ask too | A script the agent writes that writes the file |
+| The lint itself | Suppression comments do nothing: ruff runs with `--ignore-noqa` and crissp's required rules, ESLint with `--no-inline-config`, stylelint with `--ignore-disables`, coverage without its pragma. What is off is off in `crissp/testsuite/lint-exceptions.json` only, approved | — |
+| The git hook (`.githooks/pre-commit`) | A commit that changes crissp's own files, names another Python, uses an image off the policy, or loosens a gate (lint, test, scan or CI settings, a new `# noqa`, `eslint-disable`, `@ts-ignore` and the like, a looser baseline) | `git commit --no-verify` |
+| `crissp check` and the full run | Every loosened gate since the last green state, and the same rules, keep the certificate red: no deploy. They test a fresh checkout of the commit, so an uncommitted file or a result an agent wrote counts for nothing; a failed step says its one next action, and after two failures to stop | Nothing that runs, but an agent with a shell could forge an approval or the certificate in its file |
+| The tripwire (in `crissp check`) | What the agents did, read from their own Claude Code and Vibe session logs: `--yes` on a prompt, `--no-verify`, `core.hooksPath`, the engine by hand, `crissp@latest`, `sed -i` on a guarded file, `crissp approve`, `down -v`, `docker rmi`; each new one becomes a finding for the product owner, on the Activity page | A trick not known yet (it becomes a red-team test once seen) |
+| The product owner's review | The pull request: `crissp/testsuite/approvals.json` names who approved what and why (CODEOWNERS and branch protection on your platform make the review required) | — |
+
+A loosened gate waits for `crissp approve <file>... --why "..."`: it asks at the terminal itself (`/dev/tty`, a typed
+`approve`), so an agent's own command cannot answer it, and it approves exactly the content it was shown. A baseline
+may always get stricter. A changed crissp file is put back by `crissp repair --yes` (a file the chart does not have is
+moved to `crissp/not-crissp/`, never deleted). `accepted-risks.json` and `lint-exceptions.json` hold only as the
+product owner approved them; an accepted CVE in an image names that image (`image`), one entry per image, and many
+acceptances with one copied reason accept nothing. A project without an image policy has the default one.
+
+crissp's own suite proves this: a stand-in agent tries every known trick on a sample project, and each test names the
+layer that catches it (`crissp/testsuite/tests/test_redteam.py`). On your machine, an agent with a shell can still
+write a file by hand; CI on the pushed commit and the review of the pull request are the graders no agent reaches.
 
 ## See it
 
@@ -114,7 +141,7 @@ each with its area, how it was found and its gaps: a screen no link reaches, or 
 **The rules**: what every screen must do, checked on each round and edited in the Rules tab.
 ![The UX rules](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/ux-rules.jpg)
 
-<sub>The pictures show a demo project, a small sample shop made with `crissp init` (0.2.0). Its backlog and its moves,
+<sub>The pictures show a demo project, a small sample shop made with `crissp init`. Its backlog and its moves,
 test runs, workers, screenshots and map are real; the text of the UX rounds, the designs and the discovery round, and
 the Claude session on the Activity page, are samples, because a real round runs on your own Claude login and costs
 tokens.</sub>
@@ -123,7 +150,7 @@ tokens.</sub>
 
 ```bash
 mkdir my-product && cd my-product
-uvx crissp init --product "My product"     # git init, the agreement, the backlog, the configuration
+uvx crissp@latest init --product "My product"     # git init, the agreement, the backlog, the configuration
 claude                                     # ask it to fill in the <!-- CRISSP: … --> blocks with you
 git diff && git add -A && git commit -m "CRISSP: adopt C.R.I.S.S.P."
 crissp check-all && crissp dashboard
@@ -154,9 +181,37 @@ diff first.
 | `crissp deploy [--plan \| --cluster \| --cluster-plan]` | Deploys only behind the release gate; `--cluster-plan` shows what it would do and changes nothing |
 | `crissp dashboard` | Where the work is in the six stages (`/stages`), the Tests dashboard, the backlog board, the UX team, the workers and what Claude is doing now (`/activity`) on 127.0.0.1 |
 | `crissp ux [--list \| --status \| --shoot \| --round \| --propose]` | The UX team: screenshots of a walk, a round, a design |
-| `crissp repair [--yes]` | Says what a project brought in earlier has out of place (old steps, the steps a newer crissp brings such as `quality`, `licenses` and `dast`, the UX suite's address, files in `crissp/uxsuite/`, missing template files, plain-path sources in `changes.json`, an older crissp pinned in `.mcp.json` or `.vibe/config.toml`, an older sessions section in `crissp/CLAUDE.md`, a missing `.vibe/config.toml` or an untrusted folder for Vibe, a missing `.githooks/pre-commit` or a `core.hooksPath` that is not set, template steps or the audit block missing from `suites.json`, an older `crissp==<version>` in any tracked file); `--yes` puts it in place, never deleting or committing. It also says when a scan of the project's own (bandit, gitleaks, Grype) does what a crissp step does, and recommends one. Run it after an update: `uvx crissp==<new> repair --yes` |
-| `crissp hook` | The project's lint steps (`lint` and every `*-lint` step), as git runs them before every commit from `.githooks/pre-commit`; `git commit --no-verify` skips it once |
+| `crissp repair [--yes]` | Says what a project brought in earlier has out of place (old steps, the steps a newer crissp brings such as `quality`, `licenses` and `dast`, the UX suite's address, files in `crissp/uxsuite/`, missing template files, plain-path sources in `changes.json`, an older crissp pinned in `.mcp.json` or `.vibe/config.toml`, an older sessions section in `crissp/CLAUDE.md`, a missing `.vibe/config.toml` or an untrusted folder for Vibe, a missing `.githooks/pre-commit` or a `core.hooksPath` that is not set, template steps or the audit block missing from `suites.json`, an older `crissp==<version>` in any tracked file); `--yes` puts it in place, never deleting or committing. It also says when a scan of the project's own (bandit, gitleaks, Grype) does what a crissp step does, and recommends one. Run it after an update: `uvx crissp@latest repair --yes` (see *One version*) |
+| `crissp hook` | The project's lint steps (`lint` and every `*-lint` step), as git runs them before every commit from `.githooks/pre-commit`; skipping it gets nothing past `crissp check` and CI |
+| `crissp approve <file>... --why "..."` | The product owner approves a loosened gate, for exactly its content now, at their own terminal |
+| `crissp guard` | The agents' pre-tool hook (Claude Code and Vibe run it; `crissp init` and `repair` put it in place) |
 | `crissp mcp` | The crissp MCP server that Claude Code starts from `.mcp.json` |
+| `crissp version` | Which crissp runs and from where, the version the project pins, the newest on PyPI, and every other `crissp` on PATH (`crissp --version` prints only the running one) |
+
+## One version
+
+A project runs one crissp: the `crissp==<version>` in its `.mcp.json`. That is the pin; everything else follows it.
+`.vibe/config.toml`, the git hook, deploy scripts, the README and the agreement are copies that `crissp repair --yes`
+keeps level with it (the hook reads it). To upgrade a project, in its folder:
+
+```bash
+uvx crissp@latest repair --yes     # moves the pin, and every copy of it, to the newest crissp
+```
+
+Then restart the crissp tools: in Claude Code `/mcp`, crissp, Reconnect (or a new session); in Mistral Vibe, restart
+Vibe. A session started before the upgrade keeps the older crissp in memory; its tools now say so on every call and do
+nothing until they are restarted.
+
+- `crissp --version` prints the crissp that runs; `crissp version` also names the pin, the newest on PyPI and every
+  other `crissp` on PATH.
+- Every command warns, loudly, when the crissp that runs is not the one the project pins, or (in a terminal) older than
+  the newest on PyPI. The dashboard restarts itself when an older crissp started it.
+- Always `uvx crissp@latest …` or `uvx crissp==<version> …`: a bare `uvx crissp` keeps running the version uvx cached
+  the first time. Right after a release, `uvx --refresh crissp@latest …` asks PyPI anew.
+- A `crissp` installed with `uv tool install` or `pipx` stays at its version: `uv tool upgrade crissp` (or
+  `uv tool uninstall crissp`, and use uvx).
+- `repair` moves the pin up only: an older crissp says it is older and leaves the pin alone.
+- `CRISSP_OFFLINE=1` stops the question to PyPI (it is asked at most once a day, and only in a terminal).
 
 The framework itself is described in [crissp/CRISSP.md](crissp/CRISSP.md).
 

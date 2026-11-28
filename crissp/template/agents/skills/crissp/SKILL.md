@@ -23,6 +23,7 @@ repository so you do not have to read files for them. Each answer is a few lines
 | New work | `epic`, `feature`, `item` | edit an epic file |
 | Move an item to doing or review | `item` with `id` and `status` | mark it done: that is the product owner's |
 | See the results | `dashboard` (it answers the address) | start a second server |
+| A base image for a Dockerfile or compose file | `images` (with `image` for one) | pick a floating tag yourself |
 
 ## The order of a session
 
@@ -32,19 +33,34 @@ repository so you do not have to read files for them. Each answer is a few lines
 4. `run` `check`, then `status` with `wait: true`. Red: read only the failing lines, fix, commit, check again.
 5. Move the item to `review` with `item`, and tell the product owner what is done and how it is proven.
 
+## The project's rules (`brief` names them; checks refuse what breaks them)
+
+- One Python version (`python` in `crissp/testsuite/suites.json`; `brief` says which): every Dockerfile, `requires-python`,
+  ruff's `target-version` and `.python-version`. Never another, never a newer one "because it is out".
+- Base images from `images`: `dhi.io` first, else the official image, a version tag pinned by digest.
+- crissp's own files, the backlog and the results are never edited by hand or with sed: the crissp tools write the
+  backlog, `crissp repair --yes` puts crissp's files back, the product's settings live in its own files. Never run
+  crissp's engine from uv's cache (`~/.cache/uv/…/crissp/engine`): the tools and the `crissp` command run the pin.
+- These are held by checks, not only by this text: your tools refuse them (crissp's guard), the git hook refuses the
+  commit, the full run fails. Do not work around a refusal; say it to the product owner.
+
 ## What waits for the product owner's yes
 
 - `run` with `what: check-all` and `asked: true` (the full run, several minutes): only when the product owner asked
   for the full run in so many words. "Use crissp fully" is no such ask.
 - A push, a tag, a publish, a deploy: never through these tools; the product owner does them.
 - Marking anything done.
+- `docker compose down -v`, `docker rmi`, a volume or system prune, and accepting a CVE (one entry per CVE, with
+  its own why and its `image`).
 
 ## When a tool is slow or missing
 
 - A call that does not answer within your tool time limit: call `status` (for a run) or `dashboard` again; a run or
   the dashboard keeps going in the background, it is not lost.
 - No crissp tools at all: the project's `.vibe/config.toml` (Vibe) or `.mcp.json` (Claude Code) is missing or old.
-  Ask the product owner to run `crissp repair --yes` in a terminal and restart the agent.
+  Ask the product owner to run `uvx crissp@latest repair --yes` in a terminal and restart the agent.
+- A crissp tool answers that crissp was upgraded: the session still runs the older crissp. Ask the product owner to
+  restart the crissp tools (Claude Code: `/mcp`, crissp, Reconnect; Vibe: restart it), then ask again.
 
 ## Keep the session small
 

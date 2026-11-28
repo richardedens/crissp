@@ -62,7 +62,7 @@ def _run(root: Path, results: Path, *, failed: str = "", skip: str = "", during=
     (results / "steps.json").write_text(
         json.dumps({k: "failed" if k == failed else "passed" for k in STEPS if k != skip})
     )
-    release.finish(root, results)
+    release.finish(root, results, "clean checkout")
 
 
 def test_the_needed_steps_are_the_steps_of_the_full_run(tmp_path):
@@ -96,7 +96,7 @@ def test_a_red_or_missing_step_stops_the_deploy(tmp_path):
     assert release.check(root, results) == ["Not green: build (did not run)."]
     (results / "steps.json").unlink()
     release.start(root, results)
-    release.finish(root, results)  # run.sh broke off before it wrote anything
+    release.finish(root, results, "clean checkout")  # run.sh broke off before it wrote anything
     assert "Not green: unit (did not run)" in release.check(root, results)[0]
 
 
@@ -119,7 +119,14 @@ def test_even_a_committed_coverage_baseline_needs_check_sh_but_it_is_named(tmp_p
     assert "changed since: only the coverage baseline" in release.check(root, results)[0]
     assert (
         release.advance(
-            {"files": ["crissp/testsuite/coverage-baseline.json"], "full": [], "passed": True}, root, results
+            {
+                "files": ["crissp/testsuite/coverage-baseline.json"],
+                "full": [],
+                "passed": True,
+                "where": "clean checkout",
+            },
+            root,
+            results,
         )
         == []
     )
@@ -180,7 +187,9 @@ def test_a_run_that_does_not_finish_leaves_the_last_certificate_for_its_own_comm
     _run(root, results)
     release.start(root, results)  # a new run starts on the same code, and is stopped before it finishes
     assert release.check(root, results) == []
-    assert release.advance({"files": [], "full": [], "passed": True}, root, results) == [release.INTERRUPTED]
+    assert release.advance({"files": [], "full": [], "passed": True, "where": "clean checkout"}, root, results) == [
+        release.INTERRUPTED
+    ]
     _commit(root, "app.py", "print('v2')\n")
     assert any("app.py" in r for r in release.check(root, results))
 
@@ -235,7 +244,14 @@ def test_check_sh_advances_the_certificate_over_exactly_the_changes_it_tested(tm
     root, results = _repo(tmp_path), tmp_path / "results"
     _run(root, results)
     _commit(root, "app.py", "print('v2')\n")
-    tested = {"files": ["app.py"], "suites": ["unit"], "light": [], "full": [], "passed": True}
+    tested = {
+        "files": ["app.py"],
+        "suites": ["unit"],
+        "light": [],
+        "full": [],
+        "passed": True,
+        "where": "clean checkout",
+    }
     assert release.advance({**tested, "files": ["other.py"]}, root, results) == [
         "The plan does not belong to the changes since the certificate: run crissp/check.sh again."
     ]
@@ -255,7 +271,7 @@ def test_check_sh_advances_the_certificate_over_exactly_the_changes_it_tested(tm
 
 def test_check_sh_cannot_build_on_a_missing_red_or_invalid_full_run(tmp_path):
     root, results = _repo(tmp_path), tmp_path / "results"
-    ran = {"files": [], "full": [], "passed": True}
+    ran = {"files": [], "full": [], "passed": True, "where": "clean checkout"}
     assert release.advance(ran, root, results) == ["No full run to build on: run crissp/check-all.sh first."]
     _run(root, results, failed="build")
     assert release.advance(ran, root, results) == ["The last full run was not green (build): run crissp/check-all.sh."]
@@ -273,11 +289,16 @@ def test_the_command_line(tmp_path, monkeypatch, capsys):
     root, results = _repo(tmp_path), tmp_path / "results"
     real = _module()
     monkeypatch.setenv("CRISSP_ROOT", str(root))  # the project: as the scripts export it
+    monkeypatch.delenv("CI", raising=False)  # by hand on this machine; CI is set further down
     results = root / "crissp" / "testsuite" / "results"
     assert real.main(["release.py", "check"]) == 1
     assert "No full run found" in capsys.readouterr().out
     assert real.main(["release.py", "start"]) == 0
     (results / "steps.json").write_text(json.dumps(dict.fromkeys(STEPS, "passed")))
+    assert real.main(["release.py", "finish"]) == 0
+    assert real.main(["release.py", "check", "--max-age-hours", "1"]) == 1  # F-179: by hand, in the working tree
+    assert real.NOT_CLEAN in capsys.readouterr().out
+    monkeypatch.setenv("CI", "true")  # a CI checkout is fresh
     assert real.main(["release.py", "finish"]) == 0
     assert real.main(["release.py", "check", "--max-age-hours", "1"]) == 0
     assert capsys.readouterr().out == "Release gate: green for this commit.\n"
@@ -285,7 +306,7 @@ def test_the_command_line(tmp_path, monkeypatch, capsys):
     ran.write_text(json.dumps({"files": [], "full": [], "passed": False}))
     assert real.main(["release.py", "advance", str(ran)]) == 1
     assert capsys.readouterr().out.endswith("Certificate not moved.\n")
-    ran.write_text(json.dumps({"files": [], "full": [], "passed": True}))
+    ran.write_text(json.dumps({"files": [], "full": [], "passed": True, "where": "clean checkout"}))
     assert real.main(["release.py", "advance", str(ran)]) == 0
     assert real.main(["release.py", "advance"]) == 2 and real.main(["release.py"]) == 2
 
@@ -295,3 +316,17 @@ def test_run_as_a_script_it_exits_with_main(monkeypatch):
     with pytest.raises(SystemExit) as stopped:
         runpy.run_path(str(LIB), run_name="__main__")
     assert stopped.value.code == 2
+
+
+def test_only_a_clean_run_is_graded(tmp_path):
+    """F-179: a run of the working tree (no where) certifies nothing, and check.sh moves nothing on it."""
+    root, results = _repo(tmp_path), tmp_path / "results"
+    release.start(root, results)
+    (results / "steps.json").write_text(json.dumps(dict.fromkeys(STEPS, "passed")))
+    release.finish(root, results)  # not from a clean checkout
+    assert release.check(root, results) == [release.NOT_CLEAN]
+    ran = {"files": [], "full": [], "passed": True}
+    assert release.advance(ran, root, results) == [
+        "The last full run was not a clean one: run crissp/check-all.sh.",
+        release.NOT_CLEAN,
+    ]

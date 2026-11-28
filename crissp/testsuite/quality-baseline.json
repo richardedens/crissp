@@ -5,9 +5,8 @@
   "crissp/testsuite/dashboard/app.js::overview": 32,
   "crissp/testsuite/dashboard/app.js::render": 17,
   "crissp/testsuite/lib/activity.py::session": 48,
-  "crissp/testsuite/lib/audit.py::main": 16,
   "crissp/testsuite/lib/audit.py::render": 21,
-  "crissp/testsuite/lib/audit.py::run_all": 26,
+  "crissp/testsuite/lib/audit.py::run_all": 25,
   "crissp/testsuite/lib/check.py::changed": 32,
   "crissp/testsuite/lib/cluster_plan.py::config_stops": 17,
   "crissp/testsuite/lib/collect.py::_backlog": 17,
@@ -21,7 +20,6 @@
   "crissp/testsuite/lib/measure.py::requests_of": 27,
   "crissp/testsuite/lib/project.py::_step": 27,
   "crissp/testsuite/lib/project.py::parse": 33,
-  "crissp/testsuite/lib/release.py::advance": 17,
   "crissp/testsuite/lib/repair.py::fix_vibe": 17,
   "crissp/testsuite/lib/run.py::select": 17,
   "crissp/testsuite/lib/sessionview.py::action": 17,
@@ -44,7 +42,7 @@
   "crissp/uxsuite/web/ux.js::(anonymous)": 62,
   "crissp/uxsuite/web/ux.js::mapTab": 19,
   "crissp/uxsuite/web/ux.js::reviewTab": 45,
-  "src/crissp/cli.py::init": 17
+  "src/crissp/cli.py::init": 16
  },
  "duplicated_lines": 0
 }

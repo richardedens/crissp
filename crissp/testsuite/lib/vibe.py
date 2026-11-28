@@ -8,10 +8,14 @@ removes an entry, and leaves a file it does not know (anything but the two lists
 
 import json
 import os
+import re
 import shutil
 import sys
 import tomllib
 from pathlib import Path, PurePath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guards  # F-175: what Vibe's own tools ask first
 
 FILE = "trusted_folders.toml"
 CONFIG = Path(__file__).resolve().parents[2] / "template" / "vibe" / "config.toml"  # the engine's, beside this file
@@ -74,6 +78,16 @@ def trust(vibe_home: Path, root: PurePath) -> str:
     return f"trusted {root} in {db} (to undo: remove that line)"
 
 
+# F-170: a folder of uv's cache (the crissp `uvx` happened to run): gone after an upgrade or a `uv cache prune`, and
+# an older crissp while it lasts, so it is never baked into a config's PATH
+EPHEMERAL = re.compile(r"[\\/]uv[\\/](?:cache[\\/])?(?:archive|builds)-v\d+[\\/]")
+
+
+def steady(path: str) -> str:
+    """F-170: a PATH without uv's cache folders."""
+    return os.pathsep.join(p for p in path.split(os.pathsep) if not EPHEMERAL.search(p + "/"))
+
+
 def fields(root: PurePath, command: str, args: list[str], path: str | None = None) -> dict[str, str]:
     """F-100: the config's placeholders as TOML values (json.dumps: a backslash in a Windows path stays valid). F-107:
     the PATH of the shell this runs in (else the given one), for what the server starts."""
@@ -81,7 +95,8 @@ def fields(root: PurePath, command: str, args: list[str], path: str | None = Non
         "VIBE_COMMAND": json.dumps(command),
         "VIBE_ARGS": json.dumps(args),
         "VIBE_ROOT": json.dumps(str(root)),
-        "VIBE_PATH": json.dumps(os.environ.get("PATH", "") if path is None else path),
+        "VIBE_PATH": json.dumps(steady(os.environ.get("PATH", "") if path is None else path)),
+        "VIBE_ASK": json.dumps(guards.VIBE_ASK),  # F-175: the product owner's files ask first
     }
 
 
@@ -108,9 +123,10 @@ def pinned(text: str, root: PurePath) -> bool:
     """F-100: whether a config's crissp server names this project's folder (cwd and CRISSP_ROOT) and, F-107, a PATH, as
     Vibe's desktop app needs; a config crissp does not know counts as pinned (left as it is)."""
     try:
-        servers = tomllib.loads(text).get("mcp_servers")
+        data = tomllib.loads(text)
     except tomllib.TOMLDecodeError:
         return True
+    servers = data.get("mcp_servers")
     mine = (
         [s for s in servers if isinstance(s, dict) and s.get("name") == "crissp"] if isinstance(servers, list) else []
     )
@@ -121,4 +137,15 @@ def pinned(text: str, root: PurePath) -> bool:
         _key(mine[0].get("cwd", "")) == _key(root)
         and _key(env.get("CRISSP_ROOT", "")) == _key(root)
         and bool(env.get("PATH"))
+        and steady(str(env["PATH"])) == str(env["PATH"])  # F-170: no older crissp from uv's cache on its PATH
+        and asks_first(data)
+    )
+
+
+def asks_first(data: dict) -> bool:
+    """F-175: Vibe's own file tools ask before they write the product owner's files."""
+    tools = data.get("tools") or {}
+    return all(
+        set(guards.VIBE_ASK) <= set((tools.get(t) or {}).get("sensitive_patterns") or [])
+        for t in ("write_file", "edit")
     )

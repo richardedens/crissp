@@ -1,6 +1,6 @@
 """The crissp command: one door to the framework for the project in the current directory.
 
-    crissp init [--product NAME] [--owner NAME] [--yes] [--no-git] [--no-deploy]
+    crissp init [--product NAME] [--owner NAME] [--python 3.X] [--yes] [--no-git] [--no-deploy]
                               bring this folder in: git init when it is no repository yet, then the agreement, the
                               backlog, the configuration and the deploy template; never overwrites, never commits.
                               Also writes .vibe/config.toml (the crissp MCP server for Mistral Vibe, pinned like
@@ -19,7 +19,17 @@
                               server, files in crissp/uxsuite/); --yes puts it in place, never deleting or committing
     crissp hook               the lint steps, as git runs them before every commit (.githooks/pre-commit; F-50)
     crissp mcp                the crissp MCP server on stdin/stdout (.mcp.json starts it)
-    crissp --version
+    crissp approve <file>... --why "..."
+                              the product owner, at a terminal: approve a change to a gate (a lint, test or scan
+                              setting, a baseline, a suppression comment) for the content it has now (F-176)
+    crissp guard              the pre-tool hook of Vibe (.vibe/hooks.toml) and Claude Code (.claude/settings.json):
+                              refuses a write into what crissp owns, its engine run by hand, and deleting data
+    crissp version            which crissp runs and from where, the project's pin (.mcp.json), the newest on PyPI and
+                              every other crissp on PATH (F-170)
+    crissp --version          the crissp that runs: `crissp <version>`
+
+Every command says loudly, on stderr, when the crissp that runs is not the one the project pins, or (in a terminal)
+older than the newest on PyPI (F-170). The one upgrade: `uvx crissp@latest repair --yes`.
 
 The engine (the guards, the tool, the suites, the look and the templates) is part of this package; a project keeps only
 its own data. The project is --root, CRISSP_ROOT, or the nearest folder upwards with crissp/testsuite/suites.json
@@ -43,6 +53,7 @@ ENGINE = HERE / "engine" if (HERE / "engine").is_dir() else HERE.parents[1] / "c
 TEMPLATE = ENGINE / "template"
 DEPLOY_TEMPLATE = ("helm", "terraform", "deploy.json", ".env.production.example", "README.md")
 SCRIPTS = {"check": "check.sh", "check-all": "check-all.sh", "deploy": "deploy.sh", "ux": "ux.sh"}
+PASSED = {"approve": "gatekeep.py"}  # F-176: its arguments pass on untouched, like a guard's
 SKIP = {"__pycache__", ".DS_Store", "results"}
 
 
@@ -58,6 +69,9 @@ vibe = engine_module("vibe")
 hook = engine_module("hook")  # F-50: the lint before every commit, also used by repair
 lint_start = engine_module("lint_start")  # F-155: the lint baseline of every frontend_lint step, also used by init
 upgrade = engine_module("upgrade")  # F-145: the steps a newer crissp brings, also used by repair
+pin = engine_module("pin")  # F-170: the one pin (.mcp.json) and what to say when the running crissp is another
+guards = engine_module("guards")  # F-171 to F-175: what an agent may not change on its own, and the agents' guard
+gatekeep = engine_module("gatekeep")  # F-176: what crissp init writes into the gates is crissp's own
 
 
 def find_root(start: Path, env: dict) -> Path:
@@ -178,6 +192,7 @@ def init(root: Path, args, env: dict, out=None, ask=input) -> int:
         "DATE": datetime.date.today().isoformat(),
         "VERSION": "0.1.0",
         "CRISSP_VERSION": __version__,
+        "PYTHON": args.python or f"{sys.version_info[0]}.{sys.version_info[1]}",  # F-173: the project's one Python
     }
     values |= vibe.fields(root, *vibe.server(root, __version__))  # F-100: .vibe/config.toml names this folder
     if not args.yes and ask(
@@ -185,29 +200,21 @@ def init(root: Path, args, env: dict, out=None, ask=input) -> int:
     ).strip().lower() not in ("y", "yes"):
         print("Nothing changed.", file=out)
         return 1
+    before = gatekeep.gate_files(root)
     if not args.no_git and not (root / ".git").exists():
         if not shutil.which("git"):
             print("git is not installed: install it, or pass --no-git.", file=out)
             return 2
         subprocess.run(["git", "init", "-q", str(root)], check=True)
         print(f"git init: {root}", file=out)
-    made, kept = [], []
-    for src, dst, placeholders in plan_init(root, values, deploy=not args.no_deploy):
-        rel = dst.relative_to(root)
-        if dst.exists():
-            kept.append(str(rel))
-            continue
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        if placeholders:
-            dst.write_text(fill(src.read_text(), values))
-        else:
-            shutil.copyfile(src, dst)
-        shutil.copymode(src, dst)
-        made.append(str(rel))
+    made, kept = make_files(root, values, deploy=not args.no_deploy)
     if merge_ignore(root / ".gitignore", (TEMPLATE / "gitignore.crissp").read_text()):
         made.append(".gitignore (rules added)")
     made += add_new_steps(root)
     made += lint_baseline(root, env)
+    made += guard_files(root)
+    if gatekeep.vouch(root, before, f"crissp init {__version__}"):  # its own gate files need no approval of yours
+        made.append(f"{gatekeep.APPROVALS} (crissp's own gate files)")
     confirm = (lambda q: True) if args.yes else (lambda q: ask(q).strip().lower() in ("", "y", "yes"))
     print(hook_note(root), file=out)
     print(vibe_note(root, env, confirm), file=out)  # F-24/F-25: Vibe loads project-local config only in trusted folders
@@ -234,6 +241,63 @@ def init(root: Path, args, env: dict, out=None, ask=input) -> int:
         file=out,
     )
     return 0
+
+
+def make_files(root: Path, values: dict, deploy: bool) -> tuple[list[str], list[str]]:
+    """The template's files that are not there yet (made, filled in), and the ones that are (kept as they are)."""
+    made, kept = [], []
+    for src, dst, placeholders in plan_init(root, values, deploy=deploy):
+        rel = dst.relative_to(root)
+        if dst.exists():
+            kept.append(str(rel))
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if placeholders:
+            dst.write_text(fill(src.read_text(), values))
+        else:
+            shutil.copyfile(src, dst)
+        shutil.copymode(src, dst)
+        made.append(str(rel))
+    return made, kept
+
+
+def guard_files(root: Path) -> list[str]:
+    """F-175: the agents' own tools refuse what crissp owns: Vibe's pre_tool hook (.vibe/hooks.toml, not in git) and
+    Claude Code's deny rules and PreToolUse hook (.claude/settings.json: added to, the project's own settings stay)."""
+    line = guards.guard_command(*vibe.server(root, __version__))
+    made = []
+    hooks = root / ".vibe" / "hooks.toml"
+    if not hooks.exists():
+        hooks.parent.mkdir(parents=True, exist_ok=True)
+        hooks.write_text(guards.vibe_hooks(line))
+        made.append(".vibe/hooks.toml (crissp's guard for Vibe)")
+    settings = root / ".claude" / "settings.json"
+    try:
+        have = json.loads(settings.read_text()) if settings.is_file() else {}
+    except ValueError:
+        return made  # not JSON: `crissp repair` says nothing is guessed
+    if isinstance(have, dict) and guards.claude_settings(have, line) != have:
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps(guards.claude_settings(have, line), indent=1) + "\n")
+        made.append(".claude/settings.json (crissp's guard for Claude Code)")
+    return made
+
+
+def guard(root: Path, stdin=None, out=None) -> int:
+    """F-175: the pre-tool hook of Vibe and Claude Code: a tool call in, deny (with why) or nothing out."""
+    stdin = sys.stdin if stdin is None else stdin
+    out = sys.stdout if out is None else out
+    try:
+        event = json.loads(stdin.read() or "{}")
+    except ValueError:
+        return 0  # not a tool call crissp can read: the agent's own rules decide
+    if not isinstance(event, dict):
+        return 0
+    where = Path(str(event.get("cwd") or root))
+    said, code = guards.answer(event, find_root(where, {}) if event.get("cwd") else root)
+    if said:
+        out.write(said + "\n")
+    return code
 
 
 def add_new_steps(root: Path) -> list[str]:
@@ -270,6 +334,23 @@ def engine_env(root: Path, env: dict) -> dict:
     }
 
 
+def asks_pypi(env: dict, err) -> bool:
+    """F-170: PyPI is asked only for a person at a terminal (at most once a day), never with CRISSP_OFFLINE."""
+    return not env.get("CRISSP_OFFLINE") and bool(getattr(err, "isatty", lambda: False)())
+
+
+def say_versions(root: Path, env: dict, err=None) -> None:
+    """F-170: loudly, on stderr, when the crissp that runs is not the pinned one, or older than the newest."""
+    err = sys.stderr if err is None else err
+    newest = pin.latest(env) if asks_pypi(env, err) else None
+    err.write(pin.loud(pin.warnings(__version__, root, newest)))
+    err.flush()
+
+
+def running_from() -> str:
+    return f"{sys.executable}, {HERE}"
+
+
 def run_script(root: Path, name: str, argv: list[str], env: dict) -> int:
     return subprocess.run(
         ["bash", str(ENGINE / name), *argv], cwd=root, env=engine_env(root, env), check=False
@@ -278,7 +359,7 @@ def run_script(root: Path, name: str, argv: list[str], env: dict) -> int:
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="crissp", description="C.R.I.S.S.P. for the project in this folder.")
-    p.add_argument("--version", action="version", version=f"crissp {__version__}")
+    p.add_argument("--version", action="store_true", help="print the crissp that runs (crissp version: more)")
     p.add_argument("--root", help="the project (default: CRISSP_ROOT or the nearest crissp project upwards)")
     sub = p.add_subparsers(dest="command", required=True)
     i = sub.add_parser(
@@ -289,6 +370,7 @@ def parser() -> argparse.ArgumentParser:
     i.add_argument("--yes", action="store_true", help="do not ask")
     i.add_argument("--no-git", action="store_true", help="do not run git init")
     i.add_argument("--no-deploy", action="store_true", help="leave out the Helm chart and Terraform")
+    i.add_argument("--python", help="the product's Python version, like 3.15 (default: the one crissp runs on)")
     for name, help_ in (
         ("check", "test what changed (--plan)"),
         ("check-all", "the full run"),
@@ -303,6 +385,11 @@ def parser() -> argparse.ArgumentParser:
     r = sub.add_parser("repair", help="what this project has out of place; --yes puts it in place")
     r.add_argument("--yes", action="store_true", help="put it in place (never deletes, never commits)")
     sub.add_parser("mcp", help="the crissp MCP server on stdin/stdout")
+    sub.add_parser(
+        "approve", help="the product owner approves a change to a gate: <file>... --why (F-176)", add_help=False
+    )
+    sub.add_parser("guard", help="the agents' pre-tool hook: refuses writes into what crissp owns (F-175)")
+    sub.add_parser("version", help="which crissp runs, the project's pin, the newest on PyPI, other crissps on PATH")
     return p
 
 
@@ -318,19 +405,45 @@ def split(argv: list[str]) -> tuple[list[str], list[str]]:
         if argv[i] == "--root":
             i += 2
             continue
-        if argv[i] in SCRIPTS:
+        if argv[i] in SCRIPTS or argv[i] in PASSED:
             return argv[: i + 1], argv[i + 1 :]
         i += 1
     return argv, []
 
 
+def quiet(command: str, root: Path, passed: list[str], env: dict) -> int:
+    """The commands that say no versions first: guard (every tool call of an agent: no stderr, no network), approve
+    (F-176: at the product owner's own terminal, it reads /dev/tty) and version (it is the version talk)."""
+    if command == "guard":
+        return guard(root)
+    if command == "approve":
+        return subprocess.run(
+            [sys.executable, str(ENGINE / "testsuite" / "lib" / "gatekeep.py"), *passed],
+            cwd=root,
+            env=engine_env(root, env),
+            check=False,
+        ).returncode
+    newest = None if env.get("CRISSP_OFFLINE") else pin.latest(env)
+    print(pin.report(__version__, running_from(), root, env, newest))
+    return 0
+
+
 def main(argv: list[str] | None = None, env: dict | None = None) -> int:
     env = dict(os.environ if env is None else env)
     own, passed = split(dashes(sys.argv[1:] if argv is None else argv))
+    if "--version" in own:  # F-170: the running crissp on stdout (the hook compares it), what is off on stderr
+        print(f"crissp {__version__}")
+        say_versions(find_root(Path(os.getcwd()).resolve(), env), env)
+        return 0
     args = parser().parse_args(own)
     if args.command == "init":
-        return init(Path(args.root or os.getcwd()).resolve(), args, env)
+        root = Path(args.root or os.getcwd()).resolve()
+        say_versions(root, env)
+        return init(root, args, env)
     root = Path(args.root).resolve() if args.root else find_root(Path(os.getcwd()).resolve(), env)
+    if args.command in ("guard", "approve", "version"):
+        return quiet(args.command, root, passed, env)
+    say_versions(root, env)
     if args.command == "dashboard":
         return run_script(root, "test.sh", ["--dashboard"], env)
     if args.command == "repair":

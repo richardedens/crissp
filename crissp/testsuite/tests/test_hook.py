@@ -59,10 +59,10 @@ def test_the_hook_runs_each_lint_step_in_its_folder_with_the_step_helpers(shop, 
     assert "crissp hook: Backend lint passed" in out and "crissp hook: Lint passed" in out
 
 
-def test_a_red_lint_step_stops_the_commit_and_says_how_to_skip_it_once(shop, capfd):
+def test_a_red_lint_step_stops_the_commit_and_never_offers_to_skip_it(shop, capfd):
     assert hook.run(shop, env={"PATH": "/usr/bin:/bin", "LINT_FAILS": "1"}) == 1
     out = capfd.readouterr().out
-    assert "crissp hook: Lint failed" in out and "git commit --no-verify" in out
+    assert "crissp hook: Lint failed" in out and "--no-verify" not in out and "crissp check and CI" in out
 
 
 def test_the_step_helpers_and_pinned_tools_are_at_hand(shop):
@@ -189,7 +189,7 @@ def test_without_uv_the_hook_runs_the_crissp_on_path(shop, tmp_path):
 
 def test_without_any_crissp_the_hook_stops_the_commit_and_says_how_to_go_on(shop, tmp_path):
     done = _hook_in(shop, tmp_path, {})
-    assert done.returncode == 1 and "uvx crissp==1.2.3" in done.stderr and "git commit --no-verify" in done.stderr
+    assert done.returncode == 1 and "uvx crissp==1.2.3" in done.stderr and "--no-verify" not in done.stderr
 
 
 def test_the_pinned_crissp_on_path_is_used_without_fetching(shop, tmp_path):
@@ -234,3 +234,31 @@ def test_without_git_the_hook_lints_everything(shop, capfd):
         runner=lambda cmd, cwd, env, check: seen.update(env=env) or subprocess.CompletedProcess(cmd, 0),
     )
     assert "CRISSP_STAGED" not in seen["env"]
+
+
+def test_a_commit_that_breaks_the_projects_rules_stops_and_tells_the_agent(shop, capfd):
+    """F-171 to F-176: another Python than the project's, and a loosened gate staged, stop the commit."""
+    data = json.loads((shop / "crissp/testsuite/suites.json").read_text())
+    (shop / "crissp/testsuite/suites.json").write_text(json.dumps({**data, "python": "3.15"}))
+    (shop / ".python-version").write_text("3.13\n")
+    git(shop, "init", "-q")
+    git(shop, "add", "-A")
+    git(shop, "commit", "-q", "-m", "x")
+    (shop / ".semgrepignore").write_text("app/\n")
+    git(shop, "add", "-A")
+    assert hook.run(shop, env={"PATH": "/usr/bin:/bin"}) == 1
+    out = capfd.readouterr().out
+    assert "crissp hook: NOT COMMITTED" in out and "an agent: this is for you" in out
+    assert ".python-version: '3.13', the project's Python is 3.15" in out
+    assert ".semgrepignore changed (the code scan (Semgrep))" in out and "lint-ran" not in out
+
+
+def test_crissps_own_checkout_is_not_held_by_the_gatekeeper(shop, capfd):
+    (shop / "crissp/tool").mkdir(parents=True)
+    (shop / "crissp/tool/server.py").write_text("")
+    (shop / "src/crissp").mkdir(parents=True)
+    git(shop, "init", "-q")
+    (shop / ".semgrepignore").write_text("app/\n")
+    git(shop, "add", "-A")
+    assert hook.run(shop, env={"PATH": "/usr/bin:/bin"}) == 0
+    assert "NOT COMMITTED" not in capfd.readouterr().out
