@@ -289,6 +289,7 @@ def test_the_command_line(tmp_path, monkeypatch, capsys):
     root, results = _repo(tmp_path), tmp_path / "results"
     real = _module()
     monkeypatch.setenv("CRISSP_ROOT", str(root))  # the project: as the scripts export it
+    monkeypatch.delenv("CI", raising=False)  # by hand on this machine; CI is set further down
     results = root / "crissp" / "testsuite" / "results"
     assert real.main(["release.py", "check"]) == 1
     assert "No full run found" in capsys.readouterr().out
