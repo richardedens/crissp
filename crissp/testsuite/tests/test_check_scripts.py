@@ -58,7 +58,16 @@ def product(tmp_path: Path) -> Path:
     (root / "crissp/testsuite/lib").mkdir(parents=True)
     for name in ("check.sh", "check-all.sh"):
         shutil.copy(ROOT / "crissp" / name, root / "crissp" / name)
-    for name in ("check.py", "impact.py", "release.py", "project.py", "workers.py", "gatekeep.py", "guards.py"):
+    for name in (
+        "check.py",
+        "impact.py",
+        "release.py",
+        "project.py",
+        "workers.py",
+        "gatekeep.py",
+        "guards.py",
+        "clean.py",
+    ):
         shutil.copy(LIB / name, root / "crissp/testsuite/lib" / name)
     (root / "crissp/testsuite/run.sh").write_text(STAND_IN)
     (root / "crissp/testsuite/setup.sh").write_text(
@@ -460,3 +469,15 @@ def test_a_loosened_gate_since_the_last_green_state_keeps_check_sh_red(repo, sh)
     r = sh(repo, "check.sh")
     assert r.returncode == 1 and "crissp approve app/backend/pyproject.toml" in r.stdout
     assert cert(repo)["commit"] == before
+
+
+def test_without_a_clean_checkout_nothing_is_run_or_certified(repo, sh, monkeypatch):
+    """F-179: the run is graded only on a fresh checkout of the commit; when none can be made, it says so."""
+    first_commit(repo)
+
+    def no_checkout(root, step, env=None):
+        raise RuntimeError("no clean checkout of HEAD: disk full")
+
+    monkeypatch.setattr(_check().clean, "run_clean", no_checkout)
+    r = sh(repo, "check-all.sh")
+    assert r.returncode == 1 and "Not run: no clean checkout of HEAD: disk full" in r.stdout

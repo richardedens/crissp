@@ -9,7 +9,8 @@ raises itself (crissp/testsuite/coverage-baseline.json).
 
     python3 crissp/testsuite/lib/release.py start            before the run: remember the commit and the uncommitted changes
                                                       (the last certificate stays, for its own commit, until finish)
-    python3 crissp/testsuite/lib/release.py finish           after the run: write release.json (a red run keeps the last
+    python3 crissp/testsuite/lib/release.py finish           after the run: write release.json (graded only on CI, F-179;
+                                                      crissp/check-all.sh grades a clean checkout itself; a red run keeps the last
                                                       green one as release-previous.json, for its older commit only)
     python3 crissp/testsuite/lib/release.py check [--max-age-hours 168]   for deploy.sh: exit 1 with the reasons when not allowed
     python3 crissp/testsuite/lib/release.py advance <ran.json>   after a green crissp/check.sh: move the certificate
@@ -22,6 +23,7 @@ full run to be at most 7 days old, and every change since covered by a green cri
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -33,6 +35,10 @@ import project
 # written by the run itself: may differ between the tested and the deployed code
 GENERATED = ("crissp/testsuite/coverage-baseline.json",)
 MAX_AGE_HOURS = 7 * 24
+NOT_CLEAN = (
+    "The run was not a clean one (F-179): only crissp/check-all.sh and crissp/check.sh, which test a fresh checkout of "
+    "the commit (or CI), give a certificate. Run crissp/check-all.sh."
+)
 INTERRUPTED = (
     "A full run was started after this certificate and did not finish: the certificate now only stands for "
     "its own commit, nothing can be built on it. Run crissp/check-all.sh."
@@ -88,7 +94,7 @@ def start(root: Path | None = None, results: Path | None = None) -> None:
     )
 
 
-def finish(root: Path | None = None, results: Path | None = None) -> dict:
+def finish(root: Path | None = None, results: Path | None = None, where: str = "") -> dict:
     """The run's certificate becomes release.json. When it is red, the last green certificate before it is kept as
     release-previous.json, valid only for its own (older) commit; not when this red run tested that same commit."""
     root, results = _where(root, results)
@@ -101,6 +107,7 @@ def finish(root: Path | None = None, results: Path | None = None) -> dict:
         "finished": time.time(),
         "changed_during_run": bool(_code_since(began["commit"], root)) or _changes(root) != began["changes"],
         "steps": steps,
+        "where": where,  # F-179: a clean checkout of the commit, or CI; "" for a run in the working tree
     }
     previous = results / "release-previous.json"
     last = _load(results / "release.json")
@@ -127,6 +134,8 @@ def _faults(cert: dict, need: list[str], max_age_hours: float | None = None) -> 
         why.append("The run tested code with uncommitted changes: commit everything and run crissp/check-all.sh again.")
     if cert["changed_during_run"]:
         why.append("The code changed while the run went on: run crissp/check-all.sh again on a tree that stands still.")
+    if not cert.get("where"):
+        why.append(NOT_CLEAN)
     red = [k for k, v in cert["steps"].items() if v != "passed"]
     red += [f"{step} (did not run)" for step in need if step not in cert["steps"]]
     if red:
@@ -189,6 +198,10 @@ def advance(ran: dict, root: Path | None = None, results: Path | None = None) ->
         )
     if not ran.get("passed"):
         why.append("The targeted tests were not green.")
+    if not ran.get("where"):
+        why.append(NOT_CLEAN)
+    if not cert.get("where"):
+        why.append("The last full run was not a clean one: run crissp/check-all.sh.")
     planned = sorted(f for f in ran.get("files", []) if not f.startswith(GENERATED))
     if planned != sorted(
         _code_since(cert["commit"], root)
@@ -207,6 +220,7 @@ def advance(ran: dict, root: Path | None = None, results: Path | None = None) ->
             "suites": ran.get("suites", []),
             "light": ran.get("light", []),
             "files": len(ran.get("files", [])),
+            "where": ran["where"],
         }
     )
     cert["commit"] = head
@@ -226,8 +240,8 @@ def main(argv: list[str]) -> int:
     if cmd == "start":
         start()
         return 0
-    if cmd == "finish":
-        finish()
+    if cmd == "finish":  # by hand: graded only on CI, whose checkout is fresh (F-179)
+        finish(where="ci" if os.environ.get("CI", "").lower() in ("1", "true", "yes") else "")
         return 0
     if cmd == "advance" and len(argv) > 2:
         return _say(
