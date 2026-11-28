@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "9018dbcfdce3c90db21b624afc824609ecda96ae",
+ "commit": "fe1f69ed5a7690593eb72e40990e8fab34d4f3ae",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -62,6 +62,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/movement.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/pin.py": {
      "branch": 100.0,
      "line": 100.0
     },
