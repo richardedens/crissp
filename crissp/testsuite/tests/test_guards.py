@@ -137,7 +137,8 @@ def test_an_image_is_read_as_docker_reads_it(image, parts):
 
 
 def test_the_policy_says_where_images_come_from(tmp_path):
-    assert guards.policy({}) is None and guards.policy({"image_policy": "yes"}) is None
+    default = {"registries": guards.DEFAULT_REGISTRIES, "digest": True}
+    assert guards.policy({}) == default and guards.policy({"image_policy": "no"}) == default  # F-181: never off
     assert guards.policy({"image_policy": {}}) == {"registries": guards.DEFAULT_REGISTRIES, "digest": True}
     assert guards.policy({"image_policy": {"registries": ["ghcr.io/me"], "digest": False}}) == {
         "registries": ["ghcr.io/me"],
@@ -168,7 +169,7 @@ def test_a_floating_tag_or_another_registry_is_refused_with_the_one_to_use(tmp_p
     assert "use dhi.io/nginx:<version>@sha256" in said[2]  # never latest
     assert said[3].startswith("image bitnami/redis:7" + DIGEST + ": not from dhi.io, docker.io/library: use ")
     assert len(said) == 4  # pinned from dhi.io, the compose file's own image and scratch pass
-    assert guards.image_problems(tmp_path, {}, images, set()) == []  # no policy yet: crissp repair adds it
+    assert guards.image_problems(tmp_path, {}, images, {"shop-backend:dev"}) == said  # F-181: no policy is the default
     official = guards.advice("python:3.15-slim", ["dhi.io", "docker.io/library"], dhi=False)
     assert official.startswith("use python:3.15-slim@sha256:<digest> (dhi.io does not answer here, so the official")
     assert guards.advice("ghcr.io/me/app:1", ["ghcr.io/me"]).startswith("use ghcr.io/me/app:1@sha256:<digest> (`docker")

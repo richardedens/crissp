@@ -205,11 +205,12 @@ def allowed(image: str, registries: list[str]) -> bool:
     return any(where == r or where.startswith(r.rstrip("/") + "/") or fnmatch.fnmatch(where, r) for r in registries)
 
 
-def policy(conf: dict) -> dict | None:
-    """audit.image_policy, or None when the project has none (crissp repair adds it)."""
+def policy(conf: dict) -> dict:
+    """audit.image_policy. F-181: a project without one, or with one that is not an object, has the default (dhi.io,
+    then the official images, by digest): the policy cannot be switched off by leaving it out (crissp repair writes it)."""
     found = conf.get("image_policy")
     if not isinstance(found, dict):
-        return None
+        found = {}
     registries = found.get("registries")
     return {
         "registries": [str(r) for r in registries]
@@ -250,8 +251,6 @@ def image_problems(
     """Every image that is not pinned by digest, or comes from a registry the project does not allow; the images a
     compose file builds itself (built) are the product's own."""
     rules = policy(conf)
-    if rules is None:
-        return []
     out = []
     for image in image_list:
         if image in built or image == "scratch":

@@ -23,6 +23,8 @@ CONF = {
     "config": ["helm/shop"],
     "images": ["docker-compose.yml", "helm/shop/values.yaml"],
     "own_images": {"values": "helm/shop/values.yaml", "parts": ["backend", "frontend"]},
+    # F-181: the image policy is always on; these tests are about the scans, so their images are allowed
+    "image_policy": {"registries": ["dhi.io", "docker.io"], "digest": False},
 }
 
 PIP = {
@@ -777,14 +779,24 @@ def test_a_local_image_is_labelled_with_its_build_date_and_how_to_scan_it_fresh(
 def test_build_images_builds_a_compose_files_own_images_fresh_first(tmp_path):
     (tmp_path / "docker-compose.yml").write_text(COMPOSE)
     runner = Runner({**CLEAN, "docker compose": (0, "")})
-    audit.run_all(tmp_path, runner, TODAY, {"accepted": []}, {"images": ["docker-compose.yml"], "build_images": True})
+    audit.run_all(
+        tmp_path,
+        runner,
+        TODAY,
+        {"accepted": []},
+        {"images": ["docker-compose.yml"], "build_images": True, "image_policy": CONF["image_policy"]},
+    )
     calls = [" ".join(a) for a, _ in runner.calls]
     assert calls.index("docker compose -f docker-compose.yml build db") < next(
         i for i, c in enumerate(calls) if "trivy image" in c
     )
     failed = Runner({**CLEAN, "docker compose": (1, "")})
     report = audit.run_all(
-        tmp_path, failed, TODAY, {"accepted": []}, {"images": ["docker-compose.yml"], "build_images": True}
+        tmp_path,
+        failed,
+        TODAY,
+        {"accepted": []},
+        {"images": ["docker-compose.yml"], "build_images": True, "image_policy": CONF["image_policy"]},
     )
     assert report["problems"] == ["docker compose -f docker-compose.yml build: could not build (exit 1): stderr text"]
 

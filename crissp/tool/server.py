@@ -895,7 +895,7 @@ def images(root: Path, args: dict, reachable=None) -> str:
     if guards is None:
         raise LookupError("this crissp has no image policy (lib/guards.py)")
     conf = guards.load(root).get("audit") or {}
-    policy = guards.policy(conf) or {"registries": guards.DEFAULT_REGISTRIES, "digest": True}
+    policy = guards.policy(conf)
     asked = str(args.get("image") or "").strip()
     names = [asked] if asked else guards.found(root, conf)[0]
     dhi = (reachable or guards.reachable)() if guards.DHI in policy["registries"] else None
