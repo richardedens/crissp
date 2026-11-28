@@ -163,7 +163,13 @@ def commands(where: Path) -> dict[str, list[str]]:
     """The two tools as crissp runs them: its installed binaries with its configs."""
     bin_ = where / "node_modules" / ".bin"
     return {
-        "eslint": [str(bin_ / "eslint"), "--config", str(where / "eslint.config.mjs"), "--no-warn-ignored"],
+        "eslint": [  # F-176: an eslint-disable comment does nothing (--no-inline-config)
+            str(bin_ / "eslint"),
+            "--config",
+            str(where / "eslint.config.mjs"),
+            "--no-warn-ignored",
+            "--no-inline-config",
+        ],
         "stylelint": [
             str(bin_ / "stylelint"),
             "--config",
@@ -171,6 +177,7 @@ def commands(where: Path) -> dict[str, list[str]]:
             "--config-basedir",
             str(where),
             "--allow-empty-input",
+            "--ignore-disables",  # F-176: a stylelint-disable comment does nothing
         ],
     }
 
@@ -179,7 +186,7 @@ def without_exceptions(root: Path, findings: list[dict]) -> tuple[list[dict], li
     """F-153: the findings of the rules this project did not switch off; each rule that is off is said, with why."""
     off, wrong = lint_ratchet.exceptions(root)
     kept, dropped = lint_ratchet.without(findings, off)
-    for e in off:
+    for e in (e for e in off if e["rule"] != lint_ratchet.NO_COVER):
         print(
             f"frontend-lint: {e['rule']} is off ({lint_ratchet.EXCEPTIONS}): {e['why']} ({e['by']}, since "
             f"{e['since']}); {dropped.get(e['rule'], 0)} not counted"

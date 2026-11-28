@@ -826,3 +826,46 @@ def test_an_images_cve_is_accepted_for_that_image_only(tmp_path):
         "per image"
     ]  # said once, for both images
     assert not audit.holds_for(risk(), "image python:3.13-slim")
+
+
+def test_a_reason_copied_over_many_acceptances_accepts_none_of_them():
+    """F-176: 45 accepted risks with one why are not 45 reasons; two may share one (the same package's CVEs)."""
+    risks = [risk(id=f"CVE-2025-000{n}", package=p) for n, p in ((1, "libssl3"), (2, "zlib1g"), (3, "tar"))]
+    out, problems = audit.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": risks}, TODAY)
+    assert not any("accepted" in f for f in out)
+    assert problems == [
+        "3 accepted risks give the same why ('the tls code is not reachable: nginx terminates tls in traef'): one "
+        "reason per risk, written for it; none of them holds"
+    ]
+    out, problems = audit.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": risks[:2]}, TODAY)
+    assert problems == [] and not next(f for f in out if f["id"] == "CVE-2025-0002")["blocks"]
+
+
+def test_an_acceptance_names_one_image():
+    for image in ("*", ["a", "b"], " "):
+        _, problems = audit.apply_accepted([], {"accepted": [risk(image=image)]}, TODAY)
+        assert problems == [
+            f"accepted risk CVE-2025-0001 (libssl3): image names one image (one entry per image), not {image!r}"
+        ]
+
+
+def test_accepted_risks_hold_only_as_the_product_owner_approved_them(tmp_path):
+    """F-176: approved with `crissp approve` at a terminal; an edit after that accepts nothing until approved again."""
+    path = tmp_path / "crissp/testsuite/accepted-risks.json"
+    path.parent.mkdir(parents=True)
+    assert audit.vetted(tmp_path, path) == ({"accepted": []}, [])  # none yet
+    path.write_text('{"accepted": []}')
+    assert audit.vetted(tmp_path, path) == ({"accepted": []}, [])  # an empty list needs no approval
+    path.write_text(json.dumps({"accepted": [risk()]}))
+    accepted, said = audit.vetted(tmp_path, path)
+    assert accepted == {"accepted": []}
+    assert said == [
+        "crissp/testsuite/accepted-risks.json is not approved as it is now: it accepts nothing until the product owner "
+        'runs `crissp approve crissp/testsuite/accepted-risks.json --why "..."` at a terminal'
+    ]
+    audit.gatekeep.record(tmp_path, [("crissp/testsuite/accepted-risks.json", path.read_bytes())], "ok", "Owner")
+    assert audit.vetted(tmp_path, path) == ({"accepted": [risk()]}, [])
+    path.write_text("not json")
+    assert audit.vetted(tmp_path, path)[1] == ["crissp/testsuite/accepted-risks.json is not JSON: it accepts nothing"]
+    path.write_text("[1]")
+    assert "is not {" in audit.vetted(tmp_path, path)[1][0]

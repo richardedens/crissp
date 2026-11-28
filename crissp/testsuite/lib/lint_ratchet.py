@@ -22,9 +22,15 @@ nothing off.
 
 import hashlib
 import json
+import os
 import re
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gatekeep  # F-176: an exception holds only as the product owner approved it
+import guards
 
 BASELINE = "crissp/testsuite/lint-baseline.json"
 COMMENT = (
@@ -131,6 +137,7 @@ def judge(
 # F-153: a rule switched off for this project, with why, by whom and since when (like accepted-risks.json)
 EXCEPTIONS = "crissp/testsuite/lint-exceptions.json"
 NEEDED = ("rule", "why", "by", "since")
+OPTIONAL = ("file", "match")  # F-176: a ruff rule off in these files only (a glob); the line coverage leaves out
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -146,6 +153,11 @@ def exceptions(root: Path) -> tuple[list[dict], list[str]]:
     entries = data.get("exceptions") if isinstance(data, dict) else None
     if not isinstance(entries, list):
         return [], [f'{EXCEPTIONS}: the rules switched off go in a list, "exceptions"']
+    if entries and not guards.is_engine(root) and not gatekeep.approved(root, EXCEPTIONS, path.read_bytes()):
+        return [], [
+            f"{EXCEPTIONS} is not approved as it is now: it switches nothing off until the product owner runs "
+            f'`crissp approve {EXCEPTIONS} --why "..."` at a terminal'
+        ]
     out, problems = [], []
     for n, entry in enumerate(entries, 1):
         entry = entry if isinstance(entry, dict) else {}
@@ -155,7 +167,10 @@ def exceptions(root: Path) -> tuple[list[dict], list[str]]:
         elif not DATE.fullmatch(entry["since"].strip()):
             problems.append(f"{EXCEPTIONS}: exception {n} ({entry['rule']}): since is a date, YYYY-MM-DD")
         else:
-            out.append({k: entry[k].strip() for k in NEEDED})
+            out.append(
+                {k: entry[k].strip() for k in NEEDED}
+                | {k: entry[k].strip() for k in OPTIONAL if isinstance(entry.get(k), str) and entry[k].strip()}
+            )
     return out, problems
 
 
@@ -167,3 +182,45 @@ def without(findings: list[dict], off: list[dict]) -> tuple[list[dict], dict[str
         if f["rule"] in rules:
             dropped[f["rule"]] = dropped.get(f["rule"], 0) + 1
     return [f for f in findings if f["rule"] not in rules], dropped
+
+
+# F-176: suppression comments do nothing (ruff --ignore-noqa, ESLint --no-inline-config, stylelint --ignore-disables,
+# coverage without its pragma); what is off, is off here, approved by the product owner
+RUFF_CODE = re.compile(r"[A-Z]+[0-9]+")
+NO_COVER = "no cover"
+
+
+def ruff_args(root: Path) -> list[str]:
+    """The approved exceptions that are ruff rules, as ruff's own options: off in the files of file (a glob), else
+    everywhere."""
+    off, _ = exceptions(root)
+    return [
+        arg
+        for e in off
+        if RUFF_CODE.fullmatch(e["rule"])
+        for arg in ("--extend-per-file-ignores", f"{e.get('file', '**')}:{e['rule']}")
+    ]
+
+
+def coverage_excludes(root: Path) -> list[str]:
+    """The approved lines coverage leaves out (rule "no cover", match: a regular expression of the line)."""
+    off, _ = exceptions(root)
+    return [e["match"] for e in off if e["rule"] == NO_COVER and "match" in e]
+
+
+def main(argv: list[str], env: dict) -> int:  # lib/steps.sh: ruff_check and covered
+    root = Path(env.get("CRISSP_ROOT") or os.getcwd()).resolve()
+    if argv == ["ruff-args"]:
+        lines = ruff_args(root)
+    elif argv == ["coverage-excludes"]:
+        lines = coverage_excludes(root)
+    else:
+        print("usage: lint_ratchet.py ruff-args | coverage-excludes")
+        return 2
+    for line in lines:
+        print(line)
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover — run by lib/steps.sh (ruff_check, covered); main() is tested
+    sys.exit(main(sys.argv[1:], dict(os.environ)))

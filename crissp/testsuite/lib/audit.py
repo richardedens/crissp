@@ -74,6 +74,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gatekeep  # F-176: an acceptance holds only as the product owner approved it
 import guards  # F-171 to F-174: crissp's own files, the one Python, the image policy
 import project
 import sources
@@ -214,10 +215,20 @@ def _date(text: str) -> datetime.date:
 
 def apply_accepted(findings: list[dict], accepted: dict, on: datetime.date) -> tuple[list[dict], list[str]]:
     valid, problems = [], []
+    copied = copied_reasons(accepted.get("accepted", []))
+    problems += [
+        f"{n} accepted risks give the same why ({why[:60]!r}): one reason per risk, written for it; none of them holds"
+        for why, n in copied.items()
+    ]
     for r in accepted.get("accepted", []):
         name = f"accepted risk {r.get('id', '?')} ({r.get('package', '?')})"
         if not all(str(r.get(k) or "").strip() for k in NEEDED):
             problems.append(f"{name} needs id, package, why, by, since and until")
+            continue
+        if _reason(r) in copied:
+            continue
+        if "image" in r and (not isinstance(r["image"], str) or not r["image"].strip() or "*" in r["image"]):
+            problems.append(f"{name}: image names one image (one entry per image), not {r['image']!r}")
             continue
         try:
             since, until = _date(r["since"]), _date(r["until"])
@@ -242,6 +253,40 @@ def apply_accepted(findings: list[dict], accepted: dict, on: datetime.date) -> t
         for r in unscoped.values()
     ]
     return out, problems
+
+
+COPIED = 3  # F-176: this many acceptances with one reason are a reason copied, not one written per risk
+
+
+def _reason(risk: dict) -> str:
+    return " ".join(str(risk.get("why") or "").lower().split())
+
+
+def copied_reasons(risks: list) -> dict[str, int]:
+    """The reasons (normalised) that COPIED or more acceptances give, with how many."""
+    counts: dict[str, int] = {}
+    for r in risks:
+        if isinstance(r, dict) and _reason(r):
+            counts[_reason(r)] = counts.get(_reason(r), 0) + 1
+    return {why: n for why, n in counts.items() if n >= COPIED}
+
+
+def vetted(root: Path, path: Path) -> tuple[dict, list[str]]:
+    """F-176: the accepted risks, only as the product owner approved them (`crissp approve`, at a terminal): an
+    acceptance list nobody approved accepts nothing, and says so. crissp's own checkout is held by its review."""
+    try:
+        data = json.loads(path.read_text()) if path.is_file() else {"accepted": []}
+    except ValueError:
+        return {"accepted": []}, [f"{path.relative_to(root)} is not JSON: it accepts nothing"]
+    if not isinstance(data, dict) or not isinstance(data.get("accepted", []), list):
+        return {"accepted": []}, [f'{path.relative_to(root)} is not {{"accepted": [...]}}: it accepts nothing']
+    rel = str(path.relative_to(root))
+    if not data.get("accepted") or guards.is_engine(root) or gatekeep.approved(root, rel, path.read_bytes()):
+        return data, []
+    return {"accepted": []}, [
+        f"{rel} is not approved as it is now: it accepts nothing until the product owner runs "
+        f'`crissp approve {rel} --why "..."` at a terminal'
+    ]
 
 
 def accepted_by(finding: dict, valid: list[dict], unscoped: dict) -> dict | None:
@@ -1295,8 +1340,7 @@ def main(argv: list[str], root: Path | None = None) -> int:
     except project.ConfigError as e:
         print(f"audit: {e}", file=sys.stderr)
         return 2
-    risks = root / "crissp/testsuite/accepted-risks.json"
-    accepted = json.loads(risks.read_text()) if risks.is_file() else {"accepted": []}
+    accepted, unvetted = vetted(root, root / "crissp/testsuite/accepted-risks.json")
     if argv[1] == "secrets":
         report = secrets_all(root, runner, today(), accepted)
     elif argv[1] == "sast":
@@ -1308,6 +1352,7 @@ def main(argv: list[str], root: Path | None = None) -> int:
         report, bom = licenses_all(root, runner, today(), accepted, conf, pypi_lookup(cache))
     else:
         report = run_all(root, runner, today(), accepted, conf)
+    report["problems"] = unvetted + report["problems"]
     results = project.results(root)
     results.mkdir(parents=True, exist_ok=True)
     if argv[1] == "licenses":
