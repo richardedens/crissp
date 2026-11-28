@@ -97,6 +97,7 @@ def test_every_project_is_audited_in_its_full_run_on_the_default_places(tmp_path
         "quality": {"paths": ["app"], "exclude": []},
         "dast": {"targets": ["http://127.0.0.1:8080"], "compose": "docker-compose.yml", "rules": "zap/rules.tsv"},
         "licenses": {"allow": {}, "block": []},
+        "image_policy": {"registries": ["dhi.io", "docker.io/library"], "digest": True},
     }
 
 

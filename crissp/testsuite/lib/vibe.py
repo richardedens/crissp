@@ -14,6 +14,9 @@ import sys
 import tomllib
 from pathlib import Path, PurePath
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guards  # F-175: what Vibe's own tools ask first
+
 FILE = "trusted_folders.toml"
 CONFIG = Path(__file__).resolve().parents[2] / "template" / "vibe" / "config.toml"  # the engine's, beside this file
 
@@ -93,6 +96,7 @@ def fields(root: PurePath, command: str, args: list[str], path: str | None = Non
         "VIBE_ARGS": json.dumps(args),
         "VIBE_ROOT": json.dumps(str(root)),
         "VIBE_PATH": json.dumps(steady(os.environ.get("PATH", "") if path is None else path)),
+        "VIBE_ASK": json.dumps(guards.VIBE_ASK),  # F-175: the product owner's files ask first
     }
 
 
@@ -119,9 +123,10 @@ def pinned(text: str, root: PurePath) -> bool:
     """F-100: whether a config's crissp server names this project's folder (cwd and CRISSP_ROOT) and, F-107, a PATH, as
     Vibe's desktop app needs; a config crissp does not know counts as pinned (left as it is)."""
     try:
-        servers = tomllib.loads(text).get("mcp_servers")
+        data = tomllib.loads(text)
     except tomllib.TOMLDecodeError:
         return True
+    servers = data.get("mcp_servers")
     mine = (
         [s for s in servers if isinstance(s, dict) and s.get("name") == "crissp"] if isinstance(servers, list) else []
     )
@@ -133,4 +138,8 @@ def pinned(text: str, root: PurePath) -> bool:
         and _key(env.get("CRISSP_ROOT", "")) == _key(root)
         and bool(env.get("PATH"))
         and steady(str(env["PATH"])) == str(env["PATH"])  # F-170: no older crissp from uv's cache on its PATH
+        and all(  # F-175: Vibe's own tools ask before they write the product owner's files
+            set(guards.VIBE_ASK) <= set(((data.get("tools") or {}).get(tool) or {}).get("sensitive_patterns") or [])
+            for tool in ("write_file", "edit")
+        )
     )

@@ -74,6 +74,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guards  # F-171 to F-174: crissp's own files, the one Python, the image policy
 import project
 import sources
 import tools
@@ -88,7 +89,8 @@ RULES = Path(__file__).resolve().parents[1] / "sast"  # crissp's Semgrep rules, 
 # own .semgrepignore leaves Semgrep's defaults out
 UNBUILT_TRIVY = [x for name in sources.BUILD for x in ("--skip-dirs", f"**/{name}")]
 UNBUILT_SEMGREP = [x for name in sources.BUILD for x in ("--exclude", name)]
-PYTHON = "3.14"  # what pip-audit resolves for, unless the project names another
+PYTHON = "3.14"  # what pip-audit resolves for, unless the project names another (suites.json python, F-173)
+ENGINE = Path(__file__).resolve().parents[2]  # the engine's crissp/ folder: crissp's own copy of the files it owns
 
 
 def binary(name: str) -> str:
@@ -230,11 +232,26 @@ def apply_accepted(findings: list[dict], accepted: dict, on: datetime.date) -> t
             problems.append(f"{name} expired on {until}: fix it or accept it again")
         else:
             valid.append(r)
-    out = []
+    out, said = [], set()
     for f in findings:
-        hit = next((r for r in valid if r["package"] == f["package"] and r["id"] in (f["id"], *f["aliases"])), None)
+        same = [r for r in valid if r["package"] == f["package"] and r["id"] in (f["id"], *f["aliases"])]
+        on_image = str(f.get("target", "")).startswith("image ")
+        hit = next((r for r in same if not on_image or holds_for(r, f["target"])), None)
+        for r in same if on_image and hit is None else []:
+            if not r.get("image") and r["id"] not in said:  # F-174: an image's CVE is accepted for that image only
+                said.add(r["id"])
+                problems.append(
+                    f"accepted risk {r['id']} ({r['package']}) is found in an image: name the image it holds for "
+                    "(image), one entry per image"
+                )
         out.append({**f, "blocks": False, "accepted": f"{hit['by']} until {hit['until']}: {hit['why']}"} if hit else f)
     return out, problems
+
+
+def holds_for(risk: dict, target: str) -> bool:
+    """F-174: an acceptance with image holds for that image's findings only (its name as the finding names it)."""
+    image = str(risk.get("image") or "")
+    return bool(image) and (target == f"image {image}" or target.startswith(f"image {image} ("))
 
 
 _FROM = re.compile(r"^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE | re.MULTILINE)
@@ -411,7 +428,7 @@ def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> d
             problems.append(f"{label}: {path} is not there")
         return False
 
-    python = str(conf.get("python") or PYTHON)
+    python = str(guards.python(root) or conf.get("python") or PYTHON)  # F-173: the project's one Python first
     for req in [r for r in conf.get("pip", []) if there(f"pip-audit {r}", r)]:
         # resolved first (every transitive package, pinned), then audited as is: no throwaway environment, no pip run
         with tempfile.TemporaryDirectory(prefix="audit-") as tmp:
@@ -482,6 +499,10 @@ def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> d
     for target in configs if trivy_bin else []:
         scan(f"trivy config {target}", [*trivy("config"), "--format", "json", target], root, from_trivy, target)
     found = scan_images(root, conf, run, problems, scan, roles, trivy("image")) if trivy_bin else []
+    built = guards.found(root, conf)[1]  # a compose file's own images: the product's
+    problems += guards.python_problems(root, conf, found_images)  # F-173
+    problems += guards.image_problems(root, conf, found_images, built)  # F-172
+    problems += [f"{f}: crissp's own file; `crissp repair --yes` puts it back" for f in guards.drift(root, ENGINE)]
     if not skip and not any(conf.get(k) for k in ("pip", "npm", "fs", "config", "dockerfiles", "images")):
         problems.append("nothing to audit: name what to scan in crissp/testsuite/suites.json (audit)")
     return _report(
@@ -1045,7 +1066,7 @@ def licenses_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict,
                     "compile",
                     "--quiet",
                     "--python-version",
-                    conf.get("python", PYTHON),
+                    guards.python(root) or conf.get("python", PYTHON),
                     place,
                     "-o",
                     str(resolved),

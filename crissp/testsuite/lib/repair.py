@@ -66,6 +66,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import guards  # F-171 to F-175: crissp's own files, the one Python, the images, the agents' guard
 import hook  # F-50: the lint before every commit, shared with crissp init
 import level  # F-160 to F-162: the template's steps, every stale pin, scans the project runs itself
 import lint_start  # F-155: the lint baseline of every frontend_lint step, shared with crissp lint
@@ -262,7 +263,13 @@ def fix_agents(root: Path) -> Repair | None:
     if not skill.is_file() or skill.read_text() != playbook:
         writes[SKILL] = (skill, playbook)
     if old_top:
-        writes["AGENTS.md"] = (top, (TEMPLATE / "AGENTS.md").read_text().replace("{{PRODUCT}}", old_top.group(1)))
+        writes["AGENTS.md"] = (
+            top,
+            (TEMPLATE / "AGENTS.md")
+            .read_text()
+            .replace("{{PRODUCT}}", old_top.group(1))
+            .replace("{{PYTHON}}", python_of(root)),
+        )
     if OLD_INTRO in sub_text:
         writes["crissp/AGENTS.md"] = (sub, sub_text.replace(OLD_INTRO, new_intro))
     if not writes:
@@ -285,6 +292,11 @@ def brought_in(root: Path) -> bool:
     return (root / "crissp").is_dir() and not is_engine(root)
 
 
+def python_of(root: Path) -> str:
+    """F-173: the project's Python for a template's {{PYTHON}}: its own, else the one this crissp runs on."""
+    return guards.python(root) or f"{sys.version_info[0]}.{sys.version_info[1]}"
+
+
 def fix_missing(root: Path) -> Repair | None:
     if not brought_in(root):
         return None
@@ -293,6 +305,7 @@ def fix_missing(root: Path) -> Repair | None:
         "PRODUCT": (read(root / SUITES) or {}).get("product") or root.name,
         "OWNER": "the product owner",
         "DATE": datetime.date.today().isoformat(),
+        "PYTHON": python_of(root),
     }
     missing = [
         (src, rel)
@@ -682,9 +695,102 @@ def find(root: Path, version: str | None = None, home: Path | None = None) -> li
             fix_pins(root, version),
             fix_vibe(root, version, home),
             fix_hook(root),
+            fix_engine(root),
+            fix_image_policy(root),
+            fix_guard(root, version),
             fix_lint_baseline(root),
         )
         if r
+    ]
+
+
+def fix_engine(root: Path) -> Repair | None:
+    """F-171: a crissp-owned file a hand (an agent) changed: crissp's own copy back; a file crissp's chart does not
+    have is moved aside (<name>.not-crissp), never deleted."""
+    own = ("crissp/CRISSP.md", ".githooks/pre-commit", SKILL)  # crissp-md, agents and git-hook put these back
+    found = (
+        [f for f in guards.drift(root, ENGINE) if not f.startswith(tuple(str(o) for o in own))]
+        if brought_in(root)
+        else []
+    )
+    if not found:
+        return None
+    return Repair(
+        "engine",
+        f"crissp's own files changed by hand: {', '.join(found)} → crissp's own again (the product's settings go in "
+        "deploy.json, values.yaml and suites.json)",
+        lambda: guards.restore(root, ENGINE),
+    )
+
+
+def fix_image_policy(root: Path) -> Repair | None:
+    """F-172: suites.json's audit has no image_policy: the template's (dhi.io first, then the official images, every
+    image pinned by digest). From then on the hook and the audit refuse a floating tag."""
+    data = read(root / SUITES)
+    audit = data.get("audit") if isinstance(data, dict) else None
+    if not brought_in(root) or not isinstance(audit, dict) or "image_policy" in audit:
+        return None
+    policy = read(TEMPLATE / SUITES)["audit"]["image_policy"]
+
+    def do() -> None:
+        audit["image_policy"] = policy
+        write(root / SUITES, data)
+
+    return Repair(
+        "images",
+        f"{SUITES} has no audit.image_policy → {', '.join(policy['registries'])}, every image pinned by digest "
+        "(the commit and the audit refuse a floating tag from then on; the crissp tool images gives the one to use)",
+        do,
+    )
+
+
+def guard_line(root: Path, version: str | None) -> str | None:
+    """F-175: the command the agents' hooks run: the pinned crissp's `guard`, started as the project starts crissp."""
+    want = newest(version, pin.project_pin(root))
+    if pin.order(want) is None:
+        return None
+    return guards.guard_command(*vibe.server(root, want))
+
+
+def fix_guard(root: Path, version: str | None) -> Repair | None:
+    """F-175: the agents' own tools refuse what crissp owns: .vibe/hooks.toml (Vibe's pre_tool hook; per machine, not
+    in git) and .claude/settings.json (Claude Code's deny rules and PreToolUse hook; the project's own settings stay)."""
+    line = guard_line(root, version) if brought_in(root) else None
+    if line is None:
+        return None
+    hooks = root / ".vibe" / "hooks.toml"
+    vibe_text = guards.vibe_hooks(line)
+    settings = root / ".claude" / "settings.json"
+    have = read(settings) if settings.is_file() else {}
+    claude = guards.claude_settings(have, line) if have is not None else None
+    for_vibe = not hooks.is_file() or hooks.read_text() != vibe_text
+    for_claude = claude is not None and claude != have
+    parts = [".vibe/hooks.toml → crissp's pre_tool guard for Vibe"] * for_vibe + [
+        ".claude/settings.json → crissp's deny rules and PreToolUse guard for Claude Code (yours stay)"
+    ] * for_claude
+    if not parts:
+        return None
+
+    def do() -> None:
+        if for_vibe:
+            hooks.parent.mkdir(parents=True, exist_ok=True)
+            hooks.write_text(vibe_text)
+        if for_claude:
+            settings.parent.mkdir(parents=True, exist_ok=True)
+            write(settings, claude)
+
+    return Repair("guard", "; ".join(parts), do)
+
+
+def python_needs(root: Path) -> list[str]:
+    """F-173: a project that names no Python: said, with the one to set."""
+    data = read(root / SUITES)
+    if not brought_in(root) or data is None or guards.python(root):
+        return []
+    have = str((data.get("audit") or {}).get("python") or f"{sys.version_info[0]}.{sys.version_info[1]}")
+    return [
+        f'{SUITES} names no Python: set "python": "{have}" (or the one the product runs), and every Dockerfile, '
+        "requires-python, ruff target-version and .python-version follow it"
     ]
 
 
@@ -713,6 +819,7 @@ def needs(root: Path) -> list[str]:
         out.append(hook.needs(root))
     out += vibe_needs(root)
     out += suites_needs(root)
+    out += python_needs(root)
     if brought_in(root):
         out += level.overlaps(root)  # F-162
     if not committed(root):

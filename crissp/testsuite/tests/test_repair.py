@@ -37,7 +37,7 @@ def bring_in(root: Path) -> None:
         if src.is_file():
             write(
                 root / "crissp" / src.relative_to(repair.TEMPLATE / "crissp"),
-                src.read_text().replace("{{PRODUCT}}", "x"),
+                src.read_text().replace("{{PRODUCT}}", "x").replace("{{PYTHON}}", "3.15"),
             )
     write(root / "crissp/CRISSP.md", (repair.ENGINE / "CRISSP.md").read_text())
     write(root / repair.SKILL, (repair.TEMPLATE / "agents/skills/crissp/SKILL.md").read_text())

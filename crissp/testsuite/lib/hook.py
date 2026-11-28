@@ -7,7 +7,9 @@ It runs the project's lint steps (crissp/testsuite/suites.json): the step `lint`
 `-lint` (backend-lint, frontend-lint, python-lint …) that is there now (`when`), each in its folder with lib/steps.sh
 and the pinned tools at hand, as a run does. Only what is staged (F-154): a part's step with nothing staged in its
 folder is skipped, and crissp's lint helpers (frontend_lint, ruff_check) lint the staged files only (CRISSP_STAGED).
-crissp check and CI still lint everything. It writes no results: the checks still run every step. A red lint stops
+crissp check and CI still lint everything. First (F-171 to F-173, lib/guards.py): crissp's own files unchanged, the
+project's one Python everywhere, every image pinned by digest from an allowed registry; any of them stops the commit.
+It writes no results: the checks still run every step. A red lint stops
 the commit; `git commit --no-verify` skips the hook once.
 
 The hook is on when the repository's core.hooksPath is .githooks. crissp init and crissp repair set it (turn_on), but
@@ -22,6 +24,8 @@ from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ENGINE))
+import gatekeep  # noqa: E402  F-176: the gates are the product owner's
+import guards  # noqa: E402  F-171 to F-173: what an agent may not change on its own
 import project  # noqa: E402
 
 TEMPLATE = ENGINE.parents[1] / "template"  # .githooks/pre-commit is the template's githooks/pre-commit
@@ -61,6 +65,15 @@ def run(root: Path, env: dict, runner=subprocess.run) -> int:
         steps = lint_steps(root)
     except project.ConfigError as e:
         print(f"crissp hook: {e}")
+        return 1
+    held = guards.commit_problems(root, ENGINE.parents[1])
+    if not guards.is_engine(root):  # F-176: crissp's own checkout is held by its own review, not by this
+        held += gatekeep.check(root, gatekeep.staged(root))
+    if held:
+        print("crissp hook: NOT COMMITTED. The project's rules say no (an agent: this is for you):")
+        for line in held:
+            print(f"  - {line}")
+        print("crissp hook: fix them (crissp/testsuite/suites.json sets them); the full run checks them too.")
         return 1
     if not steps:
         print("crissp hook: no lint steps in crissp/testsuite/suites.json (lint, *-lint): nothing to lint.")

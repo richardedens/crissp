@@ -58,7 +58,7 @@ def product(tmp_path: Path) -> Path:
     (root / "crissp/testsuite/lib").mkdir(parents=True)
     for name in ("check.sh", "check-all.sh"):
         shutil.copy(ROOT / "crissp" / name, root / "crissp" / name)
-    for name in ("check.py", "impact.py", "release.py", "project.py", "workers.py"):
+    for name in ("check.py", "impact.py", "release.py", "project.py", "workers.py", "gatekeep.py", "guards.py"):
         shutil.copy(LIB / name, root / "crissp/testsuite/lib" / name)
     (root / "crissp/testsuite/run.sh").write_text(STAND_IN)
     (root / "crissp/testsuite/setup.sh").write_text(

@@ -290,6 +290,19 @@ TOOLS = [
             "properties": {"view": {"type": "string", "enum": list(VIEWS), "description": "tests (default) or ux"}},
         },
     },
+    {
+        "name": "images",
+        "description": "The base images this project may use (F-172): for every image its Dockerfiles, compose file and "
+        "chart values name (or the one asked), whether it keeps the project's image policy (allowed registries in "
+        "order, Docker Hardened Images on dhi.io first; pinned by digest), and the pinned image to use instead, "
+        "falling back loudly to the official image when dhi.io does not answer. Call it before writing a FROM or an "
+        "image: line; never a floating tag or latest.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {"image": {"type": "string", "description": "one image to ask about, like python:3.15-slim"}},
+        },
+    },
 ]
 
 
@@ -404,6 +417,7 @@ def brief(root: Path) -> str:
             "Open decisions: " + ("; ".join(f"{r['id']} {r['cells'][0][:90]}" for r in open_decisions(root)) or "none"),
             f"Open findings: {len(open_findings(root))} (the backlog tool with open=findings lists them)",
             "Ask the backlog tool for any F-/D-/E- id instead of reading the backlog files.",
+            *[f"Rule: {line}" for line in rules(root)],
         ]
     )
 
@@ -861,11 +875,46 @@ def engine_module(name: str) -> types.ModuleType | None:
 
 
 pin = engine_module("pin")
+guards = engine_module("guards")  # F-171 to F-175: the rules every agent gets, and the images tool
 
 
 def version() -> str:
     """The crissp this server is: CRISSP_VERSION, else the framework checkout's VERSION."""
     return RUNNING or read(ENGINE.parent / "VERSION").strip() or "unknown"
+
+
+def rules(root: Path) -> list[str]:
+    """F-171 to F-175: the project's rules, said with every brief (instructions alone do not hold an agent: the git
+    hook, the agents' guard and the full run refuse what they say)."""
+    return guards.rules(root) if guards else []
+
+
+def images(root: Path, args: dict, reachable=None) -> str:
+    """F-172: every image the project names (or the one asked), whether it keeps the image policy, and the one to use
+    instead: Docker Hardened Images (dhi.io) when that registry answers here, else the official image, by digest."""
+    if guards is None:
+        raise LookupError("this crissp has no image policy (lib/guards.py)")
+    conf = guards.load(root).get("audit") or {}
+    policy = guards.policy(conf) or {"registries": guards.DEFAULT_REGISTRIES, "digest": True}
+    asked = str(args.get("image") or "").strip()
+    names = [asked] if asked else guards.found(root, conf)[0]
+    dhi = (reachable or guards.reachable)() if guards.DHI in policy["registries"] else None
+    lines = [
+        f"Registries, in order: {', '.join(policy['registries'])}; every image pinned by digest."
+        + (
+            ""
+            if dhi is None
+            else " dhi.io answers here."
+            if dhi
+            else " !! dhi.io does not answer here: the official images instead, until it does (docker login dhi.io)."
+        )
+    ]
+    if not names:
+        lines.append("No images named yet (Dockerfiles, docker-compose.yml, the chart's values).")
+    for image in names:
+        why = guards.image_problems(root, {"image_policy": policy}, [image], set(), dhi)
+        lines.append(why[0] if why else f"image {image}: keeps the policy")
+    return "\n".join(lines)
 
 
 def call(root: Path, name: str, args: dict) -> dict:
@@ -898,6 +947,8 @@ def call(root: Path, name: str, args: dict) -> dict:
             text = status(root, args)
         elif name == "dashboard":
             text = dashboard(root, args)
+        elif name == "images":
+            text = images(root, args)
         else:
             raise ValueError(f"unknown tool {name}")
     except (LookupError, ValueError) as err:
@@ -922,7 +973,10 @@ def handle(root: Path, msg: dict) -> dict | None:
             "F-/D-/E- ids instead of reading crissp/backlog files; write findings, decisions, "
             "epics, features and PBIs with finding, decision, epic, feature and item instead of "
             "editing them; start the checks with run, wait for them with status (wait: true), "
-            "show the dashboard with dashboard. Deploying stays in the product owner's terminal.",
+            "show the dashboard with dashboard. Deploying stays in the product owner's terminal. brief "
+            "ends with the project's rules (its one Python version, digest-pinned base images from the images "
+            "tool, crissp's own files and the backlog never edited by hand, no deleting of volumes or images "
+            "without the product owner): the git hook, the agents' guard and the full run refuse what breaks them.",
         }
     elif method == "tools/list":
         result = {"tools": TOOLS}

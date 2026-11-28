@@ -24,6 +24,8 @@ from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ENGINE))
+import gatekeep  # noqa: E402  F-176: the gates are the product owner's
+import guards  # noqa: E402
 import impact  # noqa: E402
 import project  # noqa: E402
 import release  # noqa: E402
@@ -170,11 +172,14 @@ def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None)
             print(f"The plan could not be made: {getattr(e, 'stderr', '') or e}".strip(), file=err)
             return 2
         say_plan(p, since, out, spread(conf, p["suites"], root, dict(os.environ)))
+        loosened = [] if guards.is_engine(root) else gatekeep.check(root, gatekeep.since(root, since))  # F-176
+        for line in loosened:
+            print(f"  ✗ {line}", file=out)
         if p["full"]:
             return 3
         if plan_only:
-            return 0
-        ok = True
+            return 1 if loosened else 0
+        ok = not loosened
         for _check in p["light"]:  # the one light check: the release notes
             problems = impact.check_release_notes(root)
             print(f"▸ {'Release notes (VERSION, CHANGELOG.md)':<44}" + ("FAILED" if problems else "passed"), file=out)

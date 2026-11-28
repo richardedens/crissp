@@ -54,7 +54,7 @@ def _repo(tmp_path: Path, version: str = "0.1.0\n", cert: str | None = None) -> 
 
 def test_the_brief_says_where_the_work_stands(tmp_path):
     text = srv.brief(_repo(tmp_path))
-    assert text.splitlines() == [
+    assert text.splitlines()[:7] == [
         f"{tmp_path.name} 0.1.0 · commit no commits yet · release certificate: none",
         "Doing: E1-01 The gate",
         "In review (waiting for the product owner): E1-02 Frontend tests",
@@ -63,6 +63,7 @@ def test_the_brief_says_where_the_work_stands(tmp_path):
         "Open findings: 2 (the backlog tool with open=findings lists them)",
         "Ask the backlog tool for any F-/D-/E- id instead of reading the backlog files.",
     ]
+    assert [line[:6] for line in text.splitlines()[7:]] == ["Rule: "] * 4  # F-171 to F-175: the project's rules
     assert "certificate: green full run on abcdef12" in srv.brief(
         _repo(tmp_path / "c", cert='{"commit": "abcdef123456"}')
     )
@@ -149,6 +150,7 @@ def test_it_speaks_mcp(tmp_path):
         "run",
         "status",
         "dashboard",
+        "images",
     ]
     call = srv.handle(
         root, {"id": 4, "method": "tools/call", "params": {"name": "backlog", "arguments": {"id": "D-04"}}}
@@ -897,7 +899,7 @@ def test_run_status_and_dashboard_answer_over_mcp(tmp_path, monkeypatch):
     assert call("run", {"what": "check-plan"})["content"][0]["text"].endswith("plan")
     assert call("status")["content"][0]["text"].startswith("Lock: free")
     assert call("dashboard")["isError"]  # no crissp/test.sh here
-    assert [t["name"] for t in srv.TOOLS][-3:] == ["run", "status", "dashboard"]
+    assert [t["name"] for t in srv.TOOLS][-4:] == ["run", "status", "dashboard", "images"]
 
 
 def test_an_installed_project_runs_the_engines_own_scripts(tmp_path, monkeypatch):

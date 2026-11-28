@@ -32,7 +32,11 @@ the project's crissp/testsuite/suites.json:
     shared       [{match, why}] the product's shared ground: a change there needs the full run
     notes        [prefix] what needs no test besides Markdown, the backlog and docs/
     setup        {venvs: [dir], npm: [dir], needs: [{command, hint}]} what lib/setup_plan.py installs or asks for
-    audit        {pip, npm, fs, config, dockerfiles, images, own_images, build_images, python} what lib/audit.py scans
+    python       the product's one Python version, like "3.15" (F-173): Dockerfiles, requires-python, ruff target-version
+                 and .python-version follow it (lib/guards.py checks it before every commit and in the full run)
+    audit        {pip, npm, fs, config, dockerfiles, images, own_images, build_images, python, image_policy} what
+                 lib/audit.py scans; image_policy {registries, digest}: where images may come from, in order, and
+                 that each is pinned by digest (F-172)
     texts        the dashboard's texts for the product (e2e, journeys)
 
     python3 crissp/testsuite/lib/project.py check     say what is wrong with the configuration (exit 1), or that it is fine
@@ -65,7 +69,7 @@ STEP_KEYS = {
     "parallel",
     "memory_mb",
 }
-TOP_KEYS = {"product", "monogram", "steps", "paths", "shared", "notes", "setup", "audit", "texts", "$comment"}
+TOP_KEYS = {"product", "python", "monogram", "steps", "paths", "shared", "notes", "setup", "audit", "texts", "$comment"}
 
 
 class ConfigError(ValueError):
