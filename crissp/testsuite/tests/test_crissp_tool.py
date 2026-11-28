@@ -1013,3 +1013,30 @@ def test_the_checkout_names_its_own_version(monkeypatch):
     assert srv.engine_module("pin") is None  # an engine without lib/pin.py: the tools still answer
     monkeypatch.setattr(srv, "pin", None)
     assert srv.call(Path("/nowhere"), "nothing", {})["content"][0]["text"] == "unknown tool nothing"
+
+
+def test_the_images_tool_says_which_image_to_use_and_whether_dhi_answers(tmp_path, monkeypatch):
+    """F-172: every image the project names, against its policy; dhi.io first when it answers here."""
+    suites = tmp_path / "crissp/testsuite/suites.json"
+    suites.parent.mkdir(parents=True)
+    suites.write_text(json.dumps({"product": "x", "audit": {"dockerfiles": ["Dockerfile"], "image_policy": {}}}))
+    (tmp_path / "Dockerfile").write_text("FROM python:3.15-slim\n")
+    text = srv.images(tmp_path, {}, reachable=lambda: True)
+    first, second = text.splitlines()
+    assert first.startswith("Registries, in order: dhi.io, docker.io/library") and first.endswith(
+        "dhi.io answers here."
+    )
+    assert "python:3.15-slim" in second and "keeps the policy" not in second
+    assert "!! dhi.io does not answer here" in srv.images(tmp_path, {}, reachable=lambda: False)
+    pinned = "docker.io/library/python:3.15-slim@sha256:" + "a" * 64
+    assert srv.images(tmp_path, {"image": pinned}, reachable=lambda: False).splitlines()[1] == (
+        f"image {pinned}: keeps the policy"
+    )
+    suites.write_text(json.dumps({"product": "x", "audit": {"image_policy": {"registries": ["ghcr.io/me"]}}}))
+    assert srv.images(tmp_path, {}).splitlines() == [
+        "Registries, in order: ghcr.io/me; every image pinned by digest.",
+        "No images named yet (Dockerfiles, docker-compose.yml, the chart's values).",
+    ]
+    monkeypatch.setattr(srv, "guards", None)
+    answer = srv.call(tmp_path, "images", {})
+    assert answer["isError"] and "no image policy" in answer["content"][0]["text"]

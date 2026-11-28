@@ -446,3 +446,17 @@ def test_the_plan_advises_splitting_a_part_that_takes_long(capsys):
     assert "Split that part into smaller ones (several backends or frontends, CRISSP.md: Several parts)" in out
     check.say_plan({**p, "split": [{**p["split"][0], "measured": False}]}, "abcdef123456", sys.stdout)
     assert "Advice: Backend takes about 8 min (suites.json)" in capsys.readouterr().out
+
+
+def test_a_loosened_gate_since_the_last_green_state_keeps_check_sh_red(repo, sh):
+    """F-176: a commit that loosens the lint settings is named in the plan, and check.sh is not green until the
+    product owner approves it (crissp approve)."""
+    first_commit(repo)
+    assert sh(repo, "check-all.sh").returncode == 0
+    before = cert(repo)["commit"]
+    commit(repo, "app/backend/pyproject.toml", '[tool.ruff.lint]\nignore = ["S"]\n')
+    r = sh(repo, "check.sh", "--plan")
+    assert r.returncode == 1 and "✗ app/backend/pyproject.toml changed (ruff, pytest and coverage settings)" in r.stdout
+    r = sh(repo, "check.sh")
+    assert r.returncode == 1 and "crissp approve app/backend/pyproject.toml" in r.stdout
+    assert cert(repo)["commit"] == before

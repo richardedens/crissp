@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "fe1f69ed5a7690593eb72e40990e8fab34d4f3ae",
+ "commit": "66ca9c23ab3366adbbe11e2144ddca006c4d7f3e",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -34,6 +34,14 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/gate.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/gatekeep.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/guards.py": {
      "branch": 100.0,
      "line": 100.0
     },

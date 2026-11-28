@@ -806,3 +806,23 @@ def test_a_secret_in_a_test_file_says_check_it_is_a_fake_first(path, fake):
     (f,) = audit.from_gitleaks([{**LEAKS[0], "File": path}], "git history")
     assert f["fixed"].startswith("in a test file: check first whether it is a fake") is fake
     assert f["blocks"] is True  # it still blocks until it is allowed or gone
+
+
+def test_an_images_cve_is_accepted_for_that_image_only(tmp_path):
+    """F-174: an acceptance names the image it holds for; one without an image does not hold for an image's finding."""
+    slim = audit.from_trivy(TRIVY, "image python:3.13-slim")
+    built = audit.from_trivy(TRIVY, "image python:3.13-slim (built 2026-11-20)")
+    other = audit.from_trivy(TRIVY, "image nginx:1.27")
+    scoped = {"accepted": [risk(image="python:3.13-slim")]}
+    for found in (slim, built):
+        out, problems = audit.apply_accepted(found, scoped, TODAY)
+        assert next(f for f in out if f["id"] == "CVE-2025-0001")["blocks"] is False and problems == []
+    out, problems = audit.apply_accepted(other, scoped, TODAY)
+    assert next(f for f in out if f["id"] == "CVE-2025-0001")["blocks"] is True and problems == []
+    out, problems = audit.apply_accepted(slim + other, {"accepted": [risk()]}, TODAY)
+    assert next(f for f in out if f["id"] == "CVE-2025-0001")["blocks"] is True
+    assert problems == [
+        "accepted risk CVE-2025-0001 (libssl3) is found in an image: name the image it holds for (image), one entry "
+        "per image"
+    ]  # said once, for both images
+    assert not audit.holds_for(risk(), "image python:3.13-slim")

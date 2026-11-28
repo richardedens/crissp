@@ -234,3 +234,31 @@ def test_without_git_the_hook_lints_everything(shop, capfd):
         runner=lambda cmd, cwd, env, check: seen.update(env=env) or subprocess.CompletedProcess(cmd, 0),
     )
     assert "CRISSP_STAGED" not in seen["env"]
+
+
+def test_a_commit_that_breaks_the_projects_rules_stops_and_tells_the_agent(shop, capfd):
+    """F-171 to F-176: another Python than the project's, and a loosened gate staged, stop the commit."""
+    data = json.loads((shop / "crissp/testsuite/suites.json").read_text())
+    (shop / "crissp/testsuite/suites.json").write_text(json.dumps({**data, "python": "3.15"}))
+    (shop / ".python-version").write_text("3.13\n")
+    git(shop, "init", "-q")
+    git(shop, "add", "-A")
+    git(shop, "commit", "-q", "-m", "x")
+    (shop / ".semgrepignore").write_text("app/\n")
+    git(shop, "add", "-A")
+    assert hook.run(shop, env={"PATH": "/usr/bin:/bin"}) == 1
+    out = capfd.readouterr().out
+    assert "crissp hook: NOT COMMITTED" in out and "an agent: this is for you" in out
+    assert ".python-version: '3.13', the project's Python is 3.15" in out
+    assert ".semgrepignore changed (the code scan (Semgrep))" in out and "lint-ran" not in out
+
+
+def test_crissps_own_checkout_is_not_held_by_the_gatekeeper(shop, capfd):
+    (shop / "crissp/tool").mkdir(parents=True)
+    (shop / "crissp/tool/server.py").write_text("")
+    (shop / "src/crissp").mkdir(parents=True)
+    git(shop, "init", "-q")
+    (shop / ".semgrepignore").write_text("app/\n")
+    git(shop, "add", "-A")
+    assert hook.run(shop, env={"PATH": "/usr/bin:/bin"}) == 0
+    assert "NOT COMMITTED" not in capfd.readouterr().out

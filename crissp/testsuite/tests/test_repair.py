@@ -789,3 +789,69 @@ def test_a_pin_moves_up_only(tmp_path):
     assert not repair.up("crissp==0.2.2", "0+unknown")
     assert repair.newest("0.2.3", "0.2.2") == "0.2.3" and repair.newest("0.1.9", "0.2.2") == "0.2.2"
     assert repair.newest(None, "0.2.2") == "0.2.2" and repair.newest("0.2.3", None) == "0.2.3"
+
+
+def test_a_crissp_file_changed_by_hand_is_crissps_own_again_and_an_added_one_moved_aside(tmp_path):
+    """F-171: the chart's templates are crissp's; an agent that edits one gets crissp's copy back."""
+    bring_in(tmp_path)
+    assert repair.fix_engine(tmp_path) is None
+    chart = repair.ENGINE / "deploy/helm/app/templates"
+    first = sorted(chart.iterdir())[0]
+    write(tmp_path / "crissp/deploy/helm/app/templates" / first.name, "loosened: true\n")
+    write(tmp_path / "crissp/deploy/helm/app/templates/mine.yaml", "kind: Secret\n")
+    fix = repair.fix_engine(tmp_path)
+    assert fix.key == "engine" and f"{first.name} (changed)" in fix.what and "mine.yaml (added)" in fix.what
+    fix.do()
+    assert (tmp_path / "crissp/deploy/helm/app/templates" / first.name).read_bytes() == first.read_bytes()
+    assert (tmp_path / "crissp/not-crissp/crissp/deploy/helm/app/templates/mine.yaml").read_text() == "kind: Secret\n"
+    assert repair.fix_engine(tmp_path) is None
+
+
+def test_a_project_without_an_image_policy_gets_the_templates(tmp_path):
+    """F-172."""
+    bring_in(tmp_path)
+    assert repair.fix_image_policy(tmp_path) is None  # the template has one
+    data = json.loads((tmp_path / repair.SUITES).read_text())
+    del data["audit"]["image_policy"]
+    write(tmp_path / repair.SUITES, json.dumps(data))
+    fix = repair.fix_image_policy(tmp_path)
+    assert fix.key == "images" and "dhi.io, docker.io/library" in fix.what
+    fix.do()
+    assert json.loads((tmp_path / repair.SUITES).read_text())["audit"]["image_policy"] == {
+        "registries": ["dhi.io", "docker.io/library"],
+        "digest": True,
+    }
+
+
+def test_the_guard_is_written_for_vibe_and_claude_and_kept_when_only_one_is_off(tmp_path):
+    """F-175: both agents' files; when one is in place, only the other is written."""
+    bring_in(tmp_path)
+    assert repair.fix_guard(tmp_path, None) is None  # no version, no guard command
+    repair.fix_guard(tmp_path, "0.2.3").do()
+    hooks, settings = tmp_path / ".vibe/hooks.toml", tmp_path / ".claude/settings.json"
+    assert "guard" in hooks.read_text() and "PreToolUse" in settings.read_text()
+    assert repair.fix_guard(tmp_path, "0.2.3") is None
+    hooks.write_text("# mine\n")
+    fix = repair.fix_guard(tmp_path, "0.2.3")
+    assert fix.what.startswith(".vibe/hooks.toml") and ".claude" not in fix.what
+    before = settings.read_text()
+    fix.do()
+    assert "guard" in hooks.read_text() and settings.read_text() == before
+    settings.write_text("{}")
+    fix = repair.fix_guard(tmp_path, "0.2.3")
+    assert fix.what.startswith(".claude/settings.json")
+    fix.do()
+    assert "PreToolUse" in settings.read_text()
+    settings.write_text("not json")
+    assert repair.fix_guard(tmp_path, "0.2.3") is None  # a broken settings file is not ours to rewrite
+
+
+def test_a_project_that_names_no_python_hears_which_to_set(tmp_path):
+    """F-173."""
+    bring_in(tmp_path)
+    assert repair.python_needs(tmp_path) == []
+    data = json.loads((tmp_path / repair.SUITES).read_text())
+    del data["python"]
+    write(tmp_path / repair.SUITES, json.dumps(data))
+    (said,) = repair.python_needs(tmp_path)
+    assert "names no Python" in said and repair.python_of(tmp_path) in said
