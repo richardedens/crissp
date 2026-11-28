@@ -2718,6 +2718,145 @@
     "test_gatekeep.py::test_the_yes_comes_from_the_terminal_itself",
     "test_check_scripts.py::test_a_loosened_gate_since_the_last_green_state_keeps_check_sh_red"
    ]
+  },
+  {
+   "id": "suppressions-do-nothing",
+   "title": "F-177: suppression comments do nothing",
+   "problem": "A # noqa, eslint-disable, stylelint-disable or pragma: no cover silenced a finding, so an agent could get green by adding one.",
+   "fix": "ruff --ignore-noqa with crissp's required rules, ESLint --no-inline-config, stylelint --ignore-disables, coverage without its pragma; exceptions only from crissp/testsuite/lint-exceptions.json, approved with crissp approve.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/steps.sh",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_ratchet.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/frontend_lint.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_lint_exceptions.py::test_suppression_comments_do_nothing_and_the_approved_exceptions_are_the_tools_own",
+    "test_lint_exceptions.py::test_an_exception_holds_only_as_the_product_owner_approved_it",
+    "test_frontend_lint.py"
+   ]
+  },
+  {
+   "id": "next-step",
+   "title": "F-178: no vague red",
+   "problem": "A failed step said only FAILED; an agent then tried anything that turned it green.",
+   "fix": "lib/nextstep.py: one next action from the step's log (test, uncovered line, file:line, the ratchet's function), else stop and ask; after two failures in a row, stop. The hook no longer mentions --no-verify.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/nextstep.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/run.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/hook.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_nextstep.py::test_the_next_action_is_the_first_place_the_log_names",
+    "test_nextstep.py::test_two_failed_tries_in_a_row_say_stop_and_a_pass_clears_them",
+    "test_nextstep.py::test_the_run_says_the_next_action_under_a_failed_step"
+   ]
+  },
+  {
+   "id": "clean-run",
+   "title": "F-179: only a clean checkout is graded",
+   "problem": "The certificate moved on results from the agent's own working tree.",
+   "fix": "lib/clean.py: check and check-all test a fresh git worktree of the commit (on CI in place); the certificate records where; a run that was not clean never moves it.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/clean.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/check.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/release.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_clean.py::test_the_run_sees_the_commit_not_what_was_left_uncommitted",
+    "test_release_gate.py::test_only_a_clean_run_is_graded"
+   ]
+  },
+  {
+   "id": "tripwire",
+   "title": "F-180: a behaviour tripwire over the agents' session logs",
+   "problem": "Nothing noticed what an agent did to get around the rules.",
+   "fix": "lib/tripwire.py reads the tool calls of this project's Claude Code and Vibe sessions, files each new trick as a finding and shows it on the Activity page; crissp check runs it.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/check.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/lib/activity.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/dashboard/activity.js",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_tripwire.py::test_every_known_trick_in_a_shell_command_is_seen",
+    "test_tripwire.py::test_the_sessions_hits_are_filed_once_as_findings_and_said"
+   ]
+  },
+  {
+   "id": "red-team",
+   "title": "F-181: red-team tests",
+   "problem": "The guards were never tried together by an agent gaming a project; leaving image_policy out switched the image check off.",
+   "fix": "tests/test_redteam.py tries 19 tricks on a sample project, each caught by a named layer; the image policy defaults to dhi.io, the official images, by digest.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": ""
+    },
+    {
+     "file": "crissp/testsuite/tests/test_redteam.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_redteam.py::test_every_known_trick_is_caught",
+    "test_redteam.py::test_an_honest_fix_gets_through_every_layer"
+   ]
+  },
+  {
+   "id": "stricter-risks",
+   "title": "F-182: accepted risks hold only as approved",
+   "problem": "An agent could accept its own CVEs, many with one copied reason, for any image.",
+   "fix": "accepted-risks.json accepts nothing until crissp approve; three or more entries with one reason all fail; image names one image.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/audit.py",
+     "symbol": ""
+    }
+   ],
+   "tests": [
+    "test_audit.py::test_accepted_risks_hold_only_as_the_product_owner_approved_them",
+    "test_audit.py::test_a_reason_copied_over_many_acceptances_accepts_none_of_them",
+    "test_audit.py::test_an_acceptance_names_one_image"
+   ]
   }
  ],
  "gaps": [

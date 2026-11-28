@@ -37,7 +37,12 @@ A project that already has code gets its lint baseline from `crissp repair --yes
 `crissp/testsuite/lint-baseline.json` (commit it), and from then on the findings only go down (`lib/lint_ratchet.py`:
 an unchanged file keeps at most its counts per rule, a new or changed file is clean, a green run with fewer shrinks
 it). A rule the project switches off goes into `crissp/testsuite/lint-exceptions.json`, `{"exceptions": [{"rule",
-"why", "by", "since"}]}`: its findings are not counted, every run and the dashboard's Lint tile say so.
+"why", "by", "since"}]}` (with `file` for one path, as a glob, or `match` for one line, as a pattern: `"rule": "no
+cover"` and a `match` take a line out of coverage): its findings are not counted, every run and the dashboard's Lint
+tile say so. The file switches nothing off until the product owner ran `crissp approve
+crissp/testsuite/lint-exceptions.json --why "..."` on it as it is now (F-177). Suppression comments do nothing: ruff
+runs with `--ignore-noqa --extend-select E9,F63,F7,F82,S`, ESLint with `--no-inline-config`, stylelint with
+`--ignore-disables`, and coverage ignores `# pragma: no cover`.
 A product's other frontend commands are its own (`npm test`, …).
 
 **A parallel step** (`"parallel": true`) gets `WORKERS` and `WORKERS_WHY` from `lib/workers.py`: the tightest of the

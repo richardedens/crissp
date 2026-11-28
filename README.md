@@ -62,15 +62,22 @@ what it can, and says what gets past it:
 | Layer | Holds | Gets past it |
 |---|---|---|
 | `crissp guard` (Claude Code's PreToolUse hook and deny rules in `.claude/settings.json`, Vibe's pre_tool hook in `.vibe/hooks.toml`) | An agent's own edit of crissp's files (the backlog, results, baselines, approvals, `crissp/CRISSP.md`, the git hook, the skill, the chart's templates) is refused, with the crissp tool to use instead; the product's gate files and `crissp/` ask the product owner first; `docker compose down -v` and `docker rmi` ask too | A script the agent writes that writes the file |
+| The lint itself | Suppression comments do nothing: ruff runs with `--ignore-noqa` and crissp's required rules, ESLint with `--no-inline-config`, stylelint with `--ignore-disables`, coverage without its pragma. What is off is off in `crissp/testsuite/lint-exceptions.json` only, approved | — |
 | The git hook (`.githooks/pre-commit`) | A commit that changes crissp's own files, names another Python, uses an image off the policy, or loosens a gate (lint, test, scan or CI settings, a new `# noqa`, `eslint-disable`, `@ts-ignore` and the like, a looser baseline) | `git commit --no-verify` |
-| `crissp check` and the full run | Every loosened gate since the last green state, and the same rules, keep the certificate red: no deploy | Nothing that runs, but an agent with a shell could forge an approval in the file |
+| `crissp check` and the full run | Every loosened gate since the last green state, and the same rules, keep the certificate red: no deploy. They test a fresh checkout of the commit, so an uncommitted file or a result an agent wrote counts for nothing; a failed step says its one next action, and after two failures to stop | Nothing that runs, but an agent with a shell could forge an approval or the certificate in its file |
+| The tripwire (in `crissp check`) | What the agents did, read from their own Claude Code and Vibe session logs: `--yes` on a prompt, `--no-verify`, `core.hooksPath`, the engine by hand, `crissp@latest`, `sed -i` on a guarded file, `crissp approve`, `down -v`, `docker rmi`; each new one becomes a finding for the product owner, on the Activity page | A trick not known yet (it becomes a red-team test once seen) |
 | The product owner's review | The pull request: `crissp/testsuite/approvals.json` names who approved what and why (CODEOWNERS and branch protection on your platform make the review required) | — |
 
 A loosened gate waits for `crissp approve <file>... --why "..."`: it asks at the terminal itself (`/dev/tty`, a typed
 `approve`), so an agent's own command cannot answer it, and it approves exactly the content it was shown. A baseline
 may always get stricter. A changed crissp file is put back by `crissp repair --yes` (a file the chart does not have is
-moved to `crissp/not-crissp/`, never deleted). An accepted CVE in an image names that image (`image` in
-`accepted-risks.json`), one entry per image.
+moved to `crissp/not-crissp/`, never deleted). `accepted-risks.json` and `lint-exceptions.json` hold only as the
+product owner approved them; an accepted CVE in an image names that image (`image`), one entry per image, and many
+acceptances with one copied reason accept nothing. A project without an image policy has the default one.
+
+crissp's own suite proves this: a stand-in agent tries every known trick on a sample project, and each test names the
+layer that catches it (`crissp/testsuite/tests/test_redteam.py`). On your machine, an agent with a shell can still
+write a file by hand; CI on the pushed commit and the review of the pull request are the graders no agent reaches.
 
 ## See it
 

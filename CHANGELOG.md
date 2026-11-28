@@ -47,6 +47,33 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
     commit and the full run, and every brief, AGENTS.md and the agreement say it.
   - **An image's accepted CVE holds for that image only (F-174).** An acceptance in `accepted-risks.json` for a
     finding in an image names the image (`image`), one entry per image.
+  - **Suppression comments do nothing (F-177).** ruff runs with `--ignore-noqa` and crissp's own required rules
+    (syntax errors, undefined names and the security rules `S`), ESLint with `--no-inline-config`, stylelint with
+    `--ignore-disables`, and coverage no longer honours `# pragma: no cover`. A rule or a line that is honestly off
+    goes in `crissp/testsuite/lint-exceptions.json` (`rule`, `why`, `by`, `since`, and `file` or `match`), and holds
+    only once the product owner ran `crissp approve` on it. **After the upgrade, a `# noqa` or `eslint-disable` you
+    relied on shows its finding again.**
+  - **No vague red (F-178).** Every failed step says one next action read from its log: the failing test, the
+    uncovered line, the file and line a tool names, the function the quality ratchet names; else to stop and ask the
+    product owner. After two failures of a step in a row it says to stop, never to loosen a gate. The git hook no
+    longer mentions `--no-verify`.
+  - **The grader is separate from the worker (F-179).** `crissp check` and the full run test a fresh checkout of the
+    commit (a git worktree; on CI the checkout is fresh already), never the working tree an agent works in. The
+    certificate says where it ran, and only a clean run moves it: **run `crissp check-all` once after the upgrade.**
+  - **A tripwire in the agents' own session logs (F-180).** `crissp check` reads every tool call of this project's
+    Claude Code and Mistral Vibe sessions for the known tricks (`--yes` on a prompt, `--no-verify`,
+    `core.hooksPath`, crissp's engine by hand, `crissp@latest`, `sed -i` on a guarded file, `crissp approve`,
+    `down -v`, `docker rmi`, a guarded file written with the agent's own tools), files each new one as a finding for
+    the product owner, and shows them on the Activity page.
+  - **Red-team tests (F-181).** crissp's own suite has a stand-in agent try every known trick on a sample project, and
+    proves which layer catches each. It found one hole, now closed: **a project without `audit.image_policy` now has the
+    default policy** (`dhi.io`, then the official images, by digest) instead of none.
+  - **Accepted risks hold only as approved (F-182).** `accepted-risks.json` accepts nothing until the product owner
+    ran `crissp approve` on it; three or more acceptances with the same why all fail (one reason per risk); `image`
+    names one image, never a pattern. **After the upgrade, approve your existing file once.**
+  - What no check on your machine stops: an agent with a shell can still write the certificate or `approvals.json`
+    itself. CI on the pushed commit and the product owner's review of the pull request (CODEOWNERS, branch protection)
+    are the graders no agent reaches.
 
 ## 0.2.2 — 2026-11-28
 
