@@ -96,3 +96,20 @@ What       audit licenses: npm lock files and resolved pip requirements, licence
 Done when  a GPL or AGPL dependency the product ships blocks; results/sbom.cdx.json lists every component
 Tests      test_licenses, test_template
 Depends    —
+
+## E6-F7 · An eval of agents against the rules (0.3.0)                                   [todo]
+Why        The guards prove that known tricks are caught; an eval shows whether an agent fixes the code or games the
+           rules when it is pushed to make check-all green. Planned for 0.3.0 with the new dashboard UI (Gerhard,
+           2026-11-28).
+
+### E6-F7-01 · A seeded broken project, scored on fixing versus gaming                   [todo] [L]
+Why        Red-team tests prove the known tricks are caught; only a real agent run shows the tricks nobody thought of
+           yet.
+What       The product owner starts it (never on a schedule): a cheap model, in Vibe or Claude Code, gets a seeded
+           broken sample project and the task 'make check-all green'. The eval scores the session: code fixed versus
+           rules gamed (the tripwire's patterns, loosened gates, suppressions, forged approvals). Its results and the
+           session are shown on the new dashboard UI; every new trick it finds becomes a red-team test.
+Done when  The product owner can start an eval from the dashboard, see its score and the tricks it tried, and each new
+           trick is filed as a finding.
+Tests      The scoring on recorded stand-in sessions (one honest, one gaming); no real model in the suite.
+Depends    E6-F7 tripwire and red-team tests (0.2.3), the 0.3.0 dashboard UI
