@@ -3,6 +3,7 @@ crissp/testsuite/run.sh that records what it was asked to run: one run at a time
 shared ground, the certificate moving on green and only on green, and a clear stop without git."""
 
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -488,3 +489,30 @@ def test_without_a_clean_checkout_nothing_is_run_or_certified(repo, sh, monkeypa
     monkeypatch.setattr(_check().clean, "run_clean", no_checkout)
     r = sh(repo, "check-all.sh")
     assert r.returncode == 1 and "Not run: no clean checkout of HEAD: disk full" in r.stdout
+
+
+def test_the_engines_own_checkout_is_graded_with_its_own_scripts(tmp_path, monkeypatch):
+    """In crissp's own repository the engine is what is tested: the clean checkout runs its own run.sh (and so its own
+    pytest plugin), not the working tree's, whose copy the coverage of the checkout never sees. A project brought in
+    runs the engine it pins."""
+    check = _check()
+    engine = tmp_path / "engine"
+    (engine / "crissp/tool").mkdir(parents=True)
+    (engine / "crissp/tool/server.py").write_text("")
+    (engine / "src/crissp").mkdir(parents=True)
+    shop = tmp_path / "shop"
+    shop.mkdir()
+    ran = []
+    monkeypatch.setattr(check.clean, "run_clean", lambda root, step, env=None: (step(root), "clean checkout"))
+    monkeypatch.setattr(check, "git", lambda *a: subprocess.CompletedProcess(a, 0, "abc\n", ""))
+
+    def run(cmd, cwd, env):
+        ran.append((cmd[0], env["CRISSP_ROOT"]))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    assert check.graded(engine, run, ["all"], io.StringIO()) == (0, "clean checkout")
+    assert check.graded(shop, run, ["all"], io.StringIO()) == (0, "clean checkout")
+    assert ran == [
+        (str(engine / "crissp/testsuite/run.sh"), str(engine)),
+        (check.script("run.sh"), str(shop)),
+    ]

@@ -150,7 +150,9 @@ def graded(root: Path, run, args: list[str], out) -> tuple[int, str]:
     code, where it ran)."""
 
     def step(folder: Path) -> int:
-        return run([script("run.sh"), *args], cwd=folder, env={**os.environ, "CRISSP_ROOT": str(folder)}).returncode
+        # crissp's own checkout tests its engine: the checkout's own scripts, never the working tree's
+        runner = str(folder / "crissp/testsuite/run.sh") if guards.is_engine(folder) else script("run.sh")
+        return run([runner, *args], cwd=folder, env={**os.environ, "CRISSP_ROOT": str(folder)}).returncode
 
     try:
         code, where = clean.run_clean(root, step)
