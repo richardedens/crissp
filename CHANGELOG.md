@@ -2,6 +2,13 @@
 
 What changed in C.R.I.S.S.P., newest first. One entry per version (the version is in `VERSION`).
 
+## 0.2.5 — 2026-11-29
+
+- **Vibe: `crissp approve` finds your Approve in the same turn (F-190).** In 0.2.4 an agent in Mistral Vibe that asked
+  the question and ran `crissp approve` again in the same turn heard "Not approved yet": until the turn ends, Vibe keeps
+  the answer in its journal in another shape. crissp now reads it there too, bound to the question tool's own call by
+  its id, so another tool's output that prints the same answer still counts for nothing. Claude Code was not affected.
+
 ## 0.2.4 — 2026-11-29
 
 - **`crissp approve` no longer needs a terminal (F-187, D-03).** The agent may run it now: it names one question,

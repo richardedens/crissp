@@ -2990,6 +2990,22 @@
    "tests": [
     "test_licenses.py::test_crissps_own_pinned_tools_are_dev_only_the_products_own_block"
    ]
+  },
+  {
+   "id": "vibe-answer-mid-turn",
+   "title": "F-190: Vibe's answer was not found in the same turn",
+   "problem": "Mid-turn Vibe's journal keeps the ask_user_question answer as an action_result (call_id, structured_content) of the model's tool_call, not as a role-tool message; asked.py only read the packed shape, so crissp approve said Not approved yet.",
+   "fix": "asked.py reads the journal's tool_succeeded action_results whose call_id is an ask_user_question tool_call's id, and their structured_content answers.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/asked.py",
+     "symbol": "def _journal_pairs("
+    }
+   ],
+   "tests": [
+    "test_asked.py::test_a_vibe_answer_still_in_the_journal_counts_too",
+    "test_asked.py::test_a_journal_answer_counts_only_as_the_question_tools_own_result"
+   ]
   }
  ],
  "gaps": [
