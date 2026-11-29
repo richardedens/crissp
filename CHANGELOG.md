@@ -2,6 +2,16 @@
 
 What changed in C.R.I.S.S.P., newest first. One entry per version (the version is in `VERSION`).
 
+## 0.2.4 — 2026-11-29
+
+- **`crissp approve` asks again (F-183).** In 0.2.3 it answered "Not approved" at every real terminal without showing
+  the question: a terminal cannot seek, and opening `/dev/tty` for reading and writing at once failed silently. It now
+  opens the terminal once to ask and once to read, and says on stderr why when there is no terminal. An agent's tool
+  still has none, so it still cannot approve.
+- **A fresh project starts on the newest Python, 3.15 (F-184).** `crissp init` without `--python` (and `repair`, for
+  a project that names none) took the Python that crissp happened to run on, and `uvx` picks the oldest that fits
+  (3.12). `--python` still chooses another. A project that already names its Python keeps it.
+
 ## 0.2.3 — 2026-11-28
 
 - **One crissp version per project, and loud when another one runs (F-170).** The `crissp==<version>` in `.mcp.json`

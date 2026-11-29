@@ -2857,6 +2857,46 @@
     "test_audit.py::test_a_reason_copied_over_many_acceptances_accepts_none_of_them",
     "test_audit.py::test_an_acceptance_names_one_image"
    ]
+  },
+  {
+   "id": "approve-real-terminal",
+   "title": "F-183: crissp approve never asked at a real terminal",
+   "problem": "tty_yes opened /dev/tty 'r+' in text mode; a terminal is not seekable, so open() raised UnsupportedOperation (an OSError) and it returned False without a word.",
+   "fix": "Open /dev/tty twice, once to write the question and once to read the answer; print why on stderr when there is no terminal.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def tty_yes("
+    }
+   ],
+   "tests": [
+    "test_gatekeep.py::test_tty_yes_reads_approve_from_a_real_terminal",
+    "test_gatekeep.py::test_tty_yes_says_why_without_a_terminal"
+   ]
+  },
+  {
+   "id": "newest-python-default",
+   "title": "F-184: a fresh project got the Python uvx picked (3.12)",
+   "problem": "init and repair defaulted the project's one Python to sys.version_info; uvx runs crissp on the oldest Python that fits (3.12).",
+   "fix": "guards.PYTHON (3.15, the newest stable CPython) is the default for init, repair's {{PYTHON}} and its hint.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "PYTHON = "
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": "def init("
+    },
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": "def python_of("
+    }
+   ],
+   "tests": [
+    "test_cli.py::test_init_without_python_starts_on_the_newest_not_on_the_one_uvx_picked",
+    "test_repair.py::test_a_project_that_names_no_python_hears_which_to_set"
+   ]
   }
  ],
  "gaps": [
