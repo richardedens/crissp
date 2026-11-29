@@ -81,15 +81,20 @@ def _vibe_results(node):
             yield from _vibe_results(value)
 
 
+def _answers(data):
+    """(question, answer) of a question tool's result: {"answers": [...], "cancelled": false}."""
+    if isinstance(data, dict) and not data.get("cancelled"):
+        for a in data.get("answers") or []:
+            yield a.get("question"), a.get("answer")
+
+
 def _vibe_pairs(message: dict):
     for part in message.get("content") or []:
         try:
             data = json.loads(part.get("text") or "") if isinstance(part, dict) else None
         except ValueError:
             continue
-        if isinstance(data, dict) and not data.get("cancelled"):
-            for a in data.get("answers") or []:
-                yield a.get("question"), a.get("answer")
+        yield from _answers(data)
 
 
 def vibe_answers(root: Path, home: Path):
@@ -106,22 +111,20 @@ def vibe_answers(root: Path, home: Path):
         yield from _journal_pairs(journal)
 
 
+def _results(journal: list[dict]) -> list[dict]:
+    """The result of every action in a journal (a completion's parts, or a tool's call_id and output)."""
+    return [(r.get("payload") or {}).get("result") or {} for r in journal if r.get("type") == "action_result"]
+
+
 def _journal_pairs(journal: list[dict]):
     """F-190: a turn not packed yet keeps the answer as the journal's action_result of the call, bound to the
     ask_user_question call by its id (the model's tool_call part has the name, the app's result the call_id)."""
-    asks, results = set(), []
-    for r in journal:
-        result = ((r.get("payload") or {}).get("result") or {}) if r.get("type") == "action_result" else {}
-        for part in (result.get("result") or {}).get("parts") or []:
-            if part.get("type") == "tool_call" and part.get("name") == "ask_user_question":
-                asks.add(part.get("id"))
-        if result.get("call_id") and result.get("type") == "tool_succeeded":
-            results.append(result)
+    results = _results(journal)
+    parts = [part for result in results for part in (result.get("result") or {}).get("parts") or []]
+    asks = {p.get("id") for p in parts if p.get("type") == "tool_call" and p.get("name") == "ask_user_question"}
     for result in results:
-        data = (result.get("result") or {}).get("structured_content") if result["call_id"] in asks else None
-        if isinstance(data, dict) and not data.get("cancelled"):
-            for a in data.get("answers") or []:
-                yield a.get("question"), a.get("answer")
+        if result.get("type") == "tool_succeeded" and result.get("call_id") in asks:
+            yield from _answers((result.get("result") or {}).get("structured_content"))
 
 
 def answered(
