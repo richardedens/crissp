@@ -2975,6 +2975,21 @@
    "tests": [
     "test_check_scripts.py::test_the_engines_own_checkout_is_graded_with_its_own_scripts"
    ]
+  },
+  {
+   "id": "crissp-tools-dev-licences",
+   "title": "F-189: crissp's own pinned tools blocked the licence check",
+   "problem": "pip requirements were never dev: pylint (GPL), crissp's own lint tool, blocked as if a product shipped it.",
+   "fix": "A requirements file under crissp/ is dev-only: its packages are listed, never block; a product's own still block.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/audit.py",
+     "symbol": "def pip_components("
+    }
+   ],
+   "tests": [
+    "test_licenses.py::test_crissps_own_pinned_tools_are_dev_only_the_products_own_block"
+   ]
   }
  ],
  "gaps": [

@@ -15,6 +15,9 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 - **At a terminal, `crissp approve` asks again (F-183).** In 0.2.3 it answered "Not approved" at every real terminal
   without showing the question: a terminal cannot seek, and opening `/dev/tty` for reading and writing at once failed
   silently. It now opens the terminal once to ask and once to read, and says on stderr why when there is none.
+- **crissp's own tools no longer block the licence check (F-189).** The pip requirements under `crissp/` pin crissp's
+  own test, lint and deploy tools, which never ship with a product: like npm dev packages, they are listed and never
+  block (pylint, the duplicate-code check, is GPL). A product's own requirements still block on a copyleft licence.
 - **A fresh project starts on the newest Python, 3.15 (F-184).** `crissp init` without `--python` (and `repair`, for
   a project that names none) took the Python that crissp happened to run on, and `uvx` picks the oldest that fits
   (3.12). `--python` still chooses another. A project that already names its Python keeps it.

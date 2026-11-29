@@ -1029,7 +1029,7 @@ def pip_components(text: str, target: str, lookup) -> tuple[list[dict], list[str
                 "name": m.group(1).lower(),
                 "version": m.group(2),
                 "licence": lookup(m.group(1), m.group(2)),
-                "dev": False,
+                "dev": target.replace("\\", "/").startswith("crissp/"),  # F-189: crissp's own tools never ship
                 "target": target,
             }
         )

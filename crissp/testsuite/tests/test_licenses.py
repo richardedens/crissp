@@ -155,6 +155,22 @@ def test_copyleft_and_forbidden_licences_block_weak_and_unknown_are_listed_dev_o
     assert "dev only, never shipped" in said and "audit.licenses.allow" in said
 
 
+def test_crissps_own_pinned_tools_are_dev_only_the_products_own_block(shop):
+    """F-189: a requirements file under crissp/ pins crissp's own test, lint or deploy tools, which never ship with the
+    product (pylint, GPL, finds copied code): listed, never blocking. The same package in the product's own file
+    blocks."""
+    (shop / "crissp/testsuite/lint").mkdir(parents=True)
+    (shop / "crissp/testsuite/lint/requirements.txt").write_text("pylint==4.1.4\n")
+    (shop / "app/backend/requirements.txt").write_text("pylint==4.1.4\n")
+    conf = {"pip": ["crissp/testsuite/lint/requirements.txt", "app/backend/requirements.txt"]}
+    report, _ = audit.licenses_all(shop, uv, TODAY, NONE, conf, lambda name, version: "GPL-2.0-or-later")
+    rows = sorted((f["target"], f["blocks"], f["fixed"]) for f in report["findings"])
+    assert rows == [
+        ("app/backend/requirements.txt", True, ""),
+        ("crissp/testsuite/lint/requirements.txt", False, "dev only, never shipped"),
+    ]
+
+
 def test_a_package_allowed_with_why_and_more_licences_blocked_by_the_project(shop):
     conf = {
         **CONF,
