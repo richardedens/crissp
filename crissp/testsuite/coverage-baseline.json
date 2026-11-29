@@ -1,11 +1,15 @@
 {
  "accepted": [],
- "commit": "4128511c35afb3495dab730022be918453604ba0",
+ "commit": "d388cfa4c7ece7254888cc7eb5f3afb47bf74dad",
  "suites": {
   "tools": {
    "branch": 100.0,
    "files": {
     "crissp/testsuite/lib/activity.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/asked.py": {
      "branch": 100.0,
      "line": 100.0
     },
