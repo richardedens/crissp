@@ -2929,6 +2929,52 @@
     "test_guards.py::test_the_session_logs_that_hold_the_owners_answers_are_never_written_by_an_agent",
     "test_redteam.py::test_every_known_trick_is_caught"
    ]
+  },
+  {
+   "id": "approvals-keep-the-zone",
+   "title": "F-185: approvals were written in the machine's time zone, whatever was given",
+   "problem": "record() called astimezone() on a time that had a zone already, so two gatekeep tests failed off UTC.",
+   "fix": "A time with a zone is kept as given; only a time without one becomes local.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def record("
+    }
+   ],
+   "tests": [
+    "test_gatekeep.py::test_approve_needs_the_owners_yes_and_a_reason",
+    "test_gatekeep.py::test_what_crissp_init_and_repair_write_into_the_gates_is_crissps_own"
+   ]
+  },
+  {
+   "id": "hook-test-python",
+   "title": "F-186: the staged-lint test ran a Mac's python3 3.9",
+   "problem": "The test pinned PATH to /usr/bin:/bin, where a Mac's python3 is 3.9; sources.py needs 3.10+.",
+   "fix": "The test puts crissp's own Python first on PATH, as the hook has it.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/tests/test_run.py",
+     "symbol": "def test_before_a_commit_ruff_check_lints_the_staged_python_only("
+    }
+   ],
+   "tests": [
+    "test_run.py::test_before_a_commit_ruff_check_lints_the_staged_python_only"
+   ]
+  },
+  {
+   "id": "engine-clean-run-own-scripts",
+   "title": "F-188: the engine's clean run used the working tree's scripts",
+   "problem": "check-all on crissp's own checkout ran the working tree's run.sh in the clean checkout; its pytest plugin came from the working tree and the checkout's copy lost coverage.",
+   "fix": "check.graded runs the checkout's own crissp/testsuite/run.sh when the project is the engine.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/check.py",
+     "symbol": "def graded("
+    }
+   ],
+   "tests": [
+    "test_check_scripts.py::test_the_engines_own_checkout_is_graded_with_its_own_scripts"
+   ]
   }
  ],
  "gaps": [
