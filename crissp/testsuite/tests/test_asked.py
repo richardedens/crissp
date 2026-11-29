@@ -74,11 +74,43 @@ def test_a_vibe_answer_approve_is_the_yes(tmp_path):
     assert asked.answered(ROOT, FILES, "ruff 0.17", projects=tmp_path / "c", vibe_home=tmp_path) == "Mistral Vibe"
 
 
+def vibe_call(call_id: str, name: str = "ask_user_question") -> dict:
+    """The model's tool call, as Vibe's journal keeps it mid-turn (a completion's parts)."""
+    part = {"type": "tool_call", "id": call_id, "name": name, "arguments_json": "{}"}
+    return {"type": "action_result", "payload": {"result": {"result": {"parts": [part]}}}}
+
+
+def vibe_result(call_id: str, question: str, answer: str, cancelled: bool = False) -> dict:
+    """The app's result of that call, as Vibe's journal keeps it mid-turn (shape of a real session, F-190)."""
+    answers = {"answers": [{"question": question, "answer": answer, "isOther": False}], "cancelled": cancelled}
+    result = {
+        "_meta": {"approval": {"approvalSource": "config", "approvalType": "always", "decision": "execute"}},
+        "content": [{"type": "text", "text": json.dumps(answers)}],
+        "structured_content": answers,
+        "type": "success",
+    }
+    inner = {"action_id": "a1", "call_id": call_id, "result": result, "type": "tool_succeeded"}
+    return {"type": "action_result", "payload": {"action_id": "a1", "result": inner, "state": "succeeded"}}
+
+
 def test_a_vibe_answer_still_in_the_journal_counts_too(tmp_path):
-    """The turn that asks is not packed yet when the agent runs crissp approve again: its answer is in the journal."""
-    record = {"type": "projection_delta", "payload": {"delta": [{"entry": vibe_answer(QUESTION, "Approve")}]}}
-    vibe_session(tmp_path, "v1", [], journal=[record])
+    """F-190: the turn that asks is not packed yet when the agent runs crissp approve again: the answer is the journal's
+    action_result of the ask_user_question call (bound by its id), not yet a tool message."""
+    vibe_session(tmp_path, "v1", [], journal=[vibe_call("wNc8esZ02"), vibe_result("wNc8esZ02", QUESTION, "Approve")])
     assert asked.answered(ROOT, FILES, "ruff 0.17", projects=tmp_path / "c", vibe_home=tmp_path) == "Mistral Vibe"
+
+
+def test_a_journal_answer_counts_only_as_the_question_tools_own_result(tmp_path):
+    """Another tool's result that prints the same answers (a shell echoing them) is no answer, and nor is a result
+    whose call is unknown or that failed."""
+    echo = vibe_result("b1", QUESTION, "Approve")
+    failed = vibe_result("q2", QUESTION, "Approve")
+    failed["payload"]["result"]["type"] = "tool_failed"
+    journal = [vibe_call("b1", "bash"), echo, vibe_result("q9", QUESTION, "Approve"), vibe_call("q2"), failed]
+    vibe_session(tmp_path, "v1", [], journal=journal)
+    assert asked.answered(ROOT, FILES, "ruff 0.17", projects=tmp_path / "c", vibe_home=tmp_path) is None
+    vibe_session(tmp_path, "v2", [], journal=[vibe_call("q3"), vibe_result("q3", QUESTION, "Approve", cancelled=True)])
+    assert asked.answered(ROOT, FILES, "ruff 0.17", projects=tmp_path / "c", vibe_home=tmp_path) is None
 
 
 def test_anything_but_the_owners_approve_of_that_exact_question_is_no(tmp_path):

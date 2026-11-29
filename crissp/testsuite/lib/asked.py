@@ -69,7 +69,8 @@ def claude_answers(root: Path, projects: Path):
 
 
 def _vibe_results(node):
-    """Every ask_user_question tool message anywhere in a Vibe record (packed history or journal)."""
+    """Every ask_user_question tool message anywhere in Vibe's records (its packed history, and a journal that has
+    one)."""
     if isinstance(node, dict):
         if node.get("role") == "tool" and node.get("name") == "ask_user_question":
             yield node
@@ -98,10 +99,29 @@ def vibe_answers(root: Path, home: Path):
         meta = vibesessions._json(d / "meta.json")
         if not isinstance(meta, dict) or meta.get("parent_session_id") or not vibesessions.belongs(meta, root):
             continue
-        records = [vibesessions._json(p) for p in sorted((d / "chunks").glob("*.json"))]
-        records += vibesessions.journal(d)
-        for message in _vibe_results(records):
+        packed = [vibesessions._json(p) for p in sorted((d / "chunks").glob("*.json"))]
+        journal = vibesessions.journal(d)
+        for message in _vibe_results([packed, journal]):
             yield from _vibe_pairs(message)
+        yield from _journal_pairs(journal)
+
+
+def _journal_pairs(journal: list[dict]):
+    """F-190: a turn not packed yet keeps the answer as the journal's action_result of the call, bound to the
+    ask_user_question call by its id (the model's tool_call part has the name, the app's result the call_id)."""
+    asks, results = set(), []
+    for r in journal:
+        result = ((r.get("payload") or {}).get("result") or {}) if r.get("type") == "action_result" else {}
+        for part in (result.get("result") or {}).get("parts") or []:
+            if part.get("type") == "tool_call" and part.get("name") == "ask_user_question":
+                asks.add(part.get("id"))
+        if result.get("call_id") and result.get("type") == "tool_succeeded":
+            results.append(result)
+    for result in results:
+        data = (result.get("result") or {}).get("structured_content") if result["call_id"] in asks else None
+        if isinstance(data, dict) and not data.get("cancelled"):
+            for a in data.get("answers") or []:
+                yield a.get("question"), a.get("answer")
 
 
 def answered(
