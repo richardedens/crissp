@@ -265,14 +265,16 @@ def record(root: Path, files: list[tuple[str, bytes | None]], why: str, by: str,
 # --- crissp approve ---
 
 
-def tty_yes(question: str, opener=open) -> bool:
-    """The product owner's yes, read from the terminal itself: an agent's tool has none, so it cannot answer."""
+def tty_yes(question: str, opener=open, err=sys.stderr, path="/dev/tty") -> bool:
+    """The product owner's yes, read from the terminal itself: an agent's tool has none, so it cannot answer.
+    A terminal cannot seek, so it is opened twice (write, read): "r+" in text mode raises UnsupportedOperation."""
     try:
-        with opener("/dev/tty", "r+", encoding="utf-8") as tty:
-            tty.write(question)
-            tty.flush()
+        with opener(path, "w", encoding="utf-8") as out, opener(path, encoding="utf-8") as tty:
+            out.write(question)
+            out.flush()
             return tty.readline().strip() == "approve"
-    except OSError:
+    except OSError as e:
+        print(f"(no terminal: {type(e).__name__}: {e})", file=err)
         return False
 
 

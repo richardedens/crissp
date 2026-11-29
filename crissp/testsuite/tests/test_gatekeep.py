@@ -6,6 +6,8 @@ risks."""
 import datetime
 import io
 import json
+import os
+import pty
 import subprocess
 import sys
 from pathlib import Path
@@ -204,7 +206,32 @@ def test_the_yes_comes_from_the_terminal_itself(tmp_path):
     def no_tty(*a, **k):
         raise OSError("no terminal")
 
-    assert not gatekeep.tty_yes("? ", opener=no_tty)
+    assert not gatekeep.tty_yes("? ", opener=no_tty, err=io.StringIO())
+
+
+def test_tty_yes_reads_approve_from_a_real_terminal():
+    """A terminal cannot seek: /dev/tty opened "r+" in text mode raised UnsupportedOperation (an OSError), so crissp
+    approve said "Not approved" at every real terminal without asking. Here on a real pseudo-terminal."""
+    master, slave = pty.openpty()
+    try:
+        name = os.ttyname(slave)
+        os.write(master, b"approve\n")  # the owner's answer, waiting in the terminal's line buffer
+        err = io.StringIO()
+        assert gatekeep.tty_yes("Type approve: ", err=err, path=name)  # the real open()
+        assert err.getvalue() == ""
+        assert b"Type approve: " in os.read(master, 4096)  # the question was shown
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
+def test_tty_yes_says_why_without_a_terminal():
+    def no_tty(*a, **k):
+        raise OSError(6, "Device not configured")  # ENXIO: what an agent's tool gets
+
+    err = io.StringIO()
+    assert not gatekeep.tty_yes("? ", opener=no_tty, err=err)
+    assert "no terminal" in err.getvalue() and "Device not configured" in err.getvalue()
 
 
 def test_who_is_the_git_name_else_the_user(tmp_path, monkeypatch):
