@@ -255,7 +255,8 @@ def vouch(root: Path, before: dict[str, bytes], by: str, now=None) -> list[str]:
 def record(root: Path, files: list[tuple[str, bytes | None]], why: str, by: str, now=None, via=None) -> list[dict]:
     """The approvals of these contents (None: the file's removal), one per file: the newest; `via` says where the
     product owner said yes (their terminal, Claude Code's or Vibe's question)."""
-    at = (now or datetime.datetime.now)().astimezone().isoformat(timespec="seconds")
+    when = (now or datetime.datetime.now)()
+    at = (when if when.tzinfo else when.astimezone()).isoformat(timespec="seconds")  # F-185: a given zone stays
     names = {rel for rel, _ in files}
     new = [
         {"file": rel, "sha256": sha(data) if data is not None else "", "why": why, "by": by, "at": at}
