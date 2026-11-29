@@ -383,12 +383,13 @@ def test_before_a_commit_ruff_check_lints_the_staged_python_only(tmp_path):
     bin_.mkdir()
     (bin_ / "py").write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n')
     (bin_ / "py").chmod(0o755)
+    (bin_ / "python3").symlink_to(sys.executable)  # F-186: crissp's Python first, as the hook has it (not a Mac's 3.9)
     backend = tmp_path / "app/backend"
     backend.mkdir(parents=True)
     staged = tmp_path / "staged"
     staged.write_text("app/backend/api.py\napp/backend/my file.py\napp/backend/README.md\napp/frontend/a.js\n")
     env = {
-        "PATH": "/usr/bin:/bin",
+        "PATH": f"{bin_}:/usr/bin:/bin",
         "BASH_ENV": str(LIB / "steps.sh"),
         "PY": str(bin_ / "py"),
         "CRISSP_STAGED": str(staged),
