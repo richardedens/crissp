@@ -855,3 +855,4 @@ def test_a_project_that_names_no_python_hears_which_to_set(tmp_path):
     write(tmp_path / repair.SUITES, json.dumps(data))
     (said,) = repair.python_needs(tmp_path)
     assert "names no Python" in said and repair.python_of(tmp_path) in said
+    assert repair.python_of(tmp_path) == "3.15" and '"python": "3.15"' in said  # the newest, not the one running

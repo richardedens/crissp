@@ -294,8 +294,8 @@ def brought_in(root: Path) -> bool:
 
 
 def python_of(root: Path) -> str:
-    """F-173: the project's Python for a template's {{PYTHON}}: its own, else the one this crissp runs on."""
-    return guards.python(root) or f"{sys.version_info[0]}.{sys.version_info[1]}"
+    """F-173: the project's Python for a template's {{PYTHON}}: its own, else the newest (guards.PYTHON)."""
+    return guards.python(root) or guards.PYTHON
 
 
 def fix_missing(root: Path) -> Repair | None:
@@ -788,7 +788,7 @@ def python_needs(root: Path) -> list[str]:
     data = read(root / SUITES)
     if not brought_in(root) or data is None or guards.python(root):
         return []
-    have = str((data.get("audit") or {}).get("python") or f"{sys.version_info[0]}.{sys.version_info[1]}")
+    have = str((data.get("audit") or {}).get("python") or guards.PYTHON)
     return [
         f'{SUITES} names no Python: set "python": "{have}" (or the one the product runs), and every Dockerfile, '
         "requires-python, ruff target-version and .python-version follow it"

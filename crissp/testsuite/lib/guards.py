@@ -124,6 +124,9 @@ def load(root: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+PYTHON = "3.15"  # a fresh project's one Python, the newest stable CPython (not the one crissp runs on: uvx picks 3.12)
+
+
 def python(root: Path) -> str | None:
     """The project's Python version (suites.json `python`, like 3.15), or None when it names none."""
     value = str(load(root).get("python") or "")

@@ -192,7 +192,7 @@ def init(root: Path, args, env: dict, out=None, ask=input) -> int:
         "DATE": datetime.date.today().isoformat(),
         "VERSION": "0.1.0",
         "CRISSP_VERSION": __version__,
-        "PYTHON": args.python or f"{sys.version_info[0]}.{sys.version_info[1]}",  # F-173: the project's one Python
+        "PYTHON": args.python or guards.PYTHON,  # F-173: the project's one Python, the newest unless --python says
     }
     values |= vibe.fields(root, *vibe.server(root, __version__))  # F-100: .vibe/config.toml names this folder
     if not args.yes and ask(
@@ -370,7 +370,7 @@ def parser() -> argparse.ArgumentParser:
     i.add_argument("--yes", action="store_true", help="do not ask")
     i.add_argument("--no-git", action="store_true", help="do not run git init")
     i.add_argument("--no-deploy", action="store_true", help="leave out the Helm chart and Terraform")
-    i.add_argument("--python", help="the product's Python version, like 3.15 (default: the one crissp runs on)")
+    i.add_argument("--python", help="the product's Python version, like 3.15 (default: the newest stable one)")
     for name, help_ in (
         ("check", "test what changed (--plan)"),
         ("check-all", "the full run"),

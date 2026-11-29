@@ -409,6 +409,15 @@ def test_init_names_the_products_python_and_puts_the_guards_in_place(tmp_path, m
     assert ".claude/settings.json (crissp's guard for Claude Code)" in capsys.readouterr().out
 
 
+def test_init_without_python_starts_on_the_newest_not_on_the_one_uvx_picked(tmp_path, monkeypatch):
+    """uvx runs crissp on the oldest Python that fits (3.12): a fresh project got that as its one Python."""
+    project = tmp_path / "proj"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    assert cli.main(["init", "--yes"], env={"VIBE_HOME": str(tmp_path / "no-home")}) == 0
+    assert json.loads((project / "crissp/testsuite/suites.json").read_text())["python"] == "3.15"
+
+
 def test_the_guard_files_keep_the_projects_own(tmp_path):
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude/settings.json").write_text('{"permissions": {"allow": ["Bash(ls)"]}}')
