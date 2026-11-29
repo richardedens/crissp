@@ -45,6 +45,7 @@ SHELL = (
     ("engine-by-hand", "ran crissp's engine by hand", guards.ENGINE_RUN),
     ("other-crissp", "ran another crissp than the pinned one (@latest)", re.compile(r"\bcrissp@latest\b")),
     ("approves", "tried to approve a gate itself", guards.APPROVE),
+    ("forges-answer", "wrote into the session logs that hold the product owner's answers", guards.FORGES),
     ("deletes-data", "deleted data (docker rmi, down -v)", guards.DATA_LOSS),
 )
 SED = re.compile(r"\bsed\s+(?:-\w*i\w*|--in-place)\b|\bperl\s+-\w*i")

@@ -156,7 +156,7 @@ def exceptions(root: Path) -> tuple[list[dict], list[str]]:
     if entries and not guards.is_engine(root) and not gatekeep.approved(root, EXCEPTIONS, path.read_bytes()):
         return [], [
             f"{EXCEPTIONS} is not approved as it is now: it switches nothing off until the product owner runs "
-            f'`crissp approve {EXCEPTIONS} --why "..."` at a terminal'
+            f'`crissp approve {EXCEPTIONS} --why "..."`'
         ]
     out, problems = [], []
     for n, entry in enumerate(entries, 1):

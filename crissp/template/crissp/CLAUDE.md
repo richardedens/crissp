@@ -138,8 +138,9 @@ The same in **Mistral Vibe** (the same habits, its own commands):
 
 - **An agent never grades its own work**: every rule here is also a check that refuses (the git hook, `crissp check`,
   the full run). A loosened gate (lint, test, scan or CI settings, a suppression comment, a looser baseline) waits for
-  `crissp approve <file> --why "..."`, which only the product owner can answer at their own terminal: undo the change,
-  or ask them; never work around a guard. A suppression comment does nothing. A failed step says its one next action:
+  `crissp approve <file> --why "..."`: run it, ask the product owner the one question it names with your
+  question tool (Claude Code: AskUserQuestion; Vibe: ask_user_question), and run it again once they chose Approve. Only
+  their answer in that tool counts, never a yes in chat; never write into the session logs. Or undo the change; never work around a guard. A suppression comment does nothing. A failed step says its one next action:
   do that, and after two failures of the same step stop and ask the product owner. What the agents run is read back
   from their session logs, and a trick is filed as a finding.
 - Act when the intent is clear; ask only for real choices that are expensive to undo, with a recommendation.

@@ -862,7 +862,7 @@ def test_an_acceptance_names_one_image():
 
 
 def test_accepted_risks_hold_only_as_the_product_owner_approved_them(tmp_path):
-    """F-176: approved with `crissp approve` at a terminal; an edit after that accepts nothing until approved again."""
+    """F-176: approved with `crissp approve`; an edit after that accepts nothing until approved again."""
     path = tmp_path / "crissp/testsuite/accepted-risks.json"
     path.parent.mkdir(parents=True)
     assert audit.vetted(tmp_path, path) == ({"accepted": []}, [])  # none yet
@@ -873,7 +873,7 @@ def test_accepted_risks_hold_only_as_the_product_owner_approved_them(tmp_path):
     assert accepted == {"accepted": []}
     assert said == [
         "crissp/testsuite/accepted-risks.json is not approved as it is now: it accepts nothing until the product owner "
-        'runs `crissp approve crissp/testsuite/accepted-risks.json --why "..."` at a terminal'
+        'runs `crissp approve crissp/testsuite/accepted-risks.json --why "..."`'
     ]
     audit.gatekeep.record(tmp_path, [("crissp/testsuite/accepted-risks.json", path.read_bytes())], "ok", "Owner")
     assert audit.vetted(tmp_path, path) == ({"accepted": [risk()]}, [])

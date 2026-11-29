@@ -79,13 +79,13 @@ def test_a_broken_exceptions_file_is_red(shop, capsys):
 
 
 def test_an_exception_holds_only_as_the_product_owner_approved_it(shop):
-    """F-176: lint-exceptions.json is the one allow list, and only as approved (`crissp approve`, at a terminal)."""
+    """F-176: lint-exceptions.json is the one allow list, and only as approved (`crissp approve`)."""
     exceptions(shop, [AUTOFOCUS], approve=False)
     assert lint_ratchet.exceptions(shop) == (
         [],
         [
             f"{lint_ratchet.EXCEPTIONS} is not approved as it is now: it switches nothing off until the product owner "
-            f'runs `crissp approve {lint_ratchet.EXCEPTIONS} --why "..."` at a terminal'
+            f'runs `crissp approve {lint_ratchet.EXCEPTIONS} --why "..."`'
         ],
     )
 

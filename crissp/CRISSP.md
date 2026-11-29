@@ -203,7 +203,7 @@ The same in **Mistral Vibe** (the same habits, its own commands):
 | `./docs.sh` | The docs locally; `--live` streams what a running check does (screenshots as they are taken, films in progress) |
 
 | Commit guard | `.githooks/pre-commit` (`crissp hook`): besides the lint, it refuses a commit that changes crissp's own files, names another Python than the project's, uses an image off the image policy, loosens a gate (lint, test, scan or CI settings, a suppression comment, a looser baseline) without the product owner's approval |
-| `crissp approve` | The product owner approves a loosened gate at their own terminal (it reads `/dev/tty`), for that exact content, with a reason (`crissp/testsuite/approvals.json`); `crissp check` holds every loosening since the last green state until then |
+| `crissp approve` | The product owner approves a loosened gate in the agent's own question (Claude Code's AskUserQuestion, Vibe's ask_user_question: the app writes the answer, never the model) or at a terminal, for that exact content, with a reason (`crissp/testsuite/approvals.json`); `crissp check` holds every loosening since the last green state until then |
 | Agents' guard | `crissp guard`, the pre-tool hook of Claude Code (`.claude/settings.json`) and Mistral Vibe (`.vibe/hooks.toml`): an agent's own edit of what crissp owns is refused, with the crissp tool to use instead; the product's gate files ask the product owner first |
 
 There is no bypass for any guard, and nobody builds one.

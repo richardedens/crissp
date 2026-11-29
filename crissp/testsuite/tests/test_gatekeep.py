@@ -1,7 +1,7 @@
 """The gates are the product owner's (lib/gatekeep.py, F-176): a commit that loosens a lint, test or scan setting, or
-adds a suppression comment, stops until the product owner approves that very content at a terminal; a baseline may
-always get stricter. Cases from a real Vibe run: an S101 ignore for the tests, a .venv coverage omit, 45 accepted
-risks."""
+adds a suppression comment, stops until the product owner approves that very content (in the agent's own question, or
+at a terminal); a baseline may always get stricter. Cases from a real Vibe run: an S101 ignore for the tests, a .venv
+coverage omit, 45 accepted risks."""
 
 import datetime
 import io
@@ -12,9 +12,17 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 import gatekeep
+
+
+@pytest.fixture(autouse=True)
+def no_session_logs(monkeypatch):
+    """Never the developer's own Claude Code or Vibe logs: no answer there unless a test gives one."""
+    monkeypatch.setattr(gatekeep.asked, "answered", lambda *a, **k: None)
 
 
 def git(root: Path, *args: str) -> str:
@@ -143,7 +151,7 @@ def test_crissp_check_sees_every_commit_since_the_last_green_one(tmp_path):
     assert gatekeep.since(root, "no-such-commit") == [] and gatekeep.staged(tmp_path / "none") == []
 
 
-def test_approve_needs_the_owner_at_a_terminal_and_a_reason(tmp_path):
+def test_approve_needs_the_owners_yes_and_a_reason(tmp_path):
     root = repo(tmp_path)
     write(root / "pyproject.toml", "[tool.ruff]\n")
     out = io.StringIO()
@@ -152,7 +160,7 @@ def test_approve_needs_the_owner_at_a_terminal_and_a_reason(tmp_path):
     assert gatekeep.approve(root, ["/etc/passwd"], "why", out=io.StringIO()) == 2
     out = io.StringIO()
     assert gatekeep.approve(root, ["pyproject.toml"], "why", ask=lambda q: False, out=out) == 1
-    assert "needs the product owner at a terminal" in out.getvalue()
+    assert "Not approved yet" in out.getvalue() and gatekeep.approvals(root) == []
     asked = []
     at = lambda: datetime.datetime(2026, 11, 28, 16, 0, tzinfo=datetime.UTC)  # noqa: E731
     assert (
@@ -167,6 +175,7 @@ def test_approve_needs_the_owner_at_a_terminal_and_a_reason(tmp_path):
         "why": "ruff 0.17",
         "by": "Owner",
         "at": "2026-11-28T16:00:00+00:00",
+        "via": "terminal",
     }
     assert gatekeep.approve(root, ["pyproject.toml"], "again", ask=lambda q: True, out=io.StringIO()) == 0
     assert [a["why"] for a in gatekeep.approvals(root)] == ["again"]  # one per file: the newest
@@ -207,6 +216,36 @@ def test_the_yes_comes_from_the_terminal_itself(tmp_path):
         raise OSError("no terminal")
 
     assert not gatekeep.tty_yes("? ", opener=no_tty, err=io.StringIO())
+
+
+def test_the_owners_approve_in_their_agents_own_question_is_the_yes(tmp_path, monkeypatch):
+    """F-187: no terminal needed. The agent asks with its app's question tool (Claude Code, Vibe); the app writes the
+    owner's answer in its session log, and crissp approve reads it there: the terminal is not asked."""
+    root = repo(tmp_path)
+    write(root / "pyproject.toml", "[tool.ruff]\n")
+    seen = []
+    monkeypatch.setattr(
+        gatekeep.asked, "answered", lambda r, files, why: seen.append((r, files, why)) or "Mistral Vibe"
+    )
+    out = io.StringIO()
+    never = lambda q: pytest.fail("the terminal is not asked")  # noqa: E731
+    assert gatekeep.approve(root, ["pyproject.toml"], " ruff 0.17 ", ask=never, out=out) == 0
+    assert seen == [(root, [("pyproject.toml", b"[tool.ruff]\n")], "ruff 0.17")]
+    (entry,) = gatekeep.approvals(root)
+    assert entry["via"] == "Mistral Vibe" and entry["why"] == "ruff 0.17"
+    assert "approved pyproject.toml" in out.getvalue() and "(Mistral Vibe)" in out.getvalue()
+
+
+def test_not_asked_yet_says_the_one_question_to_ask(tmp_path):
+    root = repo(tmp_path)
+    write(root / "pyproject.toml", "[tool.ruff]\n")
+    out = io.StringIO()
+    assert gatekeep.approve(root, ["pyproject.toml"], "ruff 0.17", ask=lambda q: False, out=out) == 1
+    said = out.getvalue()
+    question = gatekeep.asked.question([("pyproject.toml", b"[tool.ruff]\n")], "ruff 0.17")
+    assert question in said and "AskUserQuestion" in said and "ask_user_question" in said
+    assert "crissp approve pyproject.toml --why 'ruff 0.17'" in said
+    assert gatekeep.approvals(root) == []
 
 
 def test_tty_yes_reads_approve_from_a_real_terminal():

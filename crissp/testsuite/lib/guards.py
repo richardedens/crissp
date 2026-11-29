@@ -324,7 +324,7 @@ TOOLS_ONLY = (
         "crissp/testsuite/*baseline.json",
         "the steps write their baselines (the crissp tool run, with check); a looser one is the product owner's",
     ),
-    ("crissp/testsuite/approvals.json", "the product owner approves at their own terminal: crissp approve"),
+    ("crissp/testsuite/approvals.json", "crissp approve writes it, after the product owner's own yes"),
     ("crissp/CRISSP.md", REPAIR),
     (".githooks/*", REPAIR),
     (".agents/skills/crissp/*", REPAIR),
@@ -349,7 +349,16 @@ DATA_LOSS = re.compile(
     r"\bdocker(?:-compose|\s+compose)\b[^|;&]*\bdown\b[^|;&]*\s(?:-v|--volumes)\b|\bdocker\s+(?:rmi|image\s+rm|"
     r"volume\s+(?:rm|prune)|system\s+prune|image\s+prune)\b"
 )
-APPROVE = re.compile(r"\bcrissp(?:==\S+|@\S+)?\s+approve\b|gatekeep\.py")
+APPROVE = re.compile(r"\bgatekeep\b|\basked\.py\b")  # the gatekeeper by hand: its yes could be the agent's own
+# where Claude Code and Vibe keep the sessions, and so the product owner's answers crissp approve reads (F-187)
+SESSION_LOGS = re.compile(r"\.claude[\\/]+projects\b|[\\/]logs[\\/]+session[\\/]+unified\b")
+FORGES = re.compile(
+    rf"(?:{WRITES.pattern})[^\n]*(?:{SESSION_LOGS.pattern})|(?:{SESSION_LOGS.pattern})[^\n]*(?:{WRITES.pattern})"
+)
+LOGS_WHY = (
+    "the session logs hold the product owner's answers (crissp approve reads its yes there): "
+    "an agent never writes them."
+)
 
 
 def _norm(rel: str) -> str:
@@ -401,7 +410,7 @@ def file_verdict(path: str, root: Path) -> tuple[str, str] | None:
     """An agent's file tool writing this path."""
     rel = relative(path, root)
     if not rel or rel.startswith(".."):
-        return None
+        return ("deny", f"{path}: {LOGS_WHY}") if SESSION_LOGS.search(path.replace("\\", "/")) else None
     use = tools_only(rel)
     if use:
         return "deny", f"{rel} is not written by hand: {use}."
@@ -422,9 +431,10 @@ REFUSED = (
     ),
     (
         APPROVE,
-        "approving a change to the gates is the product owner's, at their own terminal: tell them what "
-        "you changed and why, and let them run `crissp approve`.",
+        "this runs the gatekeeper by hand: approving a change to the gates is the product owner's. Run "
+        '`crissp approve <file> --why "..."`: it says the one question to ask them with your question tool.',
     ),
+    (FORGES, LOGS_WHY),
     (
         ENGINE_RUN,
         "this runs crissp's engine by hand: use the crissp tools (run, status, brief, stage, images) "

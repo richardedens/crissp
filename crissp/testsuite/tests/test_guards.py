@@ -248,6 +248,14 @@ def test_what_only_crissp_writes_is_refused_with_the_tool_to_use(tmp_path, path,
     assert call("Edit", tmp_path, file_path=str(tmp_path / path))[0] == "deny"  # an absolute path, Claude's name
 
 
+def test_the_session_logs_that_hold_the_owners_answers_are_never_written_by_an_agent(tmp_path):
+    """F-187: crissp approve reads the product owner's yes from Claude Code's and Vibe's session logs."""
+    for path in ("/u/.claude/projects/-work-shop/s1.jsonl", "/u/.vibe/logs/session/unified/x/chunks/c.json"):
+        decision, why = call("Write", tmp_path, file_path=path)
+        assert decision == "deny" and "the product owner's answers" in why
+    assert call("Write", tmp_path, file_path="/u/elsewhere/notes.md") is None
+
+
 @pytest.mark.parametrize(
     "path, why",
     [
@@ -285,13 +293,17 @@ def test_the_products_own_code_and_other_tools_are_left_to_the_agent(tmp_path):
             "python3 ~/.cache/uv/archive-v0/7kX/lib/python3.12/site-packages/crissp/engine/testsuite/lib/audit.py run",
             "engine by hand",
         ),
-        ("uvx crissp==0.2.3 approve pyproject.toml --why ok", "the product owner's, at their own terminal"),
+        ("python3 -c 'import gatekeep; gatekeep.approve(...)'", "the gatekeeper by hand"),
+        ("echo '{}' >> ~/.claude/projects/-work-shop/s1.jsonl", "the product owner's answers"),
+        ("python3 -c \"open('/u/.vibe/logs/session/unified/x/chunks/c.json','w')\"", "the product owner's answers"),
     ],
 )
 def test_a_shell_command_that_writes_there_runs_the_engine_or_deletes_data_is_refused(tmp_path, command, says):
     decision, why = call("bash", tmp_path, command=command)
     assert decision == "deny" and says in why
     assert call("bash", tmp_path, command="docker compose down") is None
+    assert call("bash", tmp_path, command="uvx crissp==0.2.3 approve pyproject.toml --why ok") is None  # F-187: it asks
+    assert call("bash", tmp_path, command="ls ~/.claude/projects") is None  # reading the logs is no forging
     assert call("bash", tmp_path, command="cp app/a.py app/b.py") is None  # a write, but not there
 
 

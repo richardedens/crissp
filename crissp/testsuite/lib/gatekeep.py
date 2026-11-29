@@ -5,11 +5,12 @@ crissp's configuration, the CI workflow, the git hook, the agents' guard) may ch
 approval, and so may a new suppression comment in any file (noqa, nosec, eslint-disable, @ts-ignore, pragma: no
 cover ...). A baseline may always get stricter (fewer findings, more coverage), never looser.
 
-    crissp approve <file>... --why "..."   the product owner, at a terminal: records the approval of each file's content
-                                           as it is now (crissp/testsuite/approvals.json: file, sha256, why, by, at). It
-                                           reads its yes from the terminal itself (/dev/tty), which an agent's tool has
-                                           not, and the agents' guard refuses it. An approval holds for that content
-                                           only: the next edit needs a new one.
+    crissp approve <file>... --why "..."   records the approval of each file's content as it is now
+                                           (crissp/testsuite/approvals.json: file, sha256, why, by, at, via), once the
+                                           product owner chose Approve in the agent's own question tool (Claude Code,
+                                           Vibe: lib/asked.py, F-187; the app writes that answer, never the model), or
+                                           typed approve at a terminal (/dev/tty). An agent may run it: it then says the
+                                           one question to ask. An approval holds for that content and reason only.
     check(root, changes)                   what stops a commit (the staged changes: lib/hook.py) or crissp check (every
                                            commit since the last green one: lib/check.py)
 
@@ -25,9 +26,12 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
+
+import asked  # F-187: the product owner's yes in their agent's own question
 
 APPROVALS = "crissp/testsuite/approvals.json"
 # (pattern, the gate it drives); fnmatch over the project path, "*" crosses folders
@@ -181,8 +185,9 @@ def check(root: Path, changes: list[tuple[str, bytes | None, bytes | None]]) -> 
     return [
         *out,
         "These loosen the gates, and the gates are the product owner's. An agent: undo it (fix the code instead of "
-        "silencing it) or ask the product owner. The product owner, at a terminal: "
-        f'`crissp approve {" ".join(o.split(" ")[0] for o in out)} --why "..."`, then commit again.',
+        "silencing it) or ask the product owner: run "
+        f'`crissp approve {" ".join(o.split(" ")[0] for o in out)} --why "..."` (it says the one question to ask '
+        "them), then commit again.",
     ]
 
 
@@ -247,12 +252,14 @@ def vouch(root: Path, before: dict[str, bytes], by: str, now=None) -> list[str]:
     return mine
 
 
-def record(root: Path, files: list[tuple[str, bytes | None]], why: str, by: str, now=None) -> list[dict]:
-    """The approvals of these contents (None: the file's removal), one per file: the newest."""
+def record(root: Path, files: list[tuple[str, bytes | None]], why: str, by: str, now=None, via=None) -> list[dict]:
+    """The approvals of these contents (None: the file's removal), one per file: the newest; `via` says where the
+    product owner said yes (their terminal, Claude Code's or Vibe's question)."""
     at = (now or datetime.datetime.now)().astimezone().isoformat(timespec="seconds")
     names = {rel for rel, _ in files}
     new = [
         {"file": rel, "sha256": sha(data) if data is not None else "", "why": why, "by": by, "at": at}
+        | ({"via": via} if via else {})
         for rel, data in files
     ]
     target = Path(root) / APPROVALS
@@ -284,7 +291,8 @@ def who(root: Path) -> str:
 
 
 def approve(root: Path, files: list[str], why: str, ask=tty_yes, now=None, out=sys.stdout) -> int:
-    """Record the product owner's approval of each file's content as it is now."""
+    """Record the product owner's approval of each file's content as it is now: their "Approve" to the one question,
+    asked in their agent's own app (Claude Code, Vibe: lib/asked.py, F-187), else typed at their terminal."""
     if not files or not why.strip():
         print('usage: crissp approve <file>... --why "why the gate may change"', file=out)
         return 2
@@ -296,14 +304,20 @@ def approve(root: Path, files: list[str], why: str, ask=tty_yes, now=None, out=s
         except ValueError:
             print(f"{name} is not in this project", file=out)
             return 2
-    listing = "".join(f"  {rel} ({'its content now' if p.exists() else 'removed'})\n" for rel, p in rels)
-    if not ask(f"Approve, as the product owner, these changes to the gates:\n{listing}Why: {why}\nType approve: "):
-        print("Not approved: crissp approve needs the product owner at a terminal (it reads /dev/tty).", file=out)
+    why = why.strip()
+    contents = [(rel, p.read_bytes() if p.exists() else None) for rel, p in rels]
+    asking = asked.question(contents, why)
+    via = asked.answered(root, contents, why)
+    if via is None and ask(f"{asking}\nType approve: "):
+        via = "terminal"
+    if via is None:
+        again = "crissp approve " + " ".join(shlex.quote(rel) for rel, _ in rels) + " --why " + shlex.quote(why)
+        print(asked.how_to_ask(asking, again), file=out)
         return 1
     by = who(root)
-    new = record(root, [(rel, p.read_bytes() if p.exists() else None) for rel, p in rels], why.strip(), by, now)
+    new = record(root, contents, why, by, now, via)
     for a in new:
-        print(f"approved {a['file']} ({a['sha256'][:12] or 'removed'}) by {by}: {a['why']}", file=out)
+        print(f"approved {a['file']} ({a['sha256'][:12] or 'removed'}) by {by} ({via}): {a['why']}", file=out)
     print(f"Commit {APPROVALS} with the change.", file=out)
     return 0
 

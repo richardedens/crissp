@@ -65,6 +65,7 @@ def product(tmp_path: Path) -> Path:
         "project.py",
         "workers.py",
         "gatekeep.py",
+        "asked.py",
         "guards.py",
         "clean.py",
         "tripwire.py",

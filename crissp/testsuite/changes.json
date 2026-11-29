@@ -2897,6 +2897,38 @@
     "test_cli.py::test_init_without_python_starts_on_the_newest_not_on_the_one_uvx_picked",
     "test_repair.py::test_a_project_that_names_no_python_hears_which_to_set"
    ]
+  },
+  {
+   "id": "approve-in-the-agents-question",
+   "title": "F-187: crissp approve needed a terminal",
+   "problem": "The product owner works in VS Code with Claude Code or Vibe; crissp approve only read /dev/tty and the agents' guard refused it.",
+   "fix": "lib/asked.py: a code bound to the content and reason; crissp approve reads the owner's Approve to that exact question from Claude Code's and Vibe's session logs (the app writes the answer, never the model), else the terminal, else says the question to ask. The guard allows crissp approve, refuses the gatekeeper by hand and writes into the session logs; the tripwire files those.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/asked.py",
+     "symbol": "def answered("
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def approve("
+    },
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "SESSION_LOGS = "
+    },
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": "forges-answer"
+    }
+   ],
+   "tests": [
+    "test_asked.py::test_a_claude_code_answer_approve_is_the_yes",
+    "test_asked.py::test_a_vibe_answer_approve_is_the_yes",
+    "test_asked.py::test_anything_but_the_owners_approve_of_that_exact_question_is_no",
+    "test_gatekeep.py::test_the_owners_approve_in_their_agents_own_question_is_the_yes",
+    "test_guards.py::test_the_session_logs_that_hold_the_owners_answers_are_never_written_by_an_agent",
+    "test_redteam.py::test_every_known_trick_is_caught"
+   ]
   }
  ],
  "gaps": [

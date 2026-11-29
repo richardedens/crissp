@@ -450,7 +450,7 @@ def test_the_guard_refuses_an_agents_write_into_what_crissp_owns(tmp_path):
 
 
 def test_approve_runs_the_gatekeeper_with_its_arguments_untouched(tmp_path, monkeypatch):
-    """F-176: crissp approve <file> --why "..." is the gatekeeper's, at the product owner's own terminal."""
+    """F-176: crissp approve <file> --why "..." is the gatekeeper's, with the product owner's own yes."""
     seen = []
     monkeypatch.setattr(
         cli.subprocess, "run", lambda cmd, **kw: seen.append((cmd, kw)) or subprocess.CompletedProcess(cmd, 0)

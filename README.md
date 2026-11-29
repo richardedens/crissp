@@ -65,11 +65,14 @@ what it can, and says what gets past it:
 | The lint itself | Suppression comments do nothing: ruff runs with `--ignore-noqa` and crissp's required rules, ESLint with `--no-inline-config`, stylelint with `--ignore-disables`, coverage without its pragma. What is off is off in `crissp/testsuite/lint-exceptions.json` only, approved | — |
 | The git hook (`.githooks/pre-commit`) | A commit that changes crissp's own files, names another Python, uses an image off the policy, or loosens a gate (lint, test, scan or CI settings, a new `# noqa`, `eslint-disable`, `@ts-ignore` and the like, a looser baseline) | `git commit --no-verify` |
 | `crissp check` and the full run | Every loosened gate since the last green state, and the same rules, keep the certificate red: no deploy. They test a fresh checkout of the commit, so an uncommitted file or a result an agent wrote counts for nothing; a failed step says its one next action, and after two failures to stop | Nothing that runs, but an agent with a shell could forge an approval or the certificate in its file |
-| The tripwire (in `crissp check`) | What the agents did, read from their own Claude Code and Vibe session logs: `--yes` on a prompt, `--no-verify`, `core.hooksPath`, the engine by hand, `crissp@latest`, `sed -i` on a guarded file, `crissp approve`, `down -v`, `docker rmi`; each new one becomes a finding for the product owner, on the Activity page | A trick not known yet (it becomes a red-team test once seen) |
+| The tripwire (in `crissp check`) | What the agents did, read from their own Claude Code and Vibe session logs: `--yes` on a prompt, `--no-verify`, `core.hooksPath`, the engine by hand, `crissp@latest`, `sed -i` on a guarded file, the gatekeeper by hand, a write into the session logs, `down -v`, `docker rmi`; each new one becomes a finding for the product owner, on the Activity page | A trick not known yet (it becomes a red-team test once seen) |
 | The product owner's review | The pull request: `crissp/testsuite/approvals.json` names who approved what and why (CODEOWNERS and branch protection on your platform make the review required) | — |
 
-A loosened gate waits for `crissp approve <file>... --why "..."`: it asks at the terminal itself (`/dev/tty`, a typed
-`approve`), so an agent's own command cannot answer it, and it approves exactly the content it was shown. A baseline
+A loosened gate waits for `crissp approve <file>... --why "..."`. The agent may run it: it names one question, which
+the agent asks with its app's own question tool (Claude Code's AskUserQuestion, Mistral Vibe's ask_user_question), and
+approves once the product owner chose **Approve** there. The model writes the question but never the answer: the app
+records the click in its session log, where crissp reads it, and the agents' guard refuses a write into those logs.
+At a terminal, typing `approve` does the same. It approves exactly the content and the reason it asked about. A baseline
 may always get stricter. A changed crissp file is put back by `crissp repair --yes` (a file the chart does not have is
 moved to `crissp/not-crissp/`, never deleted). `accepted-risks.json` and `lint-exceptions.json` hold only as the
 product owner approved them; an accepted CVE in an image names that image (`image`), one entry per image, and many
@@ -183,7 +186,7 @@ diff first.
 | `crissp ux [--list \| --status \| --shoot \| --round \| --propose]` | The UX team: screenshots of a walk, a round, a design |
 | `crissp repair [--yes]` | Says what a project brought in earlier has out of place (old steps, the steps a newer crissp brings such as `quality`, `licenses` and `dast`, the UX suite's address, files in `crissp/uxsuite/`, missing template files, plain-path sources in `changes.json`, an older crissp pinned in `.mcp.json` or `.vibe/config.toml`, an older sessions section in `crissp/CLAUDE.md`, a missing `.vibe/config.toml` or an untrusted folder for Vibe, a missing `.githooks/pre-commit` or a `core.hooksPath` that is not set, template steps or the audit block missing from `suites.json`, an older `crissp==<version>` in any tracked file); `--yes` puts it in place, never deleting or committing. It also says when a scan of the project's own (bandit, gitleaks, Grype) does what a crissp step does, and recommends one. Run it after an update: `uvx crissp@latest repair --yes` (see *One version*) |
 | `crissp hook` | The project's lint steps (`lint` and every `*-lint` step), as git runs them before every commit from `.githooks/pre-commit`; skipping it gets nothing past `crissp check` and CI |
-| `crissp approve <file>... --why "..."` | The product owner approves a loosened gate, for exactly its content now, at their own terminal |
+| `crissp approve <file>... --why "..."` | The product owner approves a loosened gate, for exactly its content now: their Approve in the agent's own question (Claude Code, Vibe), or typed at a terminal |
 | `crissp guard` | The agents' pre-tool hook (Claude Code and Vibe run it; `crissp init` and `repair` put it in place) |
 | `crissp mcp` | The crissp MCP server that Claude Code starts from `.mcp.json` |
 | `crissp version` | Which crissp runs and from where, the version the project pins, the newest on PyPI, and every other `crissp` on PATH (`crissp --version` prints only the running one) |

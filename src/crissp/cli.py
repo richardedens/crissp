@@ -20,8 +20,9 @@
     crissp hook               the lint steps, as git runs them before every commit (.githooks/pre-commit; F-50)
     crissp mcp                the crissp MCP server on stdin/stdout (.mcp.json starts it)
     crissp approve <file>... --why "..."
-                              the product owner, at a terminal: approve a change to a gate (a lint, test or scan
-                              setting, a baseline, a suppression comment) for the content it has now (F-176)
+                              approve a change to a gate (a lint, test or scan setting, a baseline, a suppression
+                              comment) for the content it has now (F-176), once the product owner chose Approve in
+                              the agent's own question (Claude Code, Vibe; F-187) or typed it at a terminal
     crissp guard              the pre-tool hook of Vibe (.vibe/hooks.toml) and Claude Code (.claude/settings.json):
                               refuses a write into what crissp owns, its engine run by hand, and deleting data
     crissp version            which crissp runs and from where, the project's pin (.mcp.json), the newest on PyPI and
@@ -413,7 +414,7 @@ def split(argv: list[str]) -> tuple[list[str], list[str]]:
 
 def quiet(command: str, root: Path, passed: list[str], env: dict) -> int:
     """The commands that say no versions first: guard (every tool call of an agent: no stderr, no network), approve
-    (F-176: at the product owner's own terminal, it reads /dev/tty) and version (it is the version talk)."""
+    (F-176, F-187: the product owner's yes, its output the question to ask) and version (it is the version talk)."""
     if command == "guard":
         return guard(root)
     if command == "approve":

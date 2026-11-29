@@ -4,10 +4,17 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.4 — 2026-11-29
 
-- **`crissp approve` asks again (F-183).** In 0.2.3 it answered "Not approved" at every real terminal without showing
-  the question: a terminal cannot seek, and opening `/dev/tty` for reading and writing at once failed silently. It now
-  opens the terminal once to ask and once to read, and says on stderr why when there is no terminal. An agent's tool
-  still has none, so it still cannot approve.
+- **`crissp approve` no longer needs a terminal (F-187, D-03).** The agent may run it now: it names one question,
+  which the agent asks with its app's own question tool (Claude Code's AskUserQuestion, Mistral Vibe's
+  ask_user_question), and it approves once you chose **Approve** there. The model writes the question but never the
+  answer: the app records your click in its own session log, and crissp reads it there. The yes holds for exactly the
+  content and the reason it asked about; a "Not approved" for it anywhere, a yes in chat, or a subagent's answer
+  counts for nothing. The agents' guard (Claude Code and Vibe alike) refuses running the gatekeeper by hand and any
+  write into the session logs, and the tripwire files one as a finding. `approvals.json` says how each yes was given
+  (`via`).
+- **At a terminal, `crissp approve` asks again (F-183).** In 0.2.3 it answered "Not approved" at every real terminal
+  without showing the question: a terminal cannot seek, and opening `/dev/tty` for reading and writing at once failed
+  silently. It now opens the terminal once to ask and once to read, and says on stderr why when there is none.
 - **A fresh project starts on the newest Python, 3.15 (F-184).** `crissp init` without `--python` (and `repair`, for
   a project that names none) took the Python that crissp happened to run on, and `uvx` picks the oldest that fits
   (3.12). `--python` still chooses another. A project that already names its Python keeps it.

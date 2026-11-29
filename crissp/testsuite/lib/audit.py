@@ -291,7 +291,7 @@ def vetted(root: Path, path: Path) -> tuple[dict, list[str]]:
         return data, []
     return {"accepted": []}, [
         f"{rel} is not approved as it is now: it accepts nothing until the product owner runs "
-        f'`crissp approve {rel} --why "..."` at a terminal'
+        f'`crissp approve {rel} --why "..."`'
     ]
 
 
