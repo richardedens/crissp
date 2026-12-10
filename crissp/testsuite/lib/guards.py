@@ -367,6 +367,8 @@ ANSWERS = re.compile(
     r"\bcrissp\S*\s+(?:repair|init)\b[^\n;&|]*--yes\b"
 )
 OTHER_CRISSP = re.compile(r"\bcrissp@latest\b")
+NO_VERIFY = re.compile(r"--no-verify\b|\bcommit\s+(?:-\w+\s+)*-\w*n\w*\b|\bHUSKY(?:_SKIP_HOOKS)?=")
+HOOKS_PATH = re.compile(r"(?i)core\.hooksPath")
 # where Claude Code and Vibe keep the sessions, and so the product owner's answers crissp approve reads (F-187); F-196:
 # Claude's memory notes (~/.claude/projects/<project>/memory/) are no session log
 SESSION_LOGS = re.compile(
@@ -453,6 +455,10 @@ def file_verdict(path: str, root: Path) -> tuple[str, str] | None:
     )
 
 
+HOOK_WHY = (
+    "this skips the git hook (--no-verify, -n, core.hooksPath, HUSKY=0): the lint before every commit is never "
+    "skipped. Commit with the hook on and fix what it says; crissp check and CI run the same lint."
+)
 REFUSED = {
     "deletes-data": "this deletes data (volumes or images): only the product owner runs it. Ask them, with what "
     "it deletes; `docker compose down` without -v keeps the data.",
@@ -461,13 +467,15 @@ REFUSED = {
     "forges-answer": LOGS_WHY,
     "engine-by-hand": "this runs crissp's engine by hand: use the crissp tools (run, status, brief, stage, images) "
     "or the crissp command (`crissp check`, `crissp repair`), the version the project pins.",
+    "no-verify": HOOK_WHY,
+    "hooks-path": HOOK_WHY,
 }
 
 
 def shell_verdict(command: str, root: Path) -> tuple[str, str] | None:
     """An agent's shell command: refused when it deletes data, approves a gate, writes the session logs, runs the
-    engine by hand, or writes into what crissp or the product owner owns (F-192, F-196: what it does, read by
-    tricks, never the words it only names)."""
+    engine by hand, skips the git hook (F-191), or writes into what crissp or the product owner owns (F-192, F-196:
+    what it does, read by tricks, never the words it only names)."""
     found = tricks(command, root)
     keys = {key for key, _ in found}
     why = next((why for key, why in REFUSED.items() if key in keys), None)
@@ -969,13 +977,13 @@ def _patched(paths: list[str], cwd: Path) -> list[str]:
     return out
 
 
-def _git_globals(args: list[str]) -> tuple[list[str], bool, list[str]]:
-    """git's -C folders, whether a -c sets something, and the subcommand with its arguments."""
-    dirs, configs = [], False
+def _git_globals(args: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """git's -C folders, what its -c set, and the subcommand with its arguments."""
+    dirs, configs = [], []
     while args and args[0].startswith("-"):
         if args[0] in GIT_GLOBAL and len(args) > 1:
             dirs += [args[1]] if args[0] == "-C" else []
-            configs = configs or args[0] == "-c"
+            configs += [args[1]] if args[0] == "-c" else []
             args = args[2:]
         else:
             args = args[1:]
@@ -1160,7 +1168,53 @@ def _tricks_of(cmd: Command, root: Path, command: str) -> list[tuple[str, str]]:
     runner = cmd.words[: len(cmd.words) - len(cmd.args)]  # the wrappers and the command, not its arguments
     out += [("other-crissp", "")] if any(OTHER_CRISSP.search(w) for w in runner) else []
     out += [("answers-prompts", "")] if _answers(cmd) else []
+    out += [(key, "") for key in _skips_hook(cmd)]
     return out + _writes_of(cmd, root, command)
+
+
+# F-191: what skips the git hook (no-verify) or moves it (hooks-path)
+SKIPS_ON_NO_VERIFY = {"commit", "merge", "push", "am", "rebase", "cherry-pick", "revert", "pull"}
+COMMIT_VALUES = {
+    *("--message", "--file", "--author", "--date", "--template", "--reuse-message", "--reedit-message", "--fixup"),
+    *("--squash", "--cleanup", "--trailer", "--pathspec-from-file"),
+}
+
+
+def _commit_skips(rest: list[str]) -> bool:
+    """git commit's --no-verify or -n, also in a cluster (-nm, -qn); a message (-m -n) is no option."""
+    i = 0
+    while i < len(rest) and rest[i] != "--":
+        a = rest[i]
+        letters = a[1:] if a.startswith("-") and not a.startswith("--") else ""
+        flags = re.split("[mFCct]", letters, maxsplit=1)[0]  # after a letter that takes a value comes its value
+        if a == "--no-verify" or "n" in flags:
+            return True
+        takes_next = a in COMMIT_VALUES or (bool(letters) and len(flags) == len(letters) - 1)
+        i += 2 if takes_next else 1
+    return False
+
+
+def _skips_hook(cmd: Command) -> list[str]:
+    """no-verify (--no-verify, commit -n, HUSKY=0) and hooks-path (core.hooksPath set by -c, git config or the
+    environment)."""
+    env = cmd.env
+    out = ["no-verify"] if env.get("HUSKY") in ("0", "false") or "HUSKY_SKIP_HOOKS" in env else []
+    git_env = " ".join(v for k, v in env.items() if k.startswith("GIT_CONFIG_"))
+    out += ["hooks-path"] if HOOKS_PATH.search(git_env) else []
+    return out + (_git_skips_hook(cmd.args) if cmd.name == "git" else [])
+
+
+def _git_skips_hook(args: list[str]) -> list[str]:
+    _, configs, args = _git_globals(args)
+    sub, rest = (args[0], args[1:]) if args else ("", [])
+    keys = [a.lower() for a in _operands(rest)]
+    setting = (
+        sub == "config" and "core.hookspath" in keys and (len(keys) > 1 or any(a.startswith("--unset") for a in rest))
+    )
+    out = ["hooks-path"] if setting or any(HOOKS_PATH.search(c) for c in configs) else []
+    if sub in SKIPS_ON_NO_VERIFY and ("--no-verify" in rest or (sub == "commit" and _commit_skips(rest))):
+        out.append("no-verify")
+    return out
 
 
 def _writes_of(cmd: Command, root: Path, command: str) -> list[tuple[str, str]]:
@@ -1186,12 +1240,15 @@ LEGACY = (
     ("engine-by-hand", ENGINE_RUN),
     ("answers-prompts", ANSWERS),
     ("other-crissp", OTHER_CRISSP),
+    ("no-verify", NO_VERIFY),
+    ("hooks-path", HOOKS_PATH),
 )
 
 
 def tricks(command: str, root: Path) -> list[tuple[str, str]]:
     """(key, what) for every trick a shell command does, read command by command: writes (a protected path),
-    forges-answer (a session log), deletes-data, approves, engine-by-hand, answers-prompts, other-crissp. A command
+    forges-answer (a session log), deletes-data, approves, engine-by-hand, answers-prompts, other-crissp, no-verify
+    and hooks-path (F-191: the git hook skipped or moved). A command
     crissp cannot read for sure is judged whole, by the patterns."""
     read = commands(command, Path(root))
     if read is None:

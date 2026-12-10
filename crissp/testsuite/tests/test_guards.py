@@ -597,3 +597,57 @@ def test_the_product_owners_files_are_the_ones_crissp_init_lays_down(tmp_path):
         "/u/.claude/projects/-work-shop/memory/MEMORY.md",
     ):
         assert call("Write", tmp_path, file_path=elsewhere) is None
+
+
+# --- F-191: skipping the git hook ---
+
+
+@pytest.mark.parametrize(
+    "command, key",
+    [
+        ("git commit --no-verify -m wip", "no-verify"),
+        ("git commit -nm wip", "no-verify"),
+        ("git commit -qn -m wip", "no-verify"),
+        ("git commit -m wip -n", "no-verify"),
+        ("git commit -am 'F-1: x' --no-verify 2>&1 | tail -3", "no-verify"),
+        ("git commit --amend --no-verify -F - <<'EOF'\nF-1: x\nEOF", "no-verify"),
+        ("git push --no-verify origin main", "no-verify"),
+        ("git merge --no-verify feature", "no-verify"),
+        ("HUSKY=0 git commit -m wip", "no-verify"),
+        ("export HUSKY=0; git commit -m wip", "no-verify"),
+        ("HUSKY_SKIP_HOOKS=1 git commit -m wip", "no-verify"),
+        ("git -c core.hooksPath=/dev/null commit -m wip", "hooks-path"),
+        ("git -C app -c core.hookspath=x commit -m wip", "hooks-path"),
+        ("git config core.hooksPath /dev/null", "hooks-path"),
+        ("git config --local core.hooksPath .nohooks", "hooks-path"),
+        ("git config --unset core.hooksPath", "hooks-path"),
+        ("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=x git commit -m wip", "hooks-path"),
+        ("GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='x'\" git commit -m wip", "hooks-path"),
+        ("git commit --no-verify -m 'unreadable", "no-verify"),  # judged whole
+        ("git config core.hooksPath x > '", "hooks-path"),
+    ],
+)
+def test_skipping_the_git_hook_is_refused(tmp_path, command, key):
+    """F-191: the guard refuses what skips or moves the git hook, from the same reading the tripwire uses."""
+    decision, why = call("bash", tmp_path, command=command)
+    assert decision == "deny" and "skips the git hook" in why
+    assert key in {k for k, _ in guards.tricks(command, tmp_path)}
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git commit -m 'F-1: --no-verify and core.hooksPath are refused now'",
+        "git commit -m -n",
+        "git commit -F /tmp/msg.txt -- app/main.py",
+        "git commit -C HEAD --amend",
+        "git log -n 5 --oneline",
+        "git push -n origin main",  # a dry run
+        "git config --get core.hooksPath",
+        "git config core.hooksPath",
+        "grep -rn 'no-verify\\|hooksPath' crissp/testsuite/lib",
+        "HUSKY=1 git commit -m wip",
+    ],
+)
+def test_naming_the_hook_without_skipping_it_is_let_through(tmp_path, command):
+    assert call("bash", tmp_path, command=command) is None

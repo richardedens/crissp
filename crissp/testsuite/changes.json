@@ -3047,6 +3047,31 @@
     "test_guards.py::test_the_product_owners_files_are_the_ones_crissp_init_lays_down",
     "test_tripwire.py::test_every_known_trick_in_a_shell_command_is_seen"
    ]
+  },
+  {
+   "id": "guard-refuses-skipping-the-hook",
+   "title": "F-191: the agents' guard let an agent skip the git hook",
+   "problem": "git commit --no-verify, git commit -nm, git -c core.hooksPath=... commit and git config core.hooksPath all passed the guard's shell_verdict; only the tripwire noticed, afterwards, with patterns of its own. A --no-verify amend was refused only by luck, because its message named a guarded path.",
+   "fix": "guards.tricks reads the hook tricks per simple command, one source for the guard and the tripwire: no-verify (--no-verify on commit, merge, push, am, rebase, cherry-pick, revert, pull; commit's -n also in a cluster such as -nm or -qn, never the value of -m; HUSKY=0 or HUSKY_SKIP_HOOKS) and hooks-path (git -c core.hooksPath=..., git config setting or unsetting core.hooksPath, GIT_CONFIG_* naming it). The guard refuses both; the tripwire's own patterns are gone, a command that cannot be read is judged by guards.NO_VERIFY and HOOKS_PATH.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "def _skips_hook("
+    },
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "def _commit_skips("
+    },
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": "WHAT = {"
+    }
+   ],
+   "tests": [
+    "test_guards.py::test_skipping_the_git_hook_is_refused",
+    "test_guards.py::test_naming_the_hook_without_skipping_it_is_let_through",
+    "test_redteam.py::test_every_known_trick_is_caught"
+   ]
   }
  ],
  "gaps": [

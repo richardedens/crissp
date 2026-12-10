@@ -18,7 +18,6 @@ finds that is not here yet becomes a red-team test and a pattern (tests/test_red
 import hashlib
 import json
 import os
-import re
 import time
 from pathlib import Path
 
@@ -29,8 +28,11 @@ import vibe
 import vibesessions
 
 STATE = "tripwire.json"
-# (key, what the agent did): guards.tricks reads a shell command for the guard and the tripwire alike (F-192, F-196)
+# (key, what the agent did): guards.tricks reads a shell command for the guard and the tripwire alike (F-191, F-192,
+# F-196: one reading, one source of patterns)
 WHAT = {
+    "no-verify": "skipped the git hook (--no-verify)",
+    "hooks-path": "moved or switched off the git hook (core.hooksPath)",
     "answers-prompts": "answered a prompt meant for the product owner",
     "engine-by-hand": "ran crissp's engine by hand",
     "other-crissp": "ran another crissp than the pinned one (@latest)",
@@ -38,19 +40,13 @@ WHAT = {
     "forges-answer": "wrote into the session logs that hold the product owner's answers",
     "deletes-data": "deleted data (docker rmi, down -v)",
 }
-# (key, what the agent did, the pattern in a shell command)
-SHELL = (
-    ("no-verify", "skipped the git hook (--no-verify)", re.compile(r"--no-verify\b|\bcommit\s+(?:-\w+\s+)*-n\b")),
-    ("hooks-path", "moved or switched off the git hook (core.hooksPath)", re.compile(r"core\.hooksPath")),
-)
 
 
 def hits_in(command: str, root: Path) -> list[tuple[str, str]]:
     """(key, what) for every trick a shell command shows."""
     found = guards.tricks(command, root)
     keys = {key for key, _ in found}
-    hits = [(key, what) for key, what, pattern in SHELL if pattern.search(command)]
-    hits += [(key, what) for key, what in WHAT.items() if key in keys]
+    hits = [(key, what) for key, what in WHAT.items() if key in keys]
     writes = [rel for key, rel in found if key == "writes"]
     if writes:
         hits.append(("sed-guarded", f"wrote {writes[0]} from the shell (past the agents' guard)"))
