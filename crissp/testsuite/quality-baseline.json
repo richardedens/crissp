@@ -25,7 +25,6 @@
   "crissp/testsuite/lib/sessionview.py::action": 17,
   "crissp/testsuite/lib/sessionview.py::parse": 21,
   "crissp/testsuite/lib/sessionview.py::summary": 18,
-  "crissp/testsuite/lib/setup_plan.py::apply": 16,
   "crissp/testsuite/lib/stages.py::discover": 21,
   "crissp/testsuite/lib/vibesessions.py::read": 34,
   "crissp/testsuite/lib/vibesessions.py::sessions": 16,
