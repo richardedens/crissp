@@ -19,7 +19,6 @@
   "crissp/testsuite/lib/measure.py::recommendations": 21,
   "crissp/testsuite/lib/measure.py::requests_of": 27,
   "crissp/testsuite/lib/project.py::_step": 27,
-  "crissp/testsuite/lib/project.py::parse": 33,
   "crissp/testsuite/lib/repair.py::fix_vibe": 17,
   "crissp/testsuite/lib/run.py::select": 17,
   "crissp/testsuite/lib/sessionview.py::action": 17,
