@@ -389,7 +389,8 @@ def test_the_doors_run_check_py_for_their_own_project(tmp_path):
 def test_the_scripts_are_doors_to_check_py():
     for script, command in (("check.sh", "changed"), ("check-all.sh", "all")):
         text = (ROOT / "crissp" / script).read_text()
-        assert f'exec python3 "$ENGINE/testsuite/lib/check.py" {command} "$@"' in text  # the engine: next to the script
+        # the engine: next to the script, on crissp's own Python (F-186)
+        assert f'exec "${{CRISSP_PYTHON:-python3}}" "$ENGINE/testsuite/lib/check.py" {command} "$@"' in text
         assert 'export CRISSP_ROOT="${CRISSP_ROOT:-$(dirname "$ENGINE")}"' in text  # the project: crissp sets it
 
 

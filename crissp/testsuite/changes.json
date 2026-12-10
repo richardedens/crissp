@@ -2990,6 +2990,38 @@
    "tests": [
     "test_licenses.py::test_crissps_own_pinned_tools_are_dev_only_the_products_own_block"
    ]
+  },
+  {
+   "id": "engine-python",
+   "title": "The engine ran on whatever python3 was first on PATH",
+   "problem": "The engine's scripts (check.sh, check-all.sh, run.sh, setup.sh, test.sh, ux.sh, deploy.sh, deploy/check.sh, lint.sh), its step helpers (steps.sh: audit, quality, ruff_check, covered, py) and the git hook started a bare python3, and `uv run` picked a Python of its own: on a Mac whose python3 is older than 3.10 the staged-lint helper (sources.py) failed on a union type hint (F-186).",
+   "fix": "The crissp command, lib/run.py and lib/hook.py pass CRISSP_PYTHON, the Python crissp runs on (sys.executable unless one was given); every engine script, step helper, the git hook and this project's own steps start Python with ${CRISSP_PYTHON:-python3}, and every `uv run` of crissp's own tools gets --python with it. python3 only when nothing said which (a script started by hand).",
+   "sources": [
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": "def engine_env("
+    },
+    {
+     "file": "crissp/testsuite/lib/run.py",
+     "symbol": "def env_for("
+    },
+    {
+     "file": "crissp/testsuite/lib/hook.py",
+     "symbol": "def _each("
+    },
+    {
+     "file": "crissp/testsuite/lib/steps.sh",
+     "symbol": "CRISSP_PYTHON"
+    }
+   ],
+   "tests": [
+    "test_engine_python.py::test_every_engine_script_starts_python_as_crissp_runs",
+    "test_engine_python.py::test_the_steps_helpers_default_to_python3_only_when_crissp_did_not_say",
+    "test_engine_python.py::test_this_projects_own_steps_start_python_as_crissp_runs",
+    "test_engine_python.py::test_a_run_gives_every_step_the_python_it_runs_on",
+    "test_engine_python.py::test_the_hook_gives_every_lint_step_the_python_it_runs_on",
+    "test_cli.py::test_the_engine_is_told_it_runs_as_the_crissp_command"
+   ]
   }
  ],
  "gaps": [

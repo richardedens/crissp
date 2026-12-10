@@ -61,6 +61,7 @@ def env_for(step: dict, root: Path, results: Path) -> dict:
         "BASH_ENV": str(HELPERS),
         "CRISSP_TIMING_DIR": str(results / "timing"),
         "CRISSP_PLUGINS": str(PLUGINS),
+        "CRISSP_PYTHON": os.environ.get("CRISSP_PYTHON") or sys.executable,  # F-186: the helpers run on this Python
     }
     for name, value in (
         ("COVERAGE_SOURCES", ",".join(str(root / s) for s in step["sources"])),

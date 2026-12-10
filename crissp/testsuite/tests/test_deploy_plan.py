@@ -230,7 +230,7 @@ def test_deploy_sh_records_only_after_the_health_checks():
     assert (
         text.index("for service in $PLAN_SERVICES")
         < text.index("for url in $PLAN_HEALTH")
-        < text.index('python3 "$PLAN" record')
+        < text.index('"${CRISSP_PYTHON:-python3}" "$PLAN" record')
     )
 
 

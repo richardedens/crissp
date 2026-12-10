@@ -14,4 +14,4 @@
 set -uo pipefail
 ENGINE="$(cd "$(dirname "$0")" && pwd)"  # the framework: this repository's crissp/, or an installed crissp's engine
 export CRISSP_ROOT="${CRISSP_ROOT:-$(dirname "$ENGINE")}"  # the project: crissp sets it, else the folder above
-exec python3 "$ENGINE/testsuite/lib/check.py" changed "$@"
+exec "${CRISSP_PYTHON:-python3}" "$ENGINE/testsuite/lib/check.py" changed "$@"

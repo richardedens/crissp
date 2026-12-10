@@ -57,7 +57,7 @@
    "key": "package",
    "label": "The package: build, install, init a project, its full run",
    "dir": ".",
-   "run": "uv run --quiet --no-project --with-requirements crissp/testsuite/requirements.txt python -m pytest -q -p no:cacheprovider --junitxml=\"$JUNIT\" crissp/testsuite/package_tests",
+   "run": "uv run --quiet --no-project --python \"$CRISSP_PYTHON\" --with-requirements crissp/testsuite/requirements.txt python -m pytest -q -p no:cacheprovider --junitxml=\"$JUNIT\" crissp/testsuite/package_tests",
    "seconds": 30,
    "tests": [
     "crissp/testsuite/package_tests"
@@ -67,28 +67,28 @@
    "key": "secrets",
    "label": "Secrets in the git history (gitleaks)",
    "dir": "crissp/testsuite",
-   "run": "python3 lib/audit.py secrets",
+   "run": "\"$CRISSP_PYTHON\" lib/audit.py secrets",
    "seconds": 5
   },
   {
    "key": "sast",
    "label": "Unsafe code (Semgrep with crissp's rules, and the rules' own tests)",
    "dir": "crissp/testsuite",
-   "run": "python3 lib/audit.py rules && python3 lib/audit.py sast",
+   "run": "\"$CRISSP_PYTHON\" lib/audit.py rules && \"$CRISSP_PYTHON\" lib/audit.py sast",
    "seconds": 15
   },
   {
    "key": "quality",
    "label": "Code quality: complexity and duplication may only get better (lizard)",
    "dir": "crissp/testsuite",
-   "run": "python3 lib/quality.py",
+   "run": "\"$CRISSP_PYTHON\" lib/quality.py",
    "seconds": 5
   },
   {
    "key": "audit",
    "label": "CVE audit of the pinned test tools (pip-audit)",
    "dir": "crissp/testsuite",
-   "run": "python3 lib/audit.py run",
+   "run": "\"$CRISSP_PYTHON\" lib/audit.py run",
    "seconds": 60,
    "full_only": true
   },
@@ -96,7 +96,7 @@
    "key": "licenses",
    "label": "Licences of the pinned tools, and their SBOM (CycloneDX)",
    "dir": "crissp/testsuite",
-   "run": "python3 lib/audit.py licenses",
+   "run": "\"$CRISSP_PYTHON\" lib/audit.py licenses",
    "seconds": 30,
    "full_only": true
   }

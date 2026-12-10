@@ -200,7 +200,10 @@ def test_the_command_line_plans_applies_and_refuses(shop, capsys):
 
 def test_setup_sh_is_a_door_to_setup_plan():
     text = (LIB.parent / "setup.sh").read_text()
-    assert 'exec python3 "$SUITE/lib/setup_plan.py" apply' in text and 'export CRISSP_ROOT="${CRISSP_ROOT:-' in text
+    assert (
+        'exec "${CRISSP_PYTHON:-python3}" "$SUITE/lib/setup_plan.py" apply' in text
+        and 'export CRISSP_ROOT="${CRISSP_ROOT:-' in text
+    )
 
 
 def test_run_as_a_script_it_says_how_to_use_it(monkeypatch):

@@ -234,12 +234,15 @@ def test_without_py_it_runs_the_pinned_tools_with_uv(tmp_path):
         check=False,
         env={"PATH": f"{bin_}:/usr/bin:/bin", "BASH_ENV": str(LIB / "steps.sh"), "TOOLS": "/t/req.txt"},
     )
-    assert done.stdout == "uv run --quiet --no-project --with-requirements /t/req.txt python -m coverage --version\n"
+    assert (
+        done.stdout
+        == "uv run --quiet --no-project --python python3 --with-requirements /t/req.txt python -m coverage --version\n"
+    )
 
 
 def test_run_sh_is_a_door_to_run_py_after_setup():
     text = (LIB.parent / "run.sh").read_text()
-    assert '"$SUITE/setup.sh" || exit 1' in text and 'exec python3 "$SUITE/lib/run.py" "$@"' in text
+    assert '"$SUITE/setup.sh" || exit 1' in text and 'exec "${CRISSP_PYTHON:-python3}" "$SUITE/lib/run.py" "$@"' in text
     assert 'export CRISSP_ROOT="${CRISSP_ROOT:-' in text
 
 

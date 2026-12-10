@@ -552,7 +552,7 @@ def test_the_command_line_runs_each_scan_into_its_own_results(repo, monkeypatch,
 def test_this_repository_scans_its_history_for_secrets():
     conf = audit.project.load(LIB.parents[2])
     step = next(s for s in conf["steps"] if s["key"] == "secrets")
-    assert step["run"] == "python3 lib/audit.py secrets" and not step["full_only"]
+    assert step["run"] == '"$CRISSP_PYTHON" lib/audit.py secrets' and not step["full_only"]
 
 
 # SAST (E6-F3-01): the pinned Semgrep with crissp's rules (crissp/testsuite/sast) and the project's own.
@@ -680,7 +680,7 @@ def test_the_sast_command_line_writes_its_results(repo, monkeypatch):
 def test_this_repository_scans_its_own_code_and_tests_its_rules():
     conf = audit.project.load(LIB.parents[2])
     step = next(s for s in conf["steps"] if s["key"] == "sast")
-    assert step["run"] == "python3 lib/audit.py rules && python3 lib/audit.py sast"
+    assert step["run"] == '"$CRISSP_PYTHON" lib/audit.py rules && "$CRISSP_PYTHON" lib/audit.py sast'
     assert conf["audit"]["sast"] == ["src", "crissp", "site"]
 
 

@@ -8,4 +8,4 @@ set -uo pipefail
 SUITE="$(cd "$(dirname "$0")" && pwd)"
 export CRISSP_ROOT="${CRISSP_ROOT:-$(dirname "$(dirname "$SUITE")")}"
 "$SUITE/setup.sh" || exit 1
-exec python3 "$SUITE/lib/run.py" "$@"
+exec "${CRISSP_PYTHON:-python3}" "$SUITE/lib/run.py" "$@"

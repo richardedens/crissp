@@ -332,6 +332,7 @@ def engine_env(root: Path, env: dict) -> dict:
         "CRISSP_COMMAND": "crissp",  # the guards then name `crissp …` (F-04)
         "CRISSP_VERSION": __version__,  # crissp repair moves the .mcp.json pin to this version (F-20)
         "PATH": os.pathsep.join([str(Path(sys.executable).parent), env.get("PATH", "")]),
+        "CRISSP_PYTHON": sys.executable,  # F-186: the engine's helpers run on this Python, not on what uv or PATH finds
     }
 
 

@@ -18,6 +18,6 @@ case "${1:-}" in
   "") exec "$ENGINE/test.sh" --ux ;;
   --list|--status|--shoot|--map|--discover|--round|--propose)
     cmd=${1#--}; shift
-    exec python3 -I "$ENGINE/uxsuite/cli.py" "$cmd" "$@" ;;
+    exec "${CRISSP_PYTHON:-python3}" -I "$ENGINE/uxsuite/cli.py" "$cmd" "$@" ;;
   *) sed -n '4,11p' "$0" | sed 's/^# //' >&2; exit 2 ;;
 esac
