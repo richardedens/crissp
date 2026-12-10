@@ -158,6 +158,37 @@ def stamp(app: Path, root: Path) -> None:
     (app / ".venv" / STAMP).write_text(fingerprint(app, root) + "\n")
 
 
+def said(state: str, want: str | None) -> str:
+    """What setup did to a venv, in its own line."""
+    if state == "stale":
+        return "updated (its requirements changed)"
+    return f"made anew ({state})" + (f" with Python {want}" if want else "")
+
+
+def make_venv(app: Path, root: Path, state: str, python: str, want: str | None, sh, find) -> str | None:
+    """A venv made anew (with Python <want> when the project names one, F-206) or updated; why not, or None."""
+    target = app.relative_to(root)
+    if state != "stale":
+        if want:  # F-206: the product's Python, never the one crissp runs on
+            python = find(want) or ""
+            if not python:
+                return (
+                    f"Python {want} (suites.json python) is not on this machine and uv could not install it "
+                    f"(network? try: uv python install {want})"
+                )
+        shutil.rmtree(app / ".venv", ignore_errors=True)
+        if not sh([python, "-m", "venv", str(app / ".venv")], app):
+            return f"could not make {target}/.venv ({python} -m venv)"
+    pip = [str(app / ".venv" / "bin" / "python"), "-m", "pip", "install", "-q", "--disable-pip-version-check"]
+    if not sh([*pip, "-r", "requirements-dev.txt"], app):
+        return (
+            f"could not install {target}/requirements-dev.txt (network? try: cd {target} && "
+            ".venv/bin/pip install -r requirements-dev.txt)"
+        )
+    stamp(app, root)
+    return None
+
+
 def apply(
     root: Path,
     conf: dict,
@@ -173,7 +204,6 @@ def apply(
     """Install what plan() says is missing; 0 when everything is in place now, 1 with how to fix it when not."""
     out, err = out or sys.stdout, err or sys.stderr
     python = python or os.environ.get("CRISSP_PYTHON") or sys.executable
-    want = conf.get("python")
     log = project.results(root) / "setup.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("")
@@ -202,47 +232,17 @@ def apply(
             )
         if what == "need":
             return fail(f"{target} is missing: {state}")
-        app = root / target
         if what == "venv":
-            if state != "stale":
-                if want:  # F-206: the product's Python, never the one crissp runs on
-                    python = find(want, uv_path(which, brew)) or ""
-                    if not python:
-                        return fail(
-                            f"Python {want} (suites.json python) is not on this machine and uv could not install it "
-                            f"(network? try: uv python install {want})"
-                        )
-                shutil.rmtree(app / ".venv", ignore_errors=True)
-                if not sh([python, "-m", "venv", str(app / ".venv")], app):
-                    return fail(f"could not make {target}/.venv ({python} -m venv)")
-            if not sh(
-                [
-                    str(app / ".venv" / "bin" / "python"),
-                    "-m",
-                    "pip",
-                    "install",
-                    "-q",
-                    "--disable-pip-version-check",
-                    "-r",
-                    "requirements-dev.txt",
-                ],
-                app,
-            ):
-                return fail(
-                    f"could not install {target}/requirements-dev.txt (network? try: cd {target} && "
-                    ".venv/bin/pip install -r requirements-dev.txt)"
-                )
-            stamp(app, root)
-            print(
-                f"setup: {target}/.venv "
-                + ("updated (its requirements changed)" if state == "stale" else f"made anew ({state})")
-                + (f" with Python {want}" if want and state != "stale" else ""),
-                file=out,
+            why = make_venv(
+                root / target, root, state, python, conf.get("python"), sh, lambda w: find(w, uv_path(which, brew))
             )
+            if why:
+                return fail(why)
+            print(f"setup: {target}/.venv {said(state, conf.get('python'))}", file=out)
         else:  # npm
             if which("npm") is None:
                 return fail("npm is missing. Install Node.js: brew install node")
-            if not sh(["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"], app):
+            if not sh(["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"], root / target):
                 return fail(f"npm ci failed in {target} (network? try: cd {target} && npm ci)")
             print(f"setup: {target}/node_modules installed (npm ci: {state})", file=out)
     return 0
