@@ -2,8 +2,9 @@
 
 What drives a gate (a lint or test configuration, an ignore or allow list of a scanner, an accepted risk, a baseline,
 crissp's configuration, the CI workflow, the git hook, the agents' guard) may change only with the product owner's
-approval, and so may a new suppression comment in any file (noqa, nosec, eslint-disable, @ts-ignore, pragma: no
-cover ...). A baseline may always get stricter (fewer findings, more coverage), never looser.
+approval, and so may a new suppression comment in any code or configuration file (noqa, nosec, eslint-disable,
+@ts-ignore, pragma: no cover ...); a document (Markdown, text) or the backlog that names one in a sentence is prose,
+never a suppression (F-198). A baseline may always get stricter (fewer findings, more coverage), never looser.
 
     crissp approve <file>... --why "..."   records the approval of each file's content as it is now
                                            (crissp/testsuite/approvals.json: file, sha256, why, by, at, via), once the
@@ -11,6 +12,12 @@ cover ...). A baseline may always get stricter (fewer findings, more coverage), 
                                            Vibe: lib/asked.py, F-187; the app writes that answer, never the model), or
                                            typed approve at a terminal (/dev/tty). An agent may run it: it then says the
                                            one question to ask. An approval holds for that content and reason only.
+    crissp approve <file>... --why "..." --by "Name <email>" --via <platform> --answer <signed answer>
+                                           the same yes, given on a platform the project trusts and signed there
+                                           (F-203): lib/approvers.py checks it against the key approvers.json trusts
+                                           for that platform as committed, then it is recorded
+    baseline(root, token, before, trust)   crissp init --baseline: a new project's starting gates, signed by a platform
+                                           the project trusts (--trust <via>=<key>), before its first commit
     check(root, changes)                   what stops a commit (the staged changes: lib/hook.py) or crissp check (every
                                            commit since the last green one: lib/check.py)
 
@@ -31,9 +38,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import approvers  # F-203: the product owner's yes, signed by a platform the project trusts
 import asked  # F-187: the product owner's yes in their agent's own question
+import signed  # F-203: a baseline a trusted platform signed (Ed25519, standard library)
 
 APPROVALS = "crissp/testsuite/approvals.json"
+APPROVERS = approvers.APPROVERS  # the keys of the platforms the project trusts: {"approvers": [{"via", "key"}]}
 # (pattern, the gate it drives); fnmatch over the project path, "*" crosses folders
 GATES = (
     ("pyproject.toml", "ruff, pytest and coverage settings"),
@@ -62,6 +72,7 @@ GATES = (
     ("crissp/testsuite/accepted-risks.json", "the CVE audit (accepted risks)"),
     ("crissp/testsuite/lint-exceptions.json", "the lint (its exceptions)"),
     ("crissp/testsuite/suites.json", "every step crissp runs"),
+    (APPROVERS, "who may approve from another platform"),
     ("crissp/testsuite/zap/*", "the scan of the running app (ZAP rules)"),
     (".github/workflows/*", "the CI"),
     (".gitlab-ci.yml", "the CI"),
@@ -83,10 +94,21 @@ SUPPRESS = re.compile(
     r"\b(?:istanbul|c8|v8)\s+ignore\b|\bNOLINT\b",
     re.IGNORECASE,
 )
+# F-198: prose never suppresses a scan or drives a gate: a document or the backlog that names noqa or nosemgrep in a
+# sentence (a decision against them) is no suppression; code and configuration stay held
+PROSE = (".md", ".markdown", ".mdown", ".rst", ".adoc", ".txt")
+BACKLOG = "crissp/backlog/"
+
+
+def prose(rel: str) -> bool:
+    """A document or the backlog: read by people, never by a lint, a test or a scan."""
+    return rel.startswith(BACKLOG) or rel.lower().endswith(PROSE)
 
 
 def gate_of(rel: str) -> str | None:
     """The gate a file drives, or None."""
+    if prose(rel):
+        return None
     if rel in BASELINES:
         return "a baseline (it may only get stricter)"
     return next((gate for pattern, gate in GATES if fnmatch.fnmatchcase(rel, pattern)), None)
@@ -173,7 +195,7 @@ def check(root: Path, changes: list[tuple[str, bytes | None, bytes | None]]) -> 
         gate = gate_of(rel)
         if rel in BASELINES and stricter(rel, old, new):
             continue
-        more = added_suppressions(old, new) if new is not None else []
+        more = added_suppressions(old, new) if new is not None and not prose(rel) else []
         if (gate is None and not more) or approved(root, rel, new):
             continue
         what = f"{rel} {'changed' if new is not None else 'removed'}" + (f" ({gate})" if gate else "")
@@ -252,15 +274,19 @@ def vouch(root: Path, before: dict[str, bytes], by: str, now=None) -> list[str]:
     return mine
 
 
-def record(root: Path, files: list[tuple[str, bytes | None]], why: str, by: str, now=None, via=None) -> list[dict]:
+def record(
+    root: Path, files: list[tuple[str, bytes | None]], why: str, by: str, now=None, via=None, extra=None
+) -> list[dict]:
     """The approvals of these contents (None: the file's removal), one per file: the newest; `via` says where the
-    product owner said yes (their terminal, Claude Code's or Vibe's question)."""
+    product owner said yes (their terminal, Claude Code's or Vibe's question, a platform); `extra` what each also
+    keeps (a baseline's signed token)."""
     when = (now or datetime.datetime.now)()
     at = (when if when.tzinfo else when.astimezone()).isoformat(timespec="seconds")  # F-185: a given zone stays
     names = {rel for rel, _ in files}
     new = [
         {"file": rel, "sha256": sha(data) if data is not None else "", "why": why, "by": by, "at": at}
         | ({"via": via} if via else {})
+        | (extra or {})
         for rel, data in files
     ]
     target = Path(root) / APPROVALS
@@ -268,6 +294,112 @@ def record(root: Path, files: list[tuple[str, bytes | None]], why: str, by: str,
     kept = [a for a in approvals(root) if a.get("file") not in names]
     target.write_text(json.dumps({"approvals": kept + new}, indent=1, ensure_ascii=False) + "\n")
     return new
+
+
+# --- F-203: a new project's starting gates (crissp init --baseline), signed by a platform it trusts ---
+
+BASELINE_KEYS = {"at", "baseline", "by", "files", "via"}
+SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def trusted(root: Path) -> list[tuple[str, str]]:
+    """(platform, key) for every platform approvers.json trusts, as it is now ([]: none, or not readable)."""
+    try:
+        data = (Path(root) / APPROVERS).read_bytes()
+    except OSError:
+        return []
+    return approvers.entries(data)
+
+
+def _baseline_trust(root: Path, trust: tuple[str, str] | None) -> tuple[list[tuple[str, str]], str]:
+    """The (platform, key) pairs to check a baseline with: the one --trust gives (refused when approvers.json trusts
+    another key for that platform), else every one approvers.json trusts; or ([], why not)."""
+    have = trusted(root)
+    if trust:
+        via, key = trust
+        theirs = [k for v, k in have if v == via]
+        if theirs and key not in theirs:
+            return [], f"another {via} key than the one this project trusts ({APPROVERS})"
+        have = [trust]
+    keys = [(via, key) for via, key in have if signed.key_bytes(key) is not None]
+    if not keys:
+        return [], f"no platform key to check the baseline with (--trust <via>=<key>, or {APPROVERS})"
+    return keys, ""
+
+
+def _baseline_payload(token: str, keys: list[tuple[str, str]], repository: str) -> tuple[dict | None, str]:
+    """The payload when a trusted platform's key signed exactly a baseline of this repository, else (None, why)."""
+    via, payload = next(((v, p) for v, k in keys if (p := signed.read(token, k)) is not None), ("", None))
+    if payload is None:
+        names = ", ".join(sorted({v for v, _ in keys}))
+        return None, f"the baseline is not signed by the key this project trusts for {names} (unsigned, changed or " + (
+            "another key)"
+        )
+    files, by = payload.get("files"), payload.get("by")
+    try:
+        at = datetime.datetime.fromisoformat(str(payload.get("at")))
+    except ValueError:
+        at = None
+    if (
+        set(payload) != BASELINE_KEYS
+        or payload["via"] != via
+        or not (isinstance(by, str) and by.strip())
+        or at is None
+        or not (isinstance(files, dict) and files)
+    ):
+        return None, f"this is not a baseline (at, baseline, by, files and via {via}, nothing else)"
+    if payload["baseline"] != repository:
+        return None, f"a baseline of {payload['baseline']}, not of {repository}"
+    return payload, ""
+
+
+def _not_signed(payload: dict, before: dict[str, bytes]) -> list[str]:
+    """Each file of the baseline that is no gate file, or whose content now is not the one the platform signed."""
+    return [
+        f"{rel}: no gate file" if not gate_of(rel) else f"{rel}: not the content {payload['via']} signed"
+        for rel, digest in sorted(payload["files"].items())
+        if not gate_of(rel) or not SHA256.fullmatch(str(digest)) or rel not in before or sha(before[rel]) != digest
+    ]
+
+
+def _trust(root: Path, via: str, key: str) -> None:
+    """approvers.json trusts this platform's key (added to what it trusts already)."""
+    have = trusted(root)
+    if (via, key) in have:
+        return
+    target = Path(root) / APPROVERS
+    target.parent.mkdir(parents=True, exist_ok=True)
+    entries = [{"via": v, "key": k} for v, k in [*have, (via, key)]]
+    target.write_text(json.dumps({"approvers": entries}, indent=1) + "\n")
+
+
+def baseline(root: Path, token: str, before: dict[str, bytes], trust: tuple[str, str] | None, out=sys.stdout) -> int:
+    """crissp init --baseline: record a new project's gate files as its starting gates, when a platform the project
+    trusts signed exactly these contents for the person who created the project (by), with its key in approvers.json
+    or the one --trust <via>=<key> gave (which crissp then writes there). Only before the first commit: after it, a
+    change to a gate is `crissp approve`. Refused (2, nothing written): unsigned, changed, another key, another
+    repository, a file that is no gate or not the content signed."""
+    root = Path(root)
+    payload, why, keys = None, "this repository already has commits; a baseline is a new project's starting gates", []
+    if _git(root, "rev-parse", "--verify", "-q", "HEAD").returncode != 0:
+        keys, why = _baseline_trust(root, trust)
+        if keys:
+            payload, why = _baseline_payload(token, keys, root.name)
+        wrong = _not_signed(payload, before) if payload else []
+        if wrong:
+            payload, why = None, "; ".join(wrong)
+    if payload is None:
+        print(f"Not recorded: {why}.", file=out)
+        return 2
+    via = payload["via"]
+    _trust(root, via, next(k for v, k in keys if v == via))
+    why = f"the starting gates of {root.name}, signed by {via} for {payload['by']}"
+    at = datetime.datetime.fromisoformat(payload["at"])
+    files = [(rel, before[rel]) for rel in sorted(payload["files"])]
+    record(root, files, why, payload["by"], lambda: at, f"{via} (signed baseline)", {"signed": token.strip()})
+    for rel, _ in files:
+        print(f"baseline: {rel} ({why})", file=out)
+    return 0
 
 
 # --- crissp approve ---
@@ -291,12 +423,14 @@ def who(root: Path) -> str:
     return done.stdout.strip() or os.environ.get("USER", "") or "the product owner"
 
 
-def approve(root: Path, files: list[str], why: str, ask=tty_yes, now=None, out=sys.stdout) -> int:
-    """Record the product owner's approval of each file's content as it is now: their "Approve" to the one question,
-    asked in their agent's own app (Claude Code, Vibe: lib/asked.py, F-187), else typed at their terminal."""
-    if not files or not why.strip():
-        print('usage: crissp approve <file>... --why "why the gate may change"', file=out)
-        return 2
+PLATFORM = ("by", "via", "answer")
+USAGE = (
+    'usage: crissp approve <file>... --why "why the gate may change" '
+    '[--by "Name <email>" --via <platform> --answer <its signed answer>]'
+)
+
+
+def _project_files(root: Path, files: list[str], out) -> list[tuple[str, Path]] | None:
     rels = []
     for name in files:
         path = (Path(root) / name).resolve()
@@ -304,9 +438,32 @@ def approve(root: Path, files: list[str], why: str, ask=tty_yes, now=None, out=s
             rels.append((str(path.relative_to(Path(root).resolve())), path))
         except ValueError:
             print(f"{name} is not in this project", file=out)
-            return 2
-    why = why.strip()
-    contents = [(rel, p.read_bytes() if p.exists() else None) for rel, p in rels]
+            return None
+    return rels
+
+
+def platform_yes(root: Path, contents: list[tuple[str, bytes | None]], why: str, platform: dict, now, out):
+    """F-203: the product owner's yes given on a platform the project trusts (lib/approvers.py): its signed answer is
+    checked against approvers.json as committed and approved, then recorded like any approval (by the person, via the
+    platform, at the time of their yes); None, with one sentence, when it approves nothing."""
+    trust = approvers.committed(root)
+    try:
+        if trust is not None and not approved(root, APPROVERS, trust):
+            raise approvers.RefusedError(
+                f"{APPROVERS} as committed is not approved by the product owner: no approver is trusted yet."
+            )
+        current = (now or (lambda: datetime.datetime.now(datetime.UTC)))()
+        at = approvers.verify(
+            trust, contents, why, platform["by"], platform["via"], platform["answer"], current.astimezone()
+        )
+    except approvers.RefusedError as e:
+        print(f"Not approved: {e}", file=out)
+        return None
+    return record(root, contents, why, platform["by"], lambda: at, platform["via"])
+
+
+def _asked(root: Path, rels, contents, why: str, ask, now, out) -> list[dict] | None:
+    """The yes in the agent's own question (F-187), else at the terminal: recorded, or None with the question."""
     asking = asked.question(contents, why)
     via = asked.answered(root, contents, why)
     if via is None and ask(f"{asking}\nType approve: "):
@@ -314,25 +471,51 @@ def approve(root: Path, files: list[str], why: str, ask=tty_yes, now=None, out=s
     if via is None:
         again = "crissp approve " + " ".join(shlex.quote(rel) for rel, _ in rels) + " --why " + shlex.quote(why)
         print(asked.how_to_ask(asking, again), file=out)
+        return None
+    return record(root, contents, why, who(root), now, via)
+
+
+def approve(
+    root: Path, files: list[str], why: str, ask=tty_yes, now=None, out=sys.stdout, platform: dict | None = None
+) -> int:
+    """Record the product owner's approval of each file's content as it is now: their "Approve" to the one question,
+    asked in their agent's own app (Claude Code, Vibe: lib/asked.py, F-187), else typed at their terminal, or given on
+    a platform the project trusts (platform: by, via and its signed answer: lib/approvers.py, F-203)."""
+    if not files or not why.strip() or (platform is not None and not all(platform.get(k) for k in PLATFORM)):
+        print(USAGE, file=out)
+        return 2
+    rels = _project_files(root, files, out)
+    if rels is None:
+        return 2
+    why = why.strip()
+    contents = [(rel, p.read_bytes() if p.exists() else None) for rel, p in rels]
+    if platform is not None:
+        new = platform_yes(root, contents, why, platform, now, out)
+    else:
+        new = _asked(root, rels, contents, why, ask, now, out)
+    if new is None:
         return 1
-    by = who(root)
-    new = record(root, contents, why, by, now, via)
     for a in new:
-        print(f"approved {a['file']} ({a['sha256'][:12] or 'removed'}) by {by} ({via}): {a['why']}", file=out)
+        print(f"approved {a['file']} ({a['sha256'][:12] or 'removed'}) by {a['by']} ({a['via']}): {a['why']}", file=out)
     print(f"Commit {APPROVALS} with the change.", file=out)
     return 0
 
 
-def main(argv: list[str], root: Path | None = None) -> int:  # crissp approve <file>... --why "..."
+OPTIONS = ("--why", "--by", "--via", "--answer")
+
+
+def main(argv: list[str], root: Path | None = None) -> int:
+    """crissp approve <file>... --why "..." [--by "Name <email>" --via <platform> --answer <signed answer>]"""
     root = Path(root or os.environ.get("CRISSP_ROOT") or os.getcwd()).resolve()
-    why, files, i = "", [], 0
+    given, files, i = {}, [], 0
     while i < len(argv):
-        if argv[i] == "--why" and i + 1 < len(argv):
-            why, i = argv[i + 1], i + 2
+        if argv[i] in OPTIONS and i + 1 < len(argv):
+            given[argv[i][2:]], i = argv[i + 1], i + 2
             continue
         files.append(argv[i])
         i += 1
-    return approve(root, files, why)
+    why = given.pop("why", "")
+    return approve(root, files, why, platform=given) if given else approve(root, files, why)
 
 
 if __name__ == "__main__":  # pragma: no cover - run by the crissp command (crissp approve); main() is tested

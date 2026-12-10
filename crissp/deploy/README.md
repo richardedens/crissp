@@ -24,7 +24,7 @@ generic Helm chart, the Terraform for the cluster side, the product's deploy set
    | `product` | The product's name: labels, messages |
    | `compose.file`, `compose.services` | The local Docker Compose stack: each service with the paths that go into its image (`inputs`: an exact path, a folder ending in `/`, or a glob) and the ones that do not (`exclude`). No compose file: `crissp/deploy.sh` says there is nothing to deploy locally |
    | `compose.url`, `compose.port`, `compose.health` | Where the local stack answers (`{port}` from the setting in `.env` or the default) and the paths checked after a rebuild |
-   | `cluster.chart`, `cluster.release` | The chart (`crissp/deploy/helm/app`) and the Helm release name |
+   | `cluster.chart`, `cluster.release` | The chart (`crissp/deploy/helm/app`, crissp's; a chart of the product's own: its own folder, e.g. `deploy/helm/<product>`) and the Helm release name |
    | `cluster.namespace`, `cluster.kubeContext` | Where it goes. The context is required: a deploy never goes to whatever cluster happens to be current |
    | `cluster.kubeconfig` | A kubeconfig path relative to the repository; empty: `KUBECONFIG`, else `~/.kube/config` |
    | `cluster.domains` | `primary` (the address) and `redirects` (other domains, sent there with a 301) |
@@ -40,6 +40,10 @@ generic Helm chart, the Terraform for the cluster side, the product's deploy set
    image (`.gitignore`: `.env.*`; every `.dockerignore`). Secrets only reach the cluster through a private values file.
 3. **Adapt the chart's values** in `helm/app/values.yaml` where the product differs (ports, health paths, the user
    its images run as, the writable folders, resources, the backend's way out).
+   The chart's `templates/` are crissp's: the commit guard refuses an edit, and `crissp repair` never overwrites or
+   moves templates that differ, it names them under "Needs you". A product that needs its own templates copies the
+   chart into a folder of its own (e.g. `deploy/helm/<product>`) and points `cluster.chart` at it; crissp then leaves
+   `crissp/deploy/helm/app` alone.
 4. **Prove it**: `crissp/deploy/check.sh`, then `crissp/deploy.sh --cluster-plan`.
 
 ## What `crissp/deploy.sh` does

@@ -82,6 +82,8 @@ TEMPLATE = ENGINE / "template"
 SUITES = Path("crissp/testsuite/suites.json")
 TEAM = Path("crissp/uxsuite/team.json")
 CHANGES = Path("crissp/testsuite/changes.json")
+DEPLOY = "crissp/deploy/deploy.json"
+CHART = "crissp/deploy/helm/app/"  # crissp's chart; a product's own is elsewhere, named by deploy.json cluster.chart
 OLD_URL = "http://127.0.0.1:5173"
 OLD_KEYS = {"unit", "lint"}
 RENAMED = {"unit": "backend", "lint": "backend-lint"}  # a project's own path rule follows its step to the new name
@@ -705,23 +707,55 @@ def find(root: Path, version: str | None = None, home: Path | None = None) -> li
     ]
 
 
+def drifted(root: Path) -> list[str]:
+    """guards.drift, without what crissp-md, agents and git-hook put back; "<file> (changed|added)" each."""
+    own = ("crissp/CRISSP.md", ".githooks/pre-commit", SKILL)
+    return [f for f in guards.drift(root, ENGINE) if not f.startswith(own)] if brought_in(root) else []
+
+
 def fix_engine(root: Path) -> Repair | None:
-    """F-171: a crissp-owned file a hand (an agent) changed: crissp's own copy back; a file crissp's chart does not
-    have is moved aside (crissp/not-crissp/), never deleted."""
-    own = ("crissp/CRISSP.md", ".githooks/pre-commit", SKILL)  # crissp-md, agents and git-hook put these back
-    found = (
-        [f for f in guards.drift(root, ENGINE) if not f.startswith(tuple(str(o) for o in own))]
-        if brought_in(root)
-        else []
-    )
+    """F-171: a crissp-owned file a hand (an agent) changed: crissp's own copy back. F-199: never the chart's
+    templates: a chart that differs from crissp's is the product's (chart_needs says so), never overwritten or moved."""
+    # an added file (one crissp has not) is never moved: only the chart's folder has those
+    found = [f for f in drifted(root) if not f.startswith(CHART) and f.endswith(" (changed)")]
     if not found:
         return None
+    theirs = dict(guards.owned(root, ENGINE))
+
+    def do() -> None:
+        for rel in (f.removesuffix(" (changed)") for f in found):
+            shutil.copyfile(theirs[rel], root / rel)
+            shutil.copymode(theirs[rel], root / rel)
+
     return Repair(
         "engine",
         f"crissp's own files changed by hand: {', '.join(found)} → crissp's own again (the product's settings go in "
         "deploy.json, values.yaml and suites.json)",
-        lambda: guards.restore(root, ENGINE),
+        do,
     )
+
+
+def deployed_chart(root: Path) -> str:
+    """deploy.json's cluster.chart, as a project path (crissp's chart when it names none)."""
+    data = read(root / DEPLOY) or {}
+    cluster = data.get("cluster") if isinstance(data.get("cluster"), dict) else {}
+    chart = str(cluster.get("chart") or "").strip().removeprefix("./").rstrip("/")
+    return chart or CHART.removesuffix("/")
+
+
+def chart_needs(root: Path) -> list[str]:
+    """F-199: crissp's chart with templates that are not crissp's: the product's work, said and left alone. A chart
+    deploy.json's cluster.chart does not deploy is not looked at."""
+    if deployed_chart(root) != CHART.removesuffix("/"):
+        return []
+    found = [f for f in drifted(root) if f.startswith(CHART)]
+    if not found:
+        return []
+    return [
+        f"{CHART}templates differ from crissp's chart: {', '.join(found)}; crissp repair leaves them. Settings go in "
+        f"{CHART}values.yaml and {DEPLOY}; a chart of the product's own goes in its own folder (e.g. "
+        "deploy/helm/<product>) with cluster.chart in deploy.json pointing at it, and crissp's templates back"
+    ]
 
 
 def fix_image_policy(root: Path) -> Repair | None:
@@ -823,6 +857,7 @@ def needs(root: Path) -> list[str]:
     out += python_needs(root)
     if brought_in(root):
         out += level.overlaps(root)  # F-162
+    out += chart_needs(root)  # F-199
     if not committed(root):
         out.append("no commit yet: the checks test what is committed; review the diff and commit")
     if not is_engine(root) and not (root / "docker-compose.yml").exists():

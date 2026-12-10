@@ -2586,7 +2586,7 @@
    "tests": [
     "test_guards.py::test_a_hand_edit_of_crissps_own_files_is_named_and_put_back",
     "test_guards.py::test_a_project_without_the_chart_and_the_engine_itself_have_nothing_to_drift",
-    "test_repair.py::test_a_crissp_file_changed_by_hand_is_crissps_own_again_and_an_added_one_moved_aside"
+    "test_repair.py::test_a_crissp_file_changed_by_hand_is_crissps_own_again"
    ]
   },
   {
@@ -3132,6 +3132,77 @@
    "tests": [
     "test_pin.py::test_pins_that_disagree_are_listed_per_file_with_the_repair_to_run",
     "test_hook.py::test_another_crissp_on_path_than_the_pin_is_said_not_skipped_silently"
+   ]
+  },
+  {
+   "id": "gatekeep-prose",
+   "title": "F-198: a document that names a suppression needed an approval",
+   "problem": "The suppression scan read every file: a FINDINGS.md or DECISIONS.md that wrote \"never nosemgrep, never noqa\" needed crissp approve, bound to its sha256, so every later backlog edit needed a new one; a README in .github/workflows or .githooks counted as a gate file.",
+   "fix": "Prose never suppresses a scan or drives a gate: Markdown, reStructuredText, AsciiDoc and text files, and crissp/backlog/, are left out of the suppression scan and of gate_of; code and configuration stay held.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def prose("
+    }
+   ],
+   "tests": [
+    "test_gatekeep.py::test_prose_that_names_a_suppression_is_no_suppression"
+   ]
+  },
+  {
+   "id": "repair-leaves-a-products-chart",
+   "title": "F-199: crissp repair overwrote a product's own Helm chart",
+   "problem": "crissp repair --yes put the generic chart back over crissp/deploy/helm/app/templates and moved the product's own templates into crissp/not-crissp/: a product's chart was replaced by crissp's.",
+   "fix": "repair never overwrites or moves a chart's templates: when crissp's chart is the one deploy.json cluster.chart deploys and its templates differ from crissp's, it says so under Needs you (a chart of the product's own goes in its own folder, named by cluster.chart); a chart elsewhere leaves crissp/deploy/helm/app out of it. Documented in crissp/deploy/README.md and the template's agreement.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": "def chart_needs("
+    },
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": "def fix_engine("
+    }
+   ],
+   "tests": [
+    "test_repair.py::test_repair_never_overwrites_or_moves_a_products_chart",
+    "test_repair.py::test_a_crissp_file_changed_by_hand_is_crissps_own_again"
+   ]
+  },
+  {
+   "id": "platform-approvals",
+   "title": "F-203: a platform without a session log or terminal could not give the product owner's yes",
+   "problem": "An agent in a platform's container (DevOS) has no session log and no terminal: a gate change made there could not be approved, and a scaffold's gate files stopped the new project's first commit. DevOS forked crissp for it.",
+   "fix": "crissp approve --by --via <platform> --answer <signed answer> records the yes when an Ed25519 key approvers.json trusts for that platform (as committed and approved) signed exactly crissp's question now, less than 24 hours ago; approvers.json is a gate and never approved by a signed answer. crissp init --baseline <file> --trust <platform>=<key> records a new project's signed starting gates before the first commit. One Ed25519 (lib/signed.py, standard library, RFC 8032 vectors); the fork's token and trust-file format.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/approvers.py",
+     "symbol": "def verify("
+    },
+    {
+     "file": "crissp/testsuite/lib/signed.py",
+     "symbol": "def verify("
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def baseline("
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def platform_yes("
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": "def starting_gates("
+    }
+   ],
+   "tests": [
+    "test_approvers.py::test_a_signed_answer_from_a_trusted_platform_approves_like_the_owners_own_yes",
+    "test_approvers.py::test_the_trust_file_itself_is_never_approved_with_a_signed_answer",
+    "test_signed.py::test_the_rfc_8032_vectors_sign_and_verify",
+    "test_gatekeep.py::test_a_signed_baseline_makes_the_template_gates_the_first_commits_own",
+    "test_gatekeep.py::test_an_unsigned_tampered_or_foreign_baseline_is_refused_and_nothing_is_recorded",
+    "test_gatekeep.py::test_another_platforms_key_is_added_next_to_the_ones_trusted"
    ]
   }
  ],

@@ -119,6 +119,63 @@ the run, every step's result. `crissp/deploy.sh` asks `release.py check`: green,
 code being deployed, every step of the product's full run among its results. `crissp/check.sh` moves it on for the
 changes it tested.
 
+## Approvals from another platform (lib/approvers.py, lib/signed.py)
+
+`crissp approve` records the product owner's yes from their agent's own question (Claude Code, Vibe) or their
+terminal. Where an agent has neither, as in a platform's container (DevOS, for example), the platform gives it (F-203):
+
+1. The agent runs `crissp approve <file>... --why "..."`. It prints the one question, which starts with the approval
+   id: `crissp approve A-xxxxxxxx: approve, as the product owner, ...`. The id is bound to every file's content now
+   and to the reason (`lib/asked.py`, `code`).
+2. The platform shows the product owner that question in its own app. On *Approve*, it signs their answer (below)
+   with its Ed25519 key and hands it to the agent. The model never sees the key.
+3. The agent runs `crissp approve <file>... --why "..." --by "Name <email>" --via <platform> --answer <signed
+   answer>`. All three flags or none. crissp checks the answer and records `{file, sha256, why, by, at, via}` in
+   `approvals.json`, like any approval (`at` is the time of the yes). Anything off refuses with one sentence and
+   records nothing.
+
+**The signed answer** is the platform's token, the same form as a signed baseline (`crissp init --baseline`):
+`base64url(payload) + "." + base64url(signature)`: base64url (RFC 4648, `-` and `_`), without `=` padding (padding is
+tolerated, `+` and `/` are not). The payload is canonical JSON, byte for byte:
+
+- UTF-8; an object with exactly these six keys, all strings except `files`, an object of strings:
+  `approval` (the id crissp asks), `at` (ISO 8601 with its zone, e.g. `2026-12-06T10:00:00+00:00`), `by` (the person,
+  as in `--by`), `files` (each path as crissp names it, relative to the project root, with forward slashes → the
+  lowercase hex SHA-256 of the file's content now, `""` for a file that is removed), `via` (as in `--via`), `why`
+  (the reason, as in `--why`, without leading or trailing whitespace);
+- keys sorted by code point, at every level; no whitespace between tokens (separators `,` and `:`);
+- non-ASCII characters as themselves (UTF-8), never `\u` escapes.
+
+That is Python's `json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()`. crissp
+refuses a payload that is not exactly this form. The signature is Ed25519 (RFC 8032, pure, not prehashed) over exactly
+the payload's bytes: 64 bytes. `lib/signed.py` is crissp's one Ed25519, in the standard library, tested with RFC
+8032's vectors; it checks a signed baseline and a signed yes alike.
+
+**The trusted approvers**: `crissp/testsuite/approvers.json`, read from the commit (`HEAD`), never the working tree:
+
+    {"approvers": [{"via": "<platform>", "key": "<the 32-byte public key, standard base64>"}]}
+
+`crissp init --baseline <file> --trust <platform>=<key>` writes it (and vouches for it as crissp's own). It is a gate:
+changing it needs the product owner's `crissp approve` in their own question or at their terminal, and a signed answer
+never approves it. As committed it must also be approved (its content in `approvals.json`), else no key is trusted.
+
+**What crissp checks**, in this order: the files do not include `approvers.json`; a key is trusted for `--via`; the
+answer has the form above; its signature is one of those keys'; the payload is canonical with the six fields; `via`,
+`by` and `why` equal the flags; `files` names exactly the files given, each with its content now; `approval` equals
+the id crissp asks for them now; `at` has a zone, is at most 5 minutes ahead of this machine's clock and at most 24
+hours old.
+
+**A new project's starting gates** (`crissp init --baseline <file> --trust <platform>=<key>`): a platform's scaffold
+writes its template's gate files (a `pyproject.toml`, a `tsconfig.json`, `suites.json` ...) before the first commit,
+and the hook would refuse that commit until each is approved. The platform signs a baseline, the same token form, with
+the payload `{"at", "baseline" (the repository's folder name), "by" (who created the project), "files" (each gate
+file → its sha256), "via" (the platform)}`, nothing else. `crissp init` checks it with the key `--trust` gives (or the
+one `approvers.json` already trusts for that platform; another key for it is refused) and records each file as
+approved (`via: <platform> (signed baseline)`, the token kept as `signed`), then writes the key into `approvers.json`
+next to the ones it trusts. Refused, nothing recorded: unsigned, changed after signing, another key, another
+repository, a file that is no gate or not the content signed, or a repository that already has commits. A later
+loosening of those files still needs `crissp approve`.
+
 ## Setup (setup.sh, lib/setup_plan.py)
 
 Installs only what is missing or out of date, quiet when everything is there: a part's venv (missing, broken, moved or

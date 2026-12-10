@@ -3,6 +3,7 @@ adds a suppression comment, stops until the product owner approves that very con
 at a terminal); a baseline may always get stricter. Cases from a real Vibe run: an S101 ignore for the tests, a .venv
 coverage omit, 45 accepted risks."""
 
+import base64
 import datetime
 import io
 import json
@@ -17,6 +18,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 import gatekeep
+import signed
 
 
 @pytest.fixture(autouse=True)
@@ -98,6 +100,39 @@ def test_a_new_suppression_comment_stops_in_any_file(tmp_path):
         "app/frontend/a.ts changed, new suppressions: @ts-ignore, eslint-disable",
     ]
     assert len(said) == 3  # the plain new file passes
+
+
+def test_prose_that_names_a_suppression_is_no_suppression(tmp_path):
+    """F-198: a project that decided "no nosemgrep, no noqa, ever" and wrote it in its backlog needed an approval of
+    every later edit of FINDINGS.md. Only code and configuration suppress a scan; Markdown and text documents, and the
+    backlog, never do, nor drive a gate. Code stays strict."""
+    root = repo(tmp_path)
+    decided = "We decided: never `# nosemgrep`, never `# noqa`, no `eslint-disable`.\n"
+    write(root / "crissp/backlog/FINDINGS.md", "# Findings\n")
+    write(root / "README.md", "# App\n")
+    commit(root)
+    write(root / "crissp/backlog/FINDINGS.md", "# Findings\n" + decided)
+    write(root / "crissp/backlog/DECISIONS.md", decided)
+    write(root / "crissp/backlog/notes.json", '{"text": "no # noqa"}')
+    write(root / "README.md", "# App\n" + decided)
+    write(root / "docs/how.rst", decided)
+    write(root / "docs/notes.txt", decided)
+    write(root / ".github/workflows/README.md", "How the CI runs.\n")
+    write(root / ".githooks/README.markdown", "The hook.\n")
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root)) == []
+    assert gatekeep.gate_of(".github/workflows/README.md") is None
+    assert gatekeep.gate_of("crissp/backlog/suites.json") is None
+    write(root / "app/backend/main.py", "x = 1  # noqa\n")
+    write(root / "app/frontend/a.css", "/* stylelint-disable */\n")
+    write(root / "app/backend/ruff.toml", "# nosemgrep\n")
+    git(root, "add", "-A")
+    said = gatekeep.check(root, gatekeep.staged(root))
+    assert said[:3] == [
+        "app/backend/main.py changed, new suppression: # noqa",
+        "app/backend/ruff.toml changed (the Python lint (ruff)), new suppression: nosemgrep",
+        "app/frontend/a.css changed, new suppression: stylelint-disable",
+    ]
 
 
 def test_a_baseline_may_get_stricter_but_never_looser(tmp_path):
@@ -340,3 +375,149 @@ def test_a_folder_without_git_has_its_gate_files_read_from_disk(tmp_path):
         "app/frontend/eslint.config.mjs": b"y\n",
         "pyproject.toml": b"[tool.ruff]\n",
     }
+
+
+# --- F-203: a new project's starting gates, signed by a platform it trusts for the person who created the project ---
+
+SEED = bytes(range(32))
+PLATFORM_KEY = base64.b64encode(signed.public_key(SEED)).decode()
+TRUST = ("DevOS", PLATFORM_KEY)  # an example platform: crissp names none of its own
+PERSON = "Ann Example <ann@example.org>"
+PYPROJECT = '[tool.ruff.lint]\nselect = ["E", "F", "S"]\n\n[tool.coverage.report]\nfail_under = 100\n'
+SILENCED = "print(1)  # " + "no" + "qa: T201\n"  # spelled in parts: this file adds no suppression of its own
+STARTING = {
+    "app/backend/pyproject.toml": PYPROJECT,
+    "app/frontend/tsconfig.json": '{"compilerOptions": {"strict": true}}\n',
+    "crissp/testsuite/suites.json": '{"steps": [{"key": "backend"}]}\n',
+}
+
+
+def scaffold(tmp_path: Path) -> Path:
+    """A new project as a platform's scaffold leaves it: its template's gate files, no commit yet."""
+    (tmp_path / "webshop").mkdir()
+    root = repo(tmp_path / "webshop")
+    for rel, text in STARTING.items():
+        write(root / rel, text)
+    write(root / "app/backend/main.py", "print(1)\n")
+    return root
+
+
+def baseline_of(root: Path, seed: bytes = SEED, **over) -> str:
+    files = {rel: gatekeep.sha((root / rel).read_bytes()) for rel in STARTING}
+    payload = {"at": "2026-12-09T10:00:00+00:00", "baseline": root.name, "by": PERSON, "files": files, "via": "DevOS"}
+    return signed.make({k: v for k, v in (payload | over).items() if v is not None}, seed)
+
+
+def test_a_signed_baseline_makes_the_template_gates_the_first_commits_own(tmp_path):
+    root = scaffold(tmp_path)
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root))[:3] == [  # without it: the first commit is refused
+        "app/backend/pyproject.toml changed (ruff, pytest and coverage settings)",
+        "app/frontend/tsconfig.json changed (the TypeScript checks)",
+        "crissp/testsuite/suites.json changed (every step crissp runs)",
+    ]
+    out = io.StringIO()
+    before = gatekeep.gate_files(root)
+    assert gatekeep.baseline(root, baseline_of(root), before, TRUST, out=out) == 0
+    assert "starting gates of webshop" in out.getvalue() and PERSON in out.getvalue()
+    trusts = {"approvers": [{"via": "DevOS", "key": PLATFORM_KEY}]}
+    assert json.loads((root / gatekeep.APPROVERS).read_text()) == trusts
+    first = gatekeep.approvals(root)[0]
+    assert first["file"] == "app/backend/pyproject.toml" and first["sha256"] == gatekeep.sha(PYPROJECT.encode())
+    assert first["by"] == PERSON and first["via"] == "DevOS (signed baseline)"
+    assert first["at"] == "2026-12-09T10:00:00+00:00"
+    assert first["why"] == f"the starting gates of webshop, signed by DevOS for {PERSON}"
+    assert signed.read(first["signed"], PLATFORM_KEY)["files"]["app/backend/pyproject.toml"] == first["sha256"]
+    assert gatekeep.vouch(root, before, "crissp init") == [gatekeep.APPROVERS]  # the key file crissp wrote
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root)) == []  # the first commit passes
+    commit(root)
+    # later: a ruff rule removed, a new suppression, the key swapped: each the product owner's again
+    write(root / "app/backend/pyproject.toml", PYPROJECT.replace(', "S"', ""))
+    write(root / "app/backend/main.py", SILENCED)
+    write(root / gatekeep.APPROVERS, '{"approvers": [{"via": "DevOS", "key": "bWluZQ=="}]}\n')
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root))[:3] == [
+        "app/backend/main.py changed, new suppression: # " + "no" + "qa",
+        "app/backend/pyproject.toml changed (ruff, pytest and coverage settings)",
+        "crissp/testsuite/approvers.json changed (who may approve from another platform)",
+    ]
+    # and a baseline cannot come again once the project has a commit
+    assert gatekeep.baseline(root, baseline_of(root), gatekeep.gate_files(root), TRUST, out=out) == 2
+    assert "already has commits" in out.getvalue()
+
+
+def refused(root: Path, token: str, trust: tuple[str, str] | None = TRUST) -> str:
+    out = io.StringIO()
+    assert gatekeep.baseline(root, token, gatekeep.gate_files(root), trust, out=out) == 2
+    assert gatekeep.approvals(root) == [] and not (root / gatekeep.APPROVERS).exists()  # nothing recorded
+    return out.getvalue()
+
+
+def test_an_unsigned_tampered_or_foreign_baseline_is_refused_and_nothing_is_recorded(tmp_path):
+    root = scaffold(tmp_path)
+    token = baseline_of(root)
+    head, tail = token.split(".")
+    unsigned = base64.urlsafe_b64decode(head + "==").decode()
+    assert "not signed by the key this project trusts for DevOS" in refused(root, head)  # no signature
+    assert "not signed by the key this project trusts for DevOS" in refused(root, unsigned)  # plain JSON
+    forged = signed._b64url(signed.canonical(json.loads(unsigned) | {"by": "Mallory <m@example.org>"}))
+    assert "not signed by the key" in refused(root, f"{forged}.{tail}")  # tampered after signing
+    assert "not signed by the key" in refused(root, baseline_of(root, seed=bytes(32)))  # the agent's own key
+    assert "no platform key" in refused(root, token, trust=None)
+    assert "no platform key" in refused(root, token, trust=("DevOS", "not a key"))
+    write(root / "app/backend/pyproject.toml", PYPROJECT.replace(', "S"', ""))  # loosened after it was signed
+    assert "app/backend/pyproject.toml: not the content DevOS signed" in refused(root, token)
+
+
+@pytest.mark.parametrize(
+    "over, says",
+    [
+        ({"baseline": "another-shop"}, "a baseline of another-shop, not of webshop"),
+        ({"via": "Elsewhere"}, "not a baseline"),  # signed with DevOS's key, but naming another platform
+        ({"approval": "A-0badc0de"}, "not a baseline"),  # an approve answer is no baseline
+        ({"by": ""}, "not a baseline"),
+        ({"at": None}, "not a baseline"),
+        ({"at": "yesterday"}, "not a baseline"),
+        ({"files": {}}, "not a baseline"),
+        ({"files": ["app/backend/pyproject.toml"]}, "not a baseline"),
+        ({"files": {"app/backend/main.py": "0" * 64}}, "app/backend/main.py: no gate file"),
+        ({"files": {"app/backend/ruff.toml": "0" * 64}}, "app/backend/ruff.toml: not the content DevOS signed"),
+        ({"files": {"app/backend/pyproject.toml": ""}}, "app/backend/pyproject.toml: not the content DevOS signed"),
+    ],
+)
+def test_a_baseline_says_exactly_this_projects_starting_gates(tmp_path, over, says):
+    root = scaffold(tmp_path)
+    assert says in refused(root, baseline_of(root, **over))
+
+
+def test_the_project_trusts_the_platform_keys_it_has(tmp_path):
+    """The keys in approvers.json are the ones: a key --trust gives for a platform it names must be that one; without
+    --trust, the file's keys count."""
+    root = scaffold(tmp_path)
+    trusts = {"approvers": [{"via": "DevOS", "key": PLATFORM_KEY}]}
+    write(root / gatekeep.APPROVERS, json.dumps(trusts))
+    other = base64.b64encode(signed.public_key(bytes(32))).decode()
+    out = io.StringIO()
+    token = baseline_of(root, seed=bytes(32))
+    assert gatekeep.baseline(root, token, gatekeep.gate_files(root), ("DevOS", other), out=out) == 2
+    assert "another DevOS key than the one this project trusts" in out.getvalue()
+    assert gatekeep.trusted(root) == [TRUST]
+    assert gatekeep.baseline(root, baseline_of(root), gatekeep.gate_files(root), None, out=out) == 0
+    assert json.loads((root / gatekeep.APPROVERS).read_text()) == trusts  # written once, not again
+    for text in ("[]", "{", '{"approvers": [{"via": "GitLab", "key": 1}, "y"]}', '{"approvers": {}}'):
+        write(root / gatekeep.APPROVERS, text)
+        assert gatekeep.trusted(root) == []
+
+
+def test_another_platforms_key_is_added_next_to_the_ones_trusted(tmp_path):
+    root = scaffold(tmp_path)
+    other = base64.b64encode(signed.public_key(bytes(32))).decode()
+    write(root / gatekeep.APPROVERS, json.dumps({"approvers": [{"via": "Forge", "key": other}]}))
+    out = io.StringIO()
+    token = baseline_of(root, via="Forge")  # signed with DevOS's seed, but Forge has another key
+    assert gatekeep.baseline(root, token, gatekeep.gate_files(root), None, out=out) == 2
+    assert "not signed by the key this project trusts for Forge" in out.getvalue()
+    assert gatekeep.baseline(root, baseline_of(root), gatekeep.gate_files(root), TRUST, out=out) == 0
+    assert gatekeep.trusted(root) == [("Forge", other), TRUST]
+    assert gatekeep.approvals(root)[0]["via"] == "DevOS (signed baseline)"
