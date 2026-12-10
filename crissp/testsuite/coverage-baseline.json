@@ -1,11 +1,15 @@
 {
  "accepted": [],
- "commit": "d388cfa4c7ece7254888cc7eb5f3afb47bf74dad",
+ "commit": "004849b73e06641e3b7a8748fa53ecbf59040db4",
  "suites": {
   "tools": {
    "branch": 100.0,
    "files": {
     "crissp/testsuite/lib/activity.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/approvers.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -126,6 +130,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/setup_plan.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/signed.py": {
      "branch": 100.0,
      "line": 100.0
     },
