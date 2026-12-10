@@ -2,6 +2,57 @@
 
 What changed in C.R.I.S.S.P., newest first. One entry per version (the version is in `VERSION`).
 
+## 0.2.6 — 2026-12-10
+
+What two projects needed to run on one published crissp, without a fork or a workaround.
+
+- **The tripwire no longer writes your backlog (F-195).** It filed what it saw as findings in
+  `crissp/backlog/FINDINGS.md` while `check` ran, so the tree was dirty and `check` refused to go on; even
+  `check --plan` wrote. Its hits are now printed (marked "new" the first time) and kept in the results, which the
+  Activity page shows. `check --plan` writes nothing.
+- **The guard reads a command the way bash does (F-196, F-192).** The agents' guard and the tripwire share one shell
+  reader. Reading is no longer taken for writing: `git ls-tree`, `git grep`, `cat` or `grep` of a log, `crissp approve`
+  with a pipe, `git add` and `git commit` of a gate file all pass. Every in-place editor is caught (`sed -i` in any
+  spelling, `perl -pi`, `python -c`, `tee`, `dd of=`, `find -delete`, `bash -c`, `git apply`), and a commit message
+  or a here-document is never read as a write. What it cannot read for sure is refused, as before.
+- **Your own files under `crissp/` are yours (F-196).** Journeys, deploy tests, scans and other files a project keeps
+  under `crissp/` no longer count as crissp's; what crissp owns is what its template ships. Writes in an agent's
+  worktree (`.claude/worktrees/agent-*`), Claude's memory notes, and `docker compose down -v` of crissp's own
+  throwaway stacks (`crissp-*`) are no longer refused or reported.
+- **Skipping the git hook is refused at the agent (F-191).** `git commit --no-verify`, `-n` in combined flags,
+  `-c core.hooksPath`, changing `core.hooksPath`, `HUSKY=0` and their like.
+- **The tripwire reports only what got through (F-193).** Each tool call is paired with what came back: refused by
+  the guard, asked and allowed, or got through. Only the last is a hit; the others show as "Stopped" on /activity.
+- **The engine runs on crissp's own Python (F-186).** Every script, step helper and git hook starts Python through
+  `CRISSP_PYTHON`, which the `crissp` command sets to its own interpreter, and crissp's `uv run` calls get
+  `--python`. An older `python3` first on your PATH no longer breaks a commit.
+- **A local build of the pinned crissp is no local problem (F-197).** `0.2.5+devos.1` is ordered correctly and
+  counts as a build of the pinned 0.2.5: `crissp version` says so, without a "newer than the pin" warning.
+- **`check-all`'s clean checkout works for a project with a backend venv (F-200).** The checkout linked the working
+  tree's `.venv` in, so setup could not make it there and nothing ran, and an editable install wrote into the working
+  tree. The checkout now makes its own venvs, its steps get none of the calling shell's venv, and their PATH keeps
+  `/usr/local/bin`, Homebrew and Docker Desktop's folder, so `docker` is found when crissp is started from an app.
+- **`crissp repair` moves every pin the agents run (F-201).** Besides `.mcp.json` and `.vibe/config.toml`, the
+  crissp pin in `.claude/settings.json`, `.claude/settings.local.json` and Codex's `.codex/*.toml` and `.json` moves
+  too, tracked or not, and each file is listed.
+- **Pins that disagree are named (F-202).** The one-version warning, `crissp version` and the crissp tools list each
+  file with the crissp it pins and end with the command to run (`uvx crissp@<version> repair --yes`). The git hook
+  says when the crissp on your PATH is not the pinned one, instead of skipping it.
+- **A document that names a suppression needs no approval (F-198).** A decision against `noqa` or `nosemgrep`
+  written in the backlog, a README or other Markdown is a sentence, not a suppression, and documents drive no gate.
+  A suppression in code or configuration still needs `crissp approve`, and a text file that configures a scan (ZAP
+  rules) is still a gate.
+- **`crissp repair` never overwrites a product's chart (F-199).** It used to put crissp's chart back and park the
+  product's templates in `crissp/not-crissp/`. Now a changed chart is listed under "Needs you". A product with its own
+  chart puts it in its own folder (for example `deploy/helm/<product>`) and names it in `deploy.json`
+  (`cluster.chart`); repair leaves it alone.
+- **Approvals from a platform you trust (F-203).** An agent on a platform without a session log or a terminal can
+  run `crissp approve <file>... --why "..." --by "Name <email>" --via <platform> --answer <token>` with an answer the
+  platform signed (Ed25519). It counts only for the key `crissp/testsuite/approvers.json` trusts for that platform,
+  for exactly the files, content, reason and person asked, within 24 hours. `crissp init --baseline <file> --trust
+  <platform>=<key>` records a new project's signed starting gates, so its scaffold's first commit passes.
+  `approvers.json` is a gate itself, never approved by a signed answer.
+
 ## 0.2.5 — 2026-11-29
 
 - **Vibe: `crissp approve` finds your Approve in the same turn (F-190).** In 0.2.4 an agent in Mistral Vibe that asked
