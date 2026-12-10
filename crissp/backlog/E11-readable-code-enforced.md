@@ -16,7 +16,7 @@ page from code and tests).
 Why        A function, file or component over the limit is red in the editor, the hook and the full run, in Python,
            TypeScript/React and CSS alike
 
-### E11-F1-01 · crissp's limits in one place, a project only stricter                    [doing] [M]
+### E11-F1-01 · crissp's limits in one place, a project only stricter                    [review] [M]
 Why        Every check (ruff, ESLint, stylelint, the hook, the ratchet, the pages) must read the same numbers, and a
            project may tighten them but never loosen them
 What       lib/limits.py: crissp's targets and hard limits (CCN 10/15, cognitive 10/15, 40/60 lines, 30/50 statements,
