@@ -3340,6 +3340,35 @@
     "test_repair.py::test_an_older_hook_is_crissps_own_again",
     "test_repair.py::test_the_lint_hook_is_made_and_turned_on"
    ]
+  },
+  {
+   "id": "setup-makes-venvs-with-the-projects-python",
+   "title": "F-206: setup made a part's venv with crissp's own Python, not the product's",
+   "problem": "setup_plan.apply made every .venv with CRISSP_PYTHON or its own interpreter. crissp runs on 3.12 (uvx) and a clean checkout gets CRISSP_PYTHON=crissp's, so a product whose suites.json names 3.15 got a 3.12 backend venv: its code (annotations that are only valid with 3.14+ lazy evaluation) failed at the first import, and the backend tests, the coverage gate and later steps never ran on the product's Python. A venv on another Python was also never seen as wrong.",
+   "fix": "project.parse reads suites.json python. When it names one, setup asks uv for that interpreter (uv python find --system, uv python install when missing) and makes the venv with it, never with CRISSP_PYTHON; when uv cannot provide it, setup stops and says how. venv_state reads the venv's pyvenv.cfg (version or version_info) and calls a venv on another minor other-python, which is made anew. Without a python in suites.json nothing changes.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/setup_plan.py",
+     "symbol": "def project_python("
+    },
+    {
+     "file": "crissp/testsuite/lib/setup_plan.py",
+     "symbol": "def venv_minor("
+    },
+    {
+     "file": "crissp/testsuite/lib/setup_plan.py",
+     "symbol": "def apply("
+    },
+    {
+     "file": "crissp/testsuite/lib/project.py",
+     "symbol": "def parse("
+    }
+   ],
+   "tests": [
+    "test_setup_plan.py::test_a_venv_on_another_python_than_the_projects_is_made_anew",
+    "test_setup_plan.py::test_the_projects_python_is_found_or_installed_by_uv",
+    "test_setup_plan.py::test_setup_makes_the_venv_with_the_projects_python_never_crissps_own"
+   ]
   }
  ],
  "gaps": [

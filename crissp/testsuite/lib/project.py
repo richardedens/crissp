@@ -50,6 +50,7 @@ from pathlib import Path
 
 CONFIG = Path("crissp/testsuite/suites.json")
 KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+PYTHON = re.compile(r"3\.\d+")  # suites.json python: the product's one Python, like 3.15 (F-173)
 GATE = "gate"
 GATE_LABEL = "Coverage gate (may only go up)"
 STEP_KEYS = {
@@ -242,8 +243,10 @@ def parse(data) -> dict:
     if not isinstance(texts, dict):
         raise ConfigError("suites.json: texts must be an object")
     product = data.get("product")
+    python = str(data.get("python") or "")
     return {
         "product": product.strip() if isinstance(product, str) and product.strip() else None,
+        "python": python if PYTHON.fullmatch(python) else None,
         "monogram": data.get("monogram") if isinstance(data.get("monogram"), str) else None,
         "steps": steps,
         "paths": paths,

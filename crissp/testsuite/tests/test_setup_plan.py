@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import runpy
+import shutil
 import subprocess
 import sys
 import time
@@ -211,3 +212,81 @@ def test_run_as_a_script_it_says_how_to_use_it(monkeypatch):
     with pytest.raises(SystemExit) as stopped:
         runpy.run_path(str(LIB / "setup_plan.py"), run_name="__main__")
     assert stopped.value.code == 2
+
+
+def on_python(root: Path, minor: str) -> None:
+    """The venv says which Python made it (pyvenv.cfg: venv writes version, uv writes version_info)."""
+    key = "version_info" if minor == "3.13" else "version"
+    (root / "app/backend/.venv/pyvenv.cfg").write_text(f"home = /somewhere\n{key} = {minor}.2\n")
+
+
+def names_python(root: Path, minor: str) -> None:
+    data = json.loads((root / "crissp/testsuite/suites.json").read_text())
+    data["python"] = minor
+    (root / "crissp/testsuite/suites.json").write_text(json.dumps(data))
+
+
+def test_a_venv_on_another_python_than_the_projects_is_made_anew(shop):
+    """F-206: suites.json names the product's Python; a venv crissp's own Python made is the wrong one."""
+    installed_venv(shop)
+    installed_npm(shop)
+    on_python(shop, "3.12")
+    assert sp.plan(shop, conf(shop), which=which(EVERYTHING)) == []  # no Python named: any is fine
+    names_python(shop, "3.15")
+    assert conf(shop)["python"] == "3.15"
+    assert sp.plan(shop, conf(shop), which=which(EVERYTHING)) == ["venv app/backend other-python"]
+    on_python(shop, "3.15")
+    assert sp.plan(shop, conf(shop), which=which(EVERYTHING)) == []
+    names_python(shop, "3.13")
+    on_python(shop, "3.13")  # uv's own venvs say version_info
+    assert sp.plan(shop, conf(shop), which=which(EVERYTHING)) == []
+    (shop / "app/backend/.venv/pyvenv.cfg").unlink()  # it cannot say: made anew
+    assert sp.venv_state(shop / "app/backend", shop, "3.13") == "other-python"
+
+
+class Uv:
+    """A stand-in for uv python find/install: FOUND says whether find finds it, INSTALLS whether install works."""
+
+    def __init__(self, found: bool, installs: bool = True) -> None:
+        self.found, self.installs, self.calls = found, installs, []
+
+    def __call__(self, argv, **kw):
+        self.calls.append(argv)
+        if argv[1:3] == ["python", "install"]:
+            self.found = self.installs
+            return subprocess.CompletedProcess(argv, 0 if self.installs else 1, "", "no network")
+        ok = self.found and argv[1:3] == ["python", "find"]
+        return subprocess.CompletedProcess(argv, 0 if ok else 2, "/py3.15\n" if ok else "", "")
+
+
+def test_the_projects_python_is_found_or_installed_by_uv():
+    uv = Uv(found=True)
+    assert sp.project_python("3.15", "/bin/uv", uv) == "/py3.15" and uv.calls == [
+        ["/bin/uv", "python", "find", "--system", "3.15"]
+    ]
+    uv = Uv(found=False)
+    assert sp.project_python("3.15", "/bin/uv", uv) == "/py3.15"
+    find, install = ["/bin/uv", "python", "find"], ["/bin/uv", "python", "install"]
+    assert [c[:3] for c in uv.calls] == [find, install, find]
+    assert sp.project_python("3.15", "/bin/uv", Uv(found=False, installs=False)) is None
+
+
+def test_setup_makes_the_venv_with_the_projects_python_never_crissps_own(shop, capsys, monkeypatch):
+    """F-206: crissp runs on 3.12 (uvx) and a clean checkout gets CRISSP_PYTHON=crissp's; the venv is the product's."""
+    names_python(shop, "3.15")
+    monkeypatch.setenv("CRISSP_PYTHON", "/crissps-own-3.12")
+    run = Installer()
+    asked = []
+
+    def find(want, uv):
+        asked.append((want, uv))
+        return "/py3.15"
+
+    assert sp.apply(shop, conf(shop), runner=run, which=which(EVERYTHING), find=find) == 0
+    assert asked == [("3.15", "/bin/uv")] and run.calls[0][:3] == ["/py3.15", "-m", "venv"]
+    assert "setup: app/backend/.venv made anew (missing) with Python 3.15" in capsys.readouterr().out
+    shutil.rmtree(shop / "app/backend/.venv")
+    assert sp.apply(shop, conf(shop), runner=Installer(), which=which(EVERYTHING), find=lambda w, u: None) == 1
+    assert "Python 3.15 (suites.json python) is not on this machine and uv could not install it" in (
+        capsys.readouterr().err
+    )

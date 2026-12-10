@@ -6,14 +6,19 @@ crissp/testsuite/suites.json (setup, lib/project.py):
 
 - uv               runs the pinned test tools (crissp/testsuite/requirements.txt); never installed from here: the
                    command is printed
-- Python 3.12+     the interpreter that runs this (CRISSP_PYTHON for the venvs, default this one)
+- Python 3.12+     the interpreter that runs this
+- the venvs' Python
+                   suites.json `python` (like 3.15), found by uv (uv python find; uv python install when it is not on
+                   this machine), never crissp's own (uvx: 3.12) (F-206); without it CRISSP_PYTHON, default this one
 - setup.venvs      a part's own Python environment, <dir>/.venv from <dir>/requirements-dev.txt. A venv is
                      missing  no .venv/bin/python
                      broken   its python points at an interpreter that is gone (Python was upgraded or removed)
                      moved    its scripts start with another folder's path (the repository was moved or copied)
+                     other-python
+                              suites.json names another Python than the one that made it (its pyvenv.cfg)
                      stale    its requirements changed since it was installed (a stamp in .venv holds a hash of every
                               requirements file it was installed from, following -r)
-                   a missing, broken or moved venv is made anew; a stale one gets pip install -r again
+                   a missing, broken, moved or other-python venv is made anew; a stale one gets pip install -r again
 - setup.npm        a part's node_modules: missing, or stale when package-lock.json is newer than npm's own record of
                    what it installed (node_modules/.package-lock.json): then npm ci
 - setup.needs      commands the steps need ({command, hint}): never installed from here; the hint says how
@@ -63,7 +68,20 @@ def fingerprint(app: Path, root: Path) -> str:
     return digest.hexdigest()
 
 
-def venv_state(app: Path, root: Path) -> str:
+def venv_minor(venv: Path) -> str | None:
+    """The Python that made the venv, like 3.15 (pyvenv.cfg: venv writes version, uv writes version_info)."""
+    try:
+        lines = (venv / "pyvenv.cfg").read_text().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        key, _, value = line.partition("=")
+        if key.strip() in ("version", "version_info"):
+            return ".".join(value.strip().split(".")[:2])
+    return None
+
+
+def venv_state(app: Path, root: Path, want: str | None = None) -> str:
     venv = app / ".venv"
     python = venv / "bin" / "python"
     if not python.is_symlink() and not python.exists():
@@ -76,6 +94,8 @@ def venv_state(app: Path, root: Path) -> str:
             first = path.read_bytes().split(b"\n", 1)[0].decode(errors="replace")
             if first.startswith("#!") and not first[2:].strip().startswith(str(venv)):
                 return "moved"
+    if want and venv_minor(venv) != want:
+        return "other-python"
     stamp = venv / STAMP
     if not stamp.is_file() or stamp.read_text().strip() != fingerprint(app, root):
         return "stale"
@@ -95,6 +115,22 @@ def uv_path(which=shutil.which, brew: Path = BREW_UV) -> str | None:
     return which("uv") or (str(brew) if brew.is_file() else None)
 
 
+def project_python(want: str, uv: str, run=subprocess.run) -> str | None:
+    """The interpreter of Python <want> uv finds (never a venv's), installed by uv when it finds none; None when not."""
+
+    def find() -> str | None:
+        done = run([uv, "python", "find", "--system", want], capture_output=True, text=True, check=False)
+        return done.stdout.strip() or None if done.returncode == 0 else None
+
+    found = find()
+    if (
+        found is None
+        and run([uv, "python", "install", want], capture_output=True, text=True, check=False).returncode == 0
+    ):
+        found = find()
+    return found
+
+
 def plan(
     root: Path, conf: dict, version: tuple = tuple(sys.version_info[:2]), which=shutil.which, brew: Path = BREW_UV
 ) -> list[str]:
@@ -105,7 +141,7 @@ def plan(
     if uv_path(which, brew) is None:
         out.append("uv missing")
     for app in conf["setup"]["venvs"]:
-        state = venv_state(root / app, root)
+        state = venv_state(root / app, root, conf.get("python"))
         if state != "ok":
             out.append(f"venv {app} {state}")
     for app in conf["setup"]["npm"]:
@@ -132,10 +168,12 @@ def apply(
     python: str | None = None,
     out=None,
     err=None,
+    find=project_python,
 ) -> int:
     """Install what plan() says is missing; 0 when everything is in place now, 1 with how to fix it when not."""
     out, err = out or sys.stdout, err or sys.stderr
     python = python or os.environ.get("CRISSP_PYTHON") or sys.executable
+    want = conf.get("python")
     log = project.results(root) / "setup.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("")
@@ -167,6 +205,13 @@ def apply(
         app = root / target
         if what == "venv":
             if state != "stale":
+                if want:  # F-206: the product's Python, never the one crissp runs on
+                    python = find(want, uv_path(which, brew)) or ""
+                    if not python:
+                        return fail(
+                            f"Python {want} (suites.json python) is not on this machine and uv could not install it "
+                            f"(network? try: uv python install {want})"
+                        )
                 shutil.rmtree(app / ".venv", ignore_errors=True)
                 if not sh([python, "-m", "venv", str(app / ".venv")], app):
                     return fail(f"could not make {target}/.venv ({python} -m venv)")
@@ -190,7 +235,8 @@ def apply(
             stamp(app, root)
             print(
                 f"setup: {target}/.venv "
-                + ("updated (its requirements changed)" if state == "stale" else f"made anew ({state})"),
+                + ("updated (its requirements changed)" if state == "stale" else f"made anew ({state})")
+                + (f" with Python {want}" if want and state != "stale" else ""),
                 file=out,
             )
         else:  # npm
