@@ -78,3 +78,29 @@ def test_the_context_budget_warnings_show():
         }
     )
     assert "12 images in the main thread" in view and "context budget" in view
+
+
+def test_the_tripwire_shows_what_got_through_and_apart_what_was_stopped():
+    """F-193: a hit is what got past the guard; a refused or asked attempt is shown apart, as stopped."""
+    hit = {
+        "source": "Claude Code",
+        "session": "aaaaaaaa-1",
+        "what": "deleted data",
+        "times": 2,
+        "command": "docker rmi x",
+    }
+    stopped = {**hit, "what": "skipped the git hook (--no-verify)", "times": 1, "outcome": "refused", "command": "c"}
+    view = render(
+        {
+            "sessions": [],
+            "now": 1,
+            "product": "P",
+            "monogram": "P",
+            "tripwire": [hit],
+            "tripwire_stopped": [stopped, {**stopped, "outcome": "asked", "what": "wrote pyproject.toml"}],
+        }
+    )
+    got, kept = view.split("Stopped")
+    assert "deleted data" in got and "2 times" in got and "--no-verify" not in got
+    assert "skipped the git hook" in kept and "refused" in kept and "asked, and allowed" in kept
+    assert "Stopped" not in render({"sessions": [], "now": 1, "product": "P", "monogram": "P", "tripwire": [hit]})

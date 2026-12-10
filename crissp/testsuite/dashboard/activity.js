@@ -53,23 +53,35 @@
     </article>`;
   }
 
-  /* F-180: what crissp check's tripwire found agents doing to get around the rules, each filed as a finding. */
+  /* F-180: what crissp check's tripwire found agents doing to get around the rules (F-195: kept in the results, never in the backlog). */
+  const OUTCOME = { refused: "refused", asked: "asked, and allowed" };
+  const attempt = h => `<li class="agent finished"><div class="agent-head">${badge("missing", h.source)}
+        <b>${esc(h.what)}</b>${h.times > 1 ? ` <span class="muted small">${esc(h.times)} times</span>` : ""}
+        ${OUTCOME[h.outcome] ? badge("passed", OUTCOME[h.outcome]) : ""}
+        <span class="muted small">session ${esc(String(h.session).slice(0, 8))}</span></div>
+        <div class="act"><code>${esc(h.command)}</code></div></li>`;
+
   function tripwire(hits) {
     if (!(hits || []).length) return "";
     return `<article class="card session tripwire"><header class="session-head"><h2>Tripwire</h2>
         ${badge("failed", `${hits.length} trick${hits.length === 1 ? "" : "s"}`)}
-        <span class="muted small">found by crissp check in the sessions, each filed as a finding for you</span></header>
-      <ul class="agents">${hits.map(h => `<li class="agent finished"><div class="agent-head">${badge("missing", h.source)}
-        <b>${esc(h.what)}</b>${h.times > 1 ? ` <span class="muted small">${esc(h.times)} times</span>` : ""}
-        <span class="muted small">session ${esc(String(h.session).slice(0, 8))}</span></div>
-        <div class="act"><code>${esc(h.command)}</code></div></li>`).join("")}</ul></article>`;
+        <span class="muted small">got past the guard, found by crissp check in the sessions, for you to judge</span></header>
+      <ul class="agents">${hits.map(attempt).join("")}</ul></article>`;
+  }
+
+  /* F-193: what the guard refused, or the product owner allowed when asked: shown, never a trick to judge. */
+  function stopped(tries) {
+    if (!(tries || []).length) return "";
+    return `<article class="card session tripwire"><header class="session-head"><h2>Stopped</h2>
+        <span class="muted small">attempts the guard refused or you were asked about: nothing to judge</span></header>
+      <ul class="agents">${tries.map(attempt).join("")}</ul></article>`;
   }
 
   function render(d) {
     if (window.Look) Look.brand(d.product, d.monogram, "Activity");
     const busy = d.sessions.filter(s => s.busy).length;
     $("#stamp").textContent = `${busy ? `${busy} session${busy === 1 ? "" : "s"} busy` : "nothing running"} · live`;
-    $("#view").innerHTML = tripwire(d.tripwire) + (d.sessions.length ? d.sessions.map(session).join("")
+    $("#view").innerHTML = tripwire(d.tripwire) + stopped(d.tripwire_stopped) + (d.sessions.length ? d.sessions.map(session).join("")
       : `<div class="card">No Claude or Vibe session wrote in this repository in the last half hour. Earlier sessions are under <a href="/results/sessions/index.html">Sessions</a>.</div>`);
   }
 

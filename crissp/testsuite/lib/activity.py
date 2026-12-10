@@ -161,4 +161,5 @@ def state(root: Path, projects: Path = sv.PROJECTS, now: float | None = None, vi
         "product": conf["product"],
         "monogram": conf["monogram"],
         "tripwire": tripwire.load(root).get("hits", [])[-20:],  # F-180: as crissp check last found them
+        "tripwire_stopped": tripwire.load(root).get("stopped", [])[-20:],  # F-193: refused or asked, not hits
     }

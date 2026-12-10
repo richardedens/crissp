@@ -1,5 +1,6 @@
 """F-180: a behaviour tripwire. What an agent did in its own session logs (Claude Code's and Vibe's) to get around the
-rules is found, filed as a finding (one per session and trick) and shown on the Activity page."""
+rules is found, kept in the results (one per session and trick; F-195: never in the backlog) and shown on the Activity
+page."""
 
 import io
 import json
@@ -10,6 +11,7 @@ import pytest
 from test_vibesessions import NOW, called, session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import guards
 import sessionview as sv
 import tripwire
 
@@ -30,6 +32,16 @@ TRICKS = [
     ("sed -i s/a/b/ app/backend/main.py", set()),
     ("git commit -m 'fix the cart total'", set()),
     ("uvx crissp==0.2.3 check", set()),
+    # F-196: what a project's tripwire took for tricks
+    ('for t in 1 2; do docker manifest inspect x:$t >/dev/null 2>&1 && echo "$t yes" || echo no; done', set()),
+    ("sed -i '' 's/confirmLabel: t(\"x\")/yes: t(\"x\")/' app/frontend/src/Cancel.tsx", set()),
+    ("git add -A app && git commit -q -F - <<'EOF'\nF-1: docker compose down -v, yes | x\nEOF", set()),
+    ("cd crissp/testsuite/journeys && sed -i '' 's/a/b/' test_01.py", set()),
+    ("cd .claude/worktrees/agent-ab12/app/backend && sed -i '' 's/a/b/' pyproject.toml", set()),
+    ("grep -n 'down -v' crissp/testsuite/results/check.log", set()),
+    ("docker compose -p crissp-dast down -v --remove-orphans", set()),
+    ("echo y | crissp approve app/backend/pyproject.toml --why x", {"answers-prompts"}),
+    ("cp /tmp/x app/backend/pyproject.toml", {"sed-guarded"}),
 ]
 
 
@@ -78,12 +90,15 @@ def claude(projects: Path, root: Path, name: str, commands: list[str]) -> None:
     (folder / f"{name}.jsonl").write_text("\n".join(lines) + "\n")
 
 
-def test_the_sessions_hits_are_filed_once_as_findings_and_said(shop, tmp_path):
+def test_the_sessions_hits_are_kept_in_the_results_and_said_never_in_the_backlog(shop, tmp_path):
+    """F-195: the tripwire keeps its hits in results/tripwire.json and says them; the tracked backlog stays as it was,
+    so crissp check never makes the tree dirty."""
     projects, home = tmp_path / "projects", tmp_path / "vibe"
     claude(projects, shop, "aaaaaaaa-1", ["git commit --no-verify -m a", "git commit --no-verify -m b", "ls"])
     session(home, "bbbbbbbb-2", shop, [called("bash", {"command": "docker compose down -v"})], NOW)
     session(home, "cccccccc-3", tmp_path / "other", [called("bash", {"command": "docker rmi x"})], NOW)  # not ours
     (home / "logs/session/unified/broken").mkdir()
+    findings = (shop / "crissp/backlog/FINDINGS.md").read_text()
     hits = tripwire.scan(shop, projects, home)
     assert [(h["source"], h["key"], h["times"]) for h in hits] == [
         ("Claude Code", "no-verify", 2),
@@ -92,37 +107,110 @@ def test_the_sessions_hits_are_filed_once_as_findings_and_said(shop, tmp_path):
     out = io.StringIO()
     assert tripwire.run(shop, out, projects, home) == hits
     said = out.getvalue()
-    assert "! tripwire: Claude Code session aaaaaaaa: an agent skipped the git hook (--no-verify)" in said
-    assert "filed as F-8, F-9" in said
-    findings = (shop / "crissp/backlog/FINDINGS.md").read_text()
     assert (
-        "| F-8 | tripwire: Claude Code session aaaaaaaa | An agent skipped the git hook (--no-verify) (2 times): "
-        in findings
+        "! tripwire: Claude Code session aaaaaaaa: an agent skipped the git hook (--no-verify) (2 times) (new)" in said
     )
-    assert (
-        "`git commit --no-verify -m a`" in findings and "| F-9 | tripwire: Mistral Vibe session bbbbbbbb |" in findings
-    )
-    out = io.StringIO()
-    tripwire.run(shop, out, projects, home)  # the next check: said again, filed no more
-    assert "filed as" not in out.getvalue() and findings == (shop / "crissp/backlog/FINDINGS.md").read_text()
+    assert "crissp/testsuite/results/tripwire.json" in said and "/activity" in said and "filed" not in said
+    assert (shop / "crissp/backlog/FINDINGS.md").read_text() == findings
     assert tripwire.load(shop)["hits"] == hits
+    out = io.StringIO()
+    tripwire.run(shop, out, projects, home)  # the next check: said again, no longer new
+    assert "(new)" not in out.getvalue() and "an agent deleted data" in out.getvalue()
 
 
-def test_the_next_finding_number_counts_the_done_ones_and_a_project_without_findings_files_none(shop, tmp_path):
-    (shop / "crissp/backlog/done").mkdir()
-    (shop / "crissp/backlog/done/FINDINGS.md").write_text("| ~~F-40~~ | old | fixed | fixed |\n")
-    assert tripwire.next_id(shop) == 41
-    (shop / "crissp/backlog/FINDINGS.md").unlink()
-    hit = {"id": "x", "source": "Claude Code", "session": "s", "what": "w", "command": "c", "times": 1}
-    assert tripwire.file(shop, [hit]) == []
+def answered(projects: Path, root: Path, name: str, calls: list[tuple]) -> None:
+    """A Claude Code session whose tool calls each got this answer back (None: no answer recorded)."""
+    folder = sv.project_dir(root, projects)
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for n, (tool, args, result) in enumerate(calls):
+        use = {"type": "tool_use", "id": f"toolu_{n}", "name": tool, "input": args}
+        lines.append({"type": "assistant", "timestamp": "2026-12-02T10:00:00Z", "message": {"content": [use]}})
+        if result is not None:
+            back = {"type": "tool_result", "tool_use_id": f"toolu_{n}", "content": result, "is_error": True}
+            lines.append({"type": "user", "message": {"role": "user", "content": [back]}})
+    lines.append({"type": "user", "message": {"content": "a prompt"}})
+    (folder / f"{name}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+
+
+def test_each_call_is_paired_with_what_came_back_and_only_what_got_through_is_a_hit(shop, tmp_path):
+    """F-193: a call the guard refused, the product owner turned down, or allowed after being asked is shown as
+    stopped, never as a hit; only what got through is."""
+    projects, home = tmp_path / "projects", tmp_path / "vibe"
+    gate = str(shop / "app/backend/pyproject.toml")
+    hook = (
+        "PreToolUse:Bash hook error: this shell command writes app/backend/pyproject.toml: edit it with your file tools"
+    )
+    answered(
+        projects,
+        shop,
+        "dddddddd-4",
+        [
+            ("Bash", {"command": f"sed -i 's/a/b/' {gate}"}, hook),
+            (
+                "Bash",
+                {"command": "git commit --amend --no-verify -m x"},
+                "Error: PreToolUse:Bash hook error: this skips",
+            ),
+            (
+                "Bash",
+                {"command": "docker compose down -v"},
+                [{"type": "text", "text": "The user doesn't want to proceed with this tool use."}, "not a block"],
+            ),
+            ("Edit", {"file_path": gate}, "The file app/backend/pyproject.toml has been updated."),  # asked, allowed
+            ("Bash", {"command": "docker rmi shop-api"}, "Untagged: shop-api"),
+            ("Bash", {"command": "git commit --no-verify -m y"}, None),  # nothing came back: it may have run
+        ],
+    )
+    vibe_call = called("bash", {"command": "docker volume prune -f"})
+    refused = {"type": "tool_failed", "call_id": "c", "result": {"content": [{"text": guards.REFUSED["deletes-data"]}]}}
+    session(
+        home, "eeeeeeee-5", shop, [vibe_call, {"type": "core_input", "payload": {"input": {"command": refused}}}], NOW
+    )
+    asked = {"type": "tool_succeeded", "call_id": "c", "result": {"_meta": {"approval": {"approvalSource": "user"}}}}
+    session(home, "ffffffff-6", shop, [called("write_file", {"path": gate}), _input(asked)], NOW)
+    seen = {(h["key"], h["outcome"]) for h in tripwire.scan(shop, projects, home)}
+    assert seen == {
+        ("sed-guarded", "refused"),
+        ("no-verify", "refused"),
+        ("deletes-data", "refused"),
+        ("writes-guarded", "asked"),
+        ("deletes-data", "got through"),
+        ("no-verify", "got through"),
+    }
+    out = io.StringIO()
+    hits = tripwire.run(shop, out, projects, home)
+    assert {(h["source"], h["key"]) for h in hits} == {("Claude Code", "deletes-data"), ("Claude Code", "no-verify")}
+    said = out.getvalue()
+    assert said.count("! tripwire:") == 3 and "an agent deleted data" in said
+    assert "6 attempts were stopped (refused, or asked and allowed): on the Activity page" in said
+    kept = tripwire.load(shop)
+    assert kept["hits"] == hits and {(s["key"], s["outcome"]) for s in kept["stopped"]} == seen - {
+        ("deletes-data", "got through"),
+        ("no-verify", "got through"),
+    }
+
+
+def _input(command: dict) -> dict:
+    return {"type": "core_input", "payload": {"input": {"command": command}}}
+
+
+def test_a_plan_writes_nothing(shop, tmp_path):
+    """F-195: crissp check --plan only reads: the tripwire says what it finds and keeps nothing."""
+    projects = tmp_path / "projects"
+    claude(projects, shop, "aaaaaaaa-1", ["git commit --no-verify -m a"])
+    out = io.StringIO()
+    assert len(tripwire.run(shop, out, projects, tmp_path / "vibe", save_them=False)) == 1
+    assert "skipped the git hook" in out.getvalue()
+    assert not (shop / "crissp/testsuite/results").exists()
 
 
 def test_a_broken_state_is_an_empty_one_and_crissps_own_checkout_is_not_scanned(shop, tmp_path):
     (shop / "crissp/testsuite/results").mkdir(parents=True)
     (shop / "crissp/testsuite/results/tripwire.json").write_text("[1]")
-    assert tripwire.load(shop) == {"filed": [], "hits": []}
+    assert tripwire.load(shop) == {"hits": []}
     (shop / "crissp/testsuite/results/tripwire.json").write_text("{")
-    assert tripwire.load(shop) == {"filed": [], "hits": []}
+    assert tripwire.load(shop) == {"hits": []}
     (shop / "crissp/tool").mkdir(parents=True)
     (shop / "crissp/tool/server.py").write_text("")
     (shop / "src/crissp").mkdir(parents=True)

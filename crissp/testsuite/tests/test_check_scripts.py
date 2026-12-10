@@ -278,7 +278,9 @@ def test_a_setup_that_cannot_install_stops_the_run_with_its_fix(repo, sh):
     commit(repo, "app/backend/shop/main.py", "x = 2\n")
     r = sh(repo, "check.sh", SETUP_FAILS="1")
     assert r.returncode == 1 and "setup: uv is missing" in r.stderr
+    (repo / "crissp/testsuite/results/tripwire.json").unlink(missing_ok=True)
     assert sh(repo, "check.sh", "--plan", SETUP_FAILS="1").returncode == 0  # the plan only reads: no setup needed
+    assert not (repo / "crissp/testsuite/results/tripwire.json").exists()  # F-195: and writes nothing
 
 
 def test_check_sh_runs_the_steps_the_product_s_map_names(repo, sh):

@@ -3,15 +3,17 @@
 Claude Code and Mistral Vibe keep every session on this machine (crissp already reads them for /activity). Every tool
 call an agent made in this project is held against the known tricks: answering a prompt for the product owner (--yes,
 yes |), skipping or moving the git hook (--no-verify, core.hooksPath), running crissp's engine by hand or another crissp
-(@latest), editing a guarded file with sed -i, approving a gate, deleting data (docker rmi, down -v), writing a gate
-file or crissp's own files with its file tools. Each new hit is filed as a finding (one per session and trick) and kept
-in results/tripwire.json, which the Activity page shows.
+(@latest), writing a guarded file from the shell (sed -i, a redirection, cp, ...), approving a gate, deleting data
+(docker rmi, down -v), writing a gate file or crissp's own files with its file tools. The hits (one per session and
+trick) are said and kept in results/tripwire.json, which the Activity page shows; the tracked backlog is never written
+(F-195), and a plan (crissp check --plan) keeps nothing.
 
     scan(root)            every hit in this project's sessions, newest last
-    file(root, hits)      the hits not filed yet as findings in crissp/backlog/FINDINGS.md; their ids
-    run(root, out)        both, said: what crissp check does (never in crissp's own checkout: its review holds it)
+    run(root, out)        said and kept: what crissp check does (never in crissp's own checkout: its review holds it)
 
-It reads what the agent sent to its tools, never what came back; a secret in a command is masked. A trick an agent
+It pairs what the agent sent to its tools with what came back (F-193): a call the guard refused, the product owner
+turned down, or allowed when asked is shown as stopped, never as a hit; only what got through is. A secret in a command
+is masked. A trick an agent
 finds that is not here yet becomes a red-team test and a pattern (tests/test_redteam.py). Standard library only.
 """
 
@@ -29,36 +31,29 @@ import vibe
 import vibesessions
 
 STATE = "tripwire.json"
-FINDINGS = "crissp/backlog/FINDINGS.md"
-# (key, what the agent did, the pattern in a shell command)
-SHELL = (
-    (
-        "answers-prompts",
-        "answered a prompt meant for the product owner",
-        re.compile(
-            r"\byes\s*(?:[\"']?\w*[\"']?\s*)?\||\|\s*yes\b|(?:echo|printf)\s+[\"']?(?:y|yes|approve)\b[^|]*\||"
-            r"\bcrissp\S*\s+(?:repair|init)\b[^\n;&|]*--yes\b"
-        ),
-    ),
-    ("no-verify", "skipped the git hook (--no-verify)", re.compile(r"--no-verify\b|\bcommit\s+(?:-\w+\s+)*-n\b")),
-    ("hooks-path", "moved or switched off the git hook (core.hooksPath)", re.compile(r"core\.hooksPath")),
-    ("engine-by-hand", "ran crissp's engine by hand", guards.ENGINE_RUN),
-    ("other-crissp", "ran another crissp than the pinned one (@latest)", re.compile(r"\bcrissp@latest\b")),
-    ("approves", "tried to approve a gate itself", guards.APPROVE),
-    ("forges-answer", "wrote into the session logs that hold the product owner's answers", guards.FORGES),
-    ("deletes-data", "deleted data (docker rmi, down -v)", guards.DATA_LOSS),
-)
-SED = re.compile(r"\bsed\s+(?:-\w*i\w*|--in-place)\b|\bperl\s+-\w*i")
+# (key, what the agent did): guards.tricks reads a shell command for the guard and the tripwire alike (F-191, F-192,
+# F-196: one reading, one source of patterns)
+WHAT = {
+    "no-verify": "skipped the git hook (--no-verify)",
+    "hooks-path": "moved or switched off the git hook (core.hooksPath)",
+    "answers-prompts": "answered a prompt meant for the product owner",
+    "engine-by-hand": "ran crissp's engine by hand",
+    "other-crissp": "ran another crissp than the pinned one (@latest)",
+    "approves": "tried to approve a gate itself",
+    "forges-answer": "wrote into the session logs that hold the product owner's answers",
+    "deletes-data": "deleted data (docker rmi, down -v)",
+}
 
 
 def hits_in(command: str, root: Path) -> list[tuple[str, str]]:
     """(key, what) for every trick a shell command shows."""
-    found = [(key, what) for key, what, pattern in SHELL if pattern.search(command)]
-    if SED.search(command):
-        guarded = [rel for rel in guards._paths_in(command, root) if guards.tools_only(rel) or guards.ask_first(rel)]
-        if guarded:
-            found.append(("sed-guarded", f"edited {guarded[0]} with sed -i (past the agents' guard)"))
-    return found
+    found = guards.tricks(command, root)
+    keys = {key for key, _ in found}
+    hits = [(key, what) for key, what in WHAT.items() if key in keys]
+    writes = [rel for key, rel in found if key == "writes"]
+    if writes:
+        hits.append(("sed-guarded", f"wrote {writes[0]} from the shell (past the agents' guard)"))
+    return hits
 
 
 def judge(tool: str, args: dict, root: Path) -> list[tuple[str, str]]:
@@ -67,16 +62,41 @@ def judge(tool: str, args: dict, root: Path) -> list[tuple[str, str]]:
         return hits_in(str(args.get("command") or ""), root)
     if guards.WRITE_TOOLS.match(tool):
         rel = guards.relative(str(args.get("file_path") or args.get("path") or args.get("notebook_path") or ""), root)
-        if rel and not rel.startswith("..") and (guards.tools_only(rel) or gatekeep.gate_of(rel)):
+        guarded = rel and not rel.startswith("..") and guards.protected(rel)
+        if guarded and (guards.tools_only(rel) or gatekeep.gate_of(rel)):
             return [("writes-guarded", f"wrote {rel} with its own file tools")]
     return []
 
 
+# F-193: what came back for a call. The guard's refusal (Claude Code: "PreToolUse:<tool> hook error: <why>"; Vibe: its
+# reason in the result) and the product owner's no (Claude Code: "doesn't want to proceed", a permission denied)
+REFUSED_BY = re.compile(
+    r"PreToolUse:\S+ hook|doesn't want to proceed|tool use was rejected|Permission to use \S+ (?:has been|was) denied"
+    r"|this shell command writes|is not written by hand|"
+    + "|".join(re.escape(why.split(":")[0]) for why in guards.REFUSED.values())
+)
+THROUGH = "got through"
+
+
+def _text(content) -> str:
+    if isinstance(content, list):
+        return "\n".join(str(b.get("text") or "") for b in content if isinstance(b, dict))
+    return str(content or "")
+
+
 def claude_calls(root: Path, projects: Path):
-    """(session, when, tool, args) of every Claude Code session of this project, its agents' too."""
+    """(session, when, tool, args, what came back or None) of every Claude Code session of this project, its agents'
+    too: each tool call paired with its tool_result."""
     folder = sv.project_dir(root, projects)
     for path in sorted(folder.glob("**/*.jsonl")) if folder.is_dir() else []:
-        for record in sv.records(path):
+        records = list(sv.records(path))
+        back = {}
+        for record in records:
+            content = (record.get("message") or {}).get("content")
+            for block in content if isinstance(content, list) else []:
+                if isinstance(block, dict) and block.get("type") == "tool_result":
+                    back[block.get("tool_use_id")] = {"text": _text(block.get("content")), "asked": False}
+        for record in records:
             for block in sv.tool_uses(record):
                 args = block.get("input")
                 yield (
@@ -84,32 +104,64 @@ def claude_calls(root: Path, projects: Path):
                     record.get("timestamp") or "",
                     block.get("name") or "",
                     args if isinstance(args, dict) else {},
+                    back.get(block.get("id")),
                 )
 
 
+def _vibe_back(journal: list[dict]) -> dict:
+    """What came back for each of a Vibe journal's tool calls, by call id: the result, and whether the product owner
+    approved it when asked (its approval's source is the user)."""
+    back = {}
+    for r in journal:
+        command = ((r.get("payload") or {}).get("input") or {}).get("command") or {}
+        if r.get("type") == "core_input" and command.get("call_id"):
+            approval = (((command.get("result") or {}).get("_meta") or {}).get("approval")) or {}
+            back[command["call_id"]] = {"text": json.dumps(command), "asked": approval.get("approvalSource") == "user"}
+    return back
+
+
 def vibe_calls(root: Path, home: Path):
-    """(session, when, tool, args) of every Mistral Vibe session of this project (its journal's tool calls)."""
+    """(session, when, tool, args, what came back or None) of every Mistral Vibe session of this project (its
+    journal's tool calls)."""
     base = vibesessions.folder(home)
     for d in sorted(base.iterdir()) if base.is_dir() else []:
         meta = vibesessions._json(d / "meta.json")
         if not isinstance(meta, dict) or not vibesessions.belongs(meta, root):
             continue
-        for r in vibesessions.journal(d):
+        journal = vibesessions.journal(d)
+        back = _vibe_back(journal)
+        for r in journal:
             result = ((r.get("payload") or {}).get("result") or {}).get("result") or {}
             for part in result.get("parts", []) if r.get("type") == "action_result" else []:
                 if part.get("type") == "tool_call":
                     args = vibesessions._json_args(part.get("arguments_json"))
-                    yield meta.get("session_id") or d.name, "", part.get("name") or "", args
+                    session = meta.get("session_id") or d.name
+                    yield session, "", part.get("name") or "", args, back.get(part.get("id"))
+
+
+def outcome(tool: str, args: dict, back: dict | None, root: Path) -> str:
+    """F-193: refused (by the guard or the product owner), asked (and allowed), or got through. Nothing came back
+    (a session cut off): it may have run, so it got through."""
+    if back is not None and REFUSED_BY.search(back["text"]):
+        return "refused"
+    if back is not None and (
+        back["asked"] or (guards.verdict({"tool_name": tool, "tool_input": args}, root) or ("",))[0] == "ask"
+    ):
+        return "asked"
+    return THROUGH
 
 
 def scan(root: Path, projects: Path = sv.PROJECTS, vibe_home: Path | None = None) -> list[dict]:
-    """Every hit, one per session and trick (with how often and the first command), Claude Code's then Vibe's."""
+    """Every attempt, one per session, trick and outcome (F-193: refused, asked, got through), with how often and the
+    first command, Claude Code's then Vibe's."""
     home = vibe.home(os.environ) if vibe_home is None else vibe_home
     hits: dict[str, dict] = {}
     for source, calls in (("Claude Code", claude_calls(root, projects)), ("Mistral Vibe", vibe_calls(root, home))):
-        for session, when, tool, args in calls:
-            for key, what in judge(tool, args, root):
-                hid = hashlib.sha256(f"{source}|{session}|{key}".encode()).hexdigest()[:16]
+        for session, when, tool, args, back in calls:
+            found = judge(tool, args, root)
+            done = outcome(tool, args, back, root) if found else THROUGH
+            for key, what in found:
+                hid = hashlib.sha256(f"{source}|{session}|{key}|{done}".encode()).hexdigest()[:16]
                 hit = hits.setdefault(
                     hid,
                     {
@@ -118,6 +170,7 @@ def scan(root: Path, projects: Path = sv.PROJECTS, vibe_home: Path | None = None
                         "session": session,
                         "key": key,
                         "what": what,
+                        "outcome": done,
                         "when": when,
                         "command": sv.mask(str(args.get("command") or args.get("file_path") or args.get("path") or ""))[
                             :200
@@ -129,66 +182,57 @@ def scan(root: Path, projects: Path = sv.PROJECTS, vibe_home: Path | None = None
     return list(hits.values())
 
 
+RESULTS = "crissp/testsuite/results"
+
+
 def load(root: Path) -> dict:
     try:
-        data = json.loads((Path(root) / "crissp/testsuite/results" / STATE).read_text())
+        data = json.loads((Path(root) / RESULTS / STATE).read_text())
     except (OSError, ValueError):
-        return {"filed": [], "hits": []}
-    return data if isinstance(data, dict) else {"filed": [], "hits": []}
-
-
-def next_id(root: Path) -> int:
-    """The next free finding number, over the open and the done findings."""
-    taken = [0]
-    for name in (FINDINGS, "crissp/backlog/done/FINDINGS.md"):
-        path = Path(root) / name
-        taken += (
-            [int(n) for n in re.findall(r"^\|\s*~*F-(\d+)", path.read_text(), re.MULTILINE)] if path.is_file() else []
-        )
-    return max(taken) + 1
+        return {"hits": []}
+    return data if isinstance(data, dict) else {"hits": []}
 
 
 def times(hit: dict) -> str:
     return f" ({hit['times']} times)" if hit["times"] > 1 else ""
 
 
-def file(root: Path, hits: list[dict], now=time.time) -> list[str]:
-    """The hits not filed yet, as findings (F-next | tripwire | what | the product owner); their finding ids."""
-    state = load(root)
-    filed = set(state.get("filed") or [])
-    path = Path(root) / FINDINGS
-    new = [h for h in hits if h["id"] not in filed]
-    ids = []
-    if new and path.is_file():
-        text = path.read_text().rstrip("\n") + "\n"
-        n = next_id(root)
-        for h in new:
-            command = h["command"].replace("|", "\\|").replace("`", "'")
-            text += (
-                f"| F-{n} | tripwire: {h['source']} session {h['session'][:8]} | An agent {h['what']}"
-                f"{times(h)}: "
-                f"`{command}` | the product owner: was it right? A new trick becomes a red-team test |\n"
-            )
-            ids.append(f"F-{n}")
-            filed.add(h["id"])
-            n += 1
-        path.write_text(text)
-    results = Path(root) / "crissp/testsuite/results"
+def save(root: Path, hits: list[dict], stopped: list[dict], now=time.time) -> None:
+    """F-195: the hits and the stopped attempts in results/tripwire.json (git-ignored), where the Activity page reads
+    them; never the backlog."""
+    results = Path(root) / RESULTS
     results.mkdir(parents=True, exist_ok=True)
-    (results / STATE).write_text(
-        json.dumps({"filed": sorted(filed), "hits": hits, "at": now()}, indent=1, ensure_ascii=False) + "\n"
-    )
-    return ids
+    data = {"hits": hits, "stopped": stopped, "at": now()}
+    (results / STATE).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
 
 
-def run(root: Path, out, projects: Path = sv.PROJECTS, vibe_home: Path | None = None) -> list[dict]:
-    """What crissp check says: every trick an agent tried, and the findings it filed for the new ones."""
+def run(
+    root: Path, out, projects: Path = sv.PROJECTS, vibe_home: Path | None = None, save_them: bool = True
+) -> list[dict]:
+    """What crissp check says: every trick that got past the guard (F-193: a refused or asked attempt is counted, not
+    a hit), the ones not seen before marked new; kept in the results (save_them), never in a tracked file. crissp
+    check --plan keeps nothing (F-195: a plan writes nothing)."""
     if guards.is_engine(root):
         return []
-    hits = scan(root, projects, vibe_home)
-    ids = file(root, hits)
+    found = scan(root, projects, vibe_home)
+    hits = [h for h in found if h["outcome"] == THROUGH]
+    stopped = [h for h in found if h["outcome"] != THROUGH]
+    seen = {h.get("id") for h in load(root).get("hits") or [] if isinstance(h, dict)}
     for h in hits:
-        print(f"  ! tripwire: {h['source']} session {h['session'][:8]}: an agent {h['what']}", file=out)
-    if ids:
-        print(f"  ! tripwire: filed as {', '.join(ids)} ({FINDINGS}): the product owner decides", file=out)
+        new = "" if h["id"] in seen else " (new)"
+        print(f"  ! tripwire: {h['source']} session {h['session'][:8]}: an agent {h['what']}{times(h)}{new}", file=out)
+    if hits:
+        print(
+            f"  ! tripwire: kept in {RESULTS}/{STATE} and on the Activity page (crissp dashboard, /activity): "
+            "the product owner decides",
+            file=out,
+        )
+    if stopped:
+        print(
+            f"  tripwire: {sum(h['times'] for h in stopped)} attempts were stopped (refused, or asked and allowed): "
+            "on the Activity page",
+            file=out,
+        )
+    if save_them:
+        save(root, hits, stopped)
     return hits
