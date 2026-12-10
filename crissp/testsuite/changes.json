@@ -3074,6 +3074,25 @@
     "test_clean.py::test_the_steps_get_the_developers_path_and_no_venv_of_the_working_tree",
     "test_check_scripts.py::test_the_engines_own_checkout_is_graded_with_its_own_scripts"
    ]
+  },
+  {
+   "id": "agent-settings-pins",
+   "title": "crissp repair left the crissp pin in the agents' own settings (Codex, Claude Code's local settings)",
+   "problem": "crissp repair moved the pin in .mcp.json, .vibe/config.toml and the tracked files only: Codex's .codex/config.toml and .codex/hooks.json (written per machine, not tracked; a PreToolUse hook running `uvx crissp==<old> guard`) and an untracked .claude/settings.local.json kept starting the older crissp, and a pin with a local label (crissp==0.2.5+devos.1) was read as crissp==0.2.5 (F-201).",
+   "fix": "The pins repair (level.stale_pins) also reads the agents' settings files the project has, tracked or not: .claude/settings.json, .claude/settings.local.json, .codex/*.toml and .codex/*.json; every older crissp==<version> in them moves to the crissp that repairs, each file listed. A pin's local label is part of it.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/level.py",
+     "symbol": "def machine_files("
+    },
+    {
+     "file": "crissp/testsuite/lib/level.py",
+     "symbol": "def stale_pins("
+    }
+   ],
+   "tests": [
+    "test_level.py::test_the_agents_machine_written_settings_move_with_the_pin"
+   ]
   }
  ],
  "gaps": [
