@@ -214,6 +214,23 @@ Tests      test_practices (each event, once per kind, budget), test_repair (hook
            (owned entries, suppression deny), test_vibe (schema of the hooks file)
 Depends    E11-F4-03, E11-F2-01, E11-F3-01
 
+### E11-F4-05 · Claude Code checks each turn too: a Stop hook that sends a grown knot back [todo] [S]
+Why        The product owner: both agents behave the same. Vibe's post_agent hook (E11-F4-04) sends a new or grown knot
+           back within the turn; Claude Code should too, so the agent fixes the shape before the product owner ever sees
+           it, not only at the commit
+What       .claude/settings.json gets a crissp-owned Stop hook (and SubagentStop) running `crissp practices --claude
+           stop`: the per-function judgement (E11-F2-01) on the files the session changed since its last green turn; a
+           new function over the limits, or a changed one that grew, answers decision block with the refusal as reason
+           (the function, its score, the limit, how to split), so Claude continues the turn and splits it;
+           stop_hook_active stops a loop (one retry per turn at most, then the commit hook holds the line); untouched
+           debt never blocks; the same entry point and message as Vibe's post_agent
+Done when  with stand-in Stop payloads: a turn that grew a function is blocked with the split message; the retried turn
+           with stop_hook_active true is let through; a turn that only left old debt alone is let through; repair writes
+           the hook and puts it back when removed
+Tests      test_practices (stop: grown, new, untouched, stop_hook_active), test_repair (settings.json hook), test_guards
+           (owned entry)
+Depends    E11-F4-03, E11-F2-01
+
 ## E11-F5 · The Complexity page, like SonarQube                                          [todo]
 Why        The product owner sees at one glance which functions and components are too complex and need rewriting, how
            the debt moves, and which parts are clean
