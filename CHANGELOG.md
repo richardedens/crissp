@@ -2,6 +2,21 @@
 
 What changed in C.R.I.S.S.P., newest first. One entry per version (the version is in `VERSION`).
 
+## 0.2.7 — 2026-12-10
+
+Two things a project upgrading to 0.2.6 ran into.
+
+- **The backend's environment is made with your project's Python (F-206).** Setup made each part's `.venv` with the
+  Python crissp itself runs on (3.12 under `uvx`), also in the clean checkout a full run tests, whatever
+  `suites.json` said in `"python"`. Code that needs a newer Python then failed at its first import, and the backend
+  tests and the coverage gate never ran on the product's Python. Setup now asks uv for the Python `suites.json`
+  names (and installs it with `uv python install` when it is not there), and a `.venv` made with another Python is
+  made anew. When uv cannot provide it, setup stops and says how to fix it.
+- **`crissp repair --yes` replaces an older git hook (F-205).** After an upgrade the commit check refused the older
+  `.githooks/pre-commit`, but repair only wrote the hook when it was missing, so it had to be copied in by hand.
+  Repair now puts crissp's hook back whenever it differs. A hook of your own goes under your own `core.hooksPath` and
+  calls crissp's from there.
+
 ## 0.2.6 — 2026-12-10
 
 What two projects needed to run on one published crissp, without a fork or a workaround.
