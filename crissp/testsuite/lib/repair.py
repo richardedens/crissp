@@ -812,7 +812,8 @@ def fix_guard(root: Path, version: str | None) -> Repair | None:
             hooks.write_text(vibe_text)
         if for_claude:
             settings.parent.mkdir(parents=True, exist_ok=True)
-            write(settings, claude)
+            # read again: a fix done before this one (the pins) may have changed the file since the plan (F-201)
+            write(settings, guards.claude_settings(read(settings) or have, line))
 
     return Repair("guard", "; ".join(parts), do)
 

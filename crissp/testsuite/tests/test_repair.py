@@ -882,6 +882,19 @@ def test_the_guard_is_written_for_vibe_and_claude_and_kept_when_only_one_is_off(
     assert repair.fix_guard(tmp_path, "0.2.3") is None  # a broken settings file is not ours to rewrite
 
 
+def test_the_guard_fix_writes_on_what_the_pins_fix_moved_before_it(tmp_path):
+    """F-201: repair plans every fix, then does them in order: the guard's settings.json must be read when it is
+    written, or the pins fix's move of an older pin elsewhere in the file is written back."""
+    bring_in(tmp_path)
+    settings = tmp_path / ".claude/settings.json"
+    write(settings, json.dumps({"statusLine": {"command": "uvx crissp==0.2.4 status"}}))
+    guard = repair.fix_guard(tmp_path, "0.2.6")
+    write(settings, json.dumps({"statusLine": {"command": "uvx crissp==0.2.6 status"}}))  # the pins fix, done first
+    guard.do()
+    text = settings.read_text()
+    assert "crissp==0.2.4" not in text and "PreToolUse" in text
+
+
 def test_a_project_that_names_no_python_hears_which_to_set(tmp_path):
     """F-173."""
     bring_in(tmp_path)
