@@ -5,7 +5,7 @@
     python3 crissp/testsuite/lib/quality.py --accept "why"    take the numbers as they are as the new baseline, with why
 
 What it measures (suites.json `audit.quality`: paths, default ["app"]; exclude, globs on top of tests and vendored code;
-complexity, default 15; duplicate_lines, default 10):
+duplicate_lines, default 10; the complexity limit is crissp's, lib/limits.py, or the project's stricter one):
 - Complexity: the cyclomatic complexity of every function, by the pinned lizard (run through uv, as Semgrep is; it
   reads Python, JavaScript, TypeScript, Go, Java, C#, C/C++, Ruby, PHP, Rust, Swift, Scala, Lua and more). A function
   above the limit is complex.
@@ -31,10 +31,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import limits
 import project
 
 LIZARD = "lizard==1.26.1"  # complexity per function, many languages (MIT); pinned, run through uv
-COMPLEXITY = 15  # Sonar's and lizard's limit for one function
+COMPLEXITY = limits.CRISSP["ccn"].hard  # crissp's limit for one function (lib/limits.py)
 DUPLICATE_LINES = 10  # Sonar's smallest copy
 CODE = {
     ".py",
@@ -236,14 +237,13 @@ def render(report: dict) -> str:
     return "\n".join(lines)
 
 
-def _measure(root: Path, conf: dict) -> tuple[list[str], dict, dict, list[str]]:
+def _measure(root: Path, conf: dict, limit: int) -> tuple[list[str], dict, dict, list[str]]:
     """The code, every function's complexity, what is above the limit and the copies, and what could not be measured."""
     code, problems = files(root, conf), []
     try:
         functions = complexity(root, code, runner)
     except QualityError as e:
         functions, problems = {}, [str(e)]
-    limit = conf.get("complexity", COMPLEXITY)
     measured = {
         "complex": {k: v for k, v in functions.items() if v["ccn"] > limit},
         "duplication": duplication(root, code, conf.get("duplicate_lines", DUPLICATE_LINES)),
@@ -277,12 +277,13 @@ def main(argv: list[str], root: Path | None = None) -> int:
     reason = argv[2].strip() if len(argv) == 3 else None
     root = root or project.root()
     try:
-        conf = (project.load(root)["audit"] or {}).get("quality") or {}
+        loaded = project.load(root)
     except project.ConfigError as e:
         print(f"quality: {e}", file=sys.stderr)
         return 2
-    limit = conf.get("complexity", COMPLEXITY)
-    code, functions, measured, problems = _measure(root, conf)
+    conf = (loaded["audit"] or {}).get("quality") or {}
+    limit = limits.hard(loaded["complexity"], "ccn")  # E11-F1-01: crissp's, or the project's stricter one
+    code, functions, measured, problems = _measure(root, conf, limit)
     regressions, said = [], "held"
     if not problems:
         regressions, said = _ratchet(root / "crissp/testsuite/quality-baseline.json", measured, limit, reason)

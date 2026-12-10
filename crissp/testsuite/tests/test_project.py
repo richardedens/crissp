@@ -91,6 +91,7 @@ def test_a_configuration_with_every_default_filled_in(tmp_path):
         "needs": [{"command": "initdb", "hint": "brew install postgresql"}],
     }
     assert conf["audit"] is None and conf["texts"] == {}
+    assert conf["complexity"]["on_touch"] == "simpler" and conf["complexity"]["limits"]["ccn"].hard == 15  # E11-F1-01
     unnamed = project.load(shop(tmp_path / "x", {"steps": []}))
     assert unnamed["product"] == "shop" and unnamed["monogram"] == "S"  # named after its folder
 
@@ -146,12 +147,22 @@ def test_the_gate_follows_the_last_gated_step_and_a_step_exists_while_its_path_d
         ({"setup": {"venvs": [""]}}, "setup.venvs must be a list of texts"),
         ({"audit": []}, "audit must be an object"),
         ({"texts": []}, "texts must be an object"),
+        ({"complexity": {"limits": {"ccn": 16}}}, "suites.json: complexity: ccn 16 is looser than crissp's 15"),
+        ({"complexity": {"on_touch": "never"}}, "suites.json: complexity: on_touch must be simpler or strict"),
+        ({"audit": {"quality": {"complexity": 40}}}, "audit.quality.complexity 40 is looser than crissp's 15"),
+        ({"audit": {"quality": []}}, "audit.quality must be an object"),
     ],
 )
 def test_a_mistake_says_where_and_what(conf, message):
     with pytest.raises(project.ConfigError) as wrong:
         project.parse(conf)
     assert message in str(wrong.value)
+
+
+def test_a_project_makes_its_limits_stricter_in_suites_json():  # E11-F1-01
+    conf = project.parse({"complexity": {"limits": {"ccn": 12}}, "audit": {"quality": {"complexity": 13}}})
+    assert conf["complexity"]["limits"]["ccn"].hard == 12
+    assert project.parse({"audit": {"quality": {"complexity": 11}}})["complexity"]["limits"]["ccn"].hard == 11
 
 
 def test_a_missing_or_broken_file_says_how_to_start(tmp_path):

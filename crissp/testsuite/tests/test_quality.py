@@ -186,6 +186,20 @@ def test_main_measures_writes_the_results_and_ratchets(repo, monkeypatch, capsys
     assert json.loads(base.read_text()) == {"complex": {}, "duplicated_lines": 0}
 
 
+def test_the_limit_is_crissps_or_the_projects_stricter_one_never_looser(repo, monkeypatch, capsys):  # E11-F1-01
+    monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 14)]))
+    suites(repo, {"paths": ["app"]})
+    (repo / "crissp/testsuite/suites.json").write_text(
+        json.dumps({"steps": [], "audit": {"quality": {"paths": ["app"]}}, "complexity": {"limits": {"ccn": 12}}})
+    )
+    assert quality.main(["quality.py"], repo) == 0
+    report = json.loads((repo / "crissp/testsuite/results/quality.json").read_text())
+    assert report["threshold"] == 12 and report["functions_over"] == 1
+    suites(repo, {"paths": ["app"], "complexity": 30})
+    assert quality.main(["quality.py"], repo) == 2
+    assert "looser than crissp's 15" in capsys.readouterr().err
+
+
 def test_main_says_a_problem_and_a_wrong_call(repo, monkeypatch, capsys):
     suites(repo, {"paths": ["app"]})
     monkeypatch.setattr(quality, "runner", Lizard(code=1, err="uv: command not found"))

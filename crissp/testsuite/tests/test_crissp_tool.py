@@ -815,7 +815,7 @@ def test_test_sh_takes_the_next_port_when_another_projects_dashboard_holds_it(tm
     root = tmp_path / "repo"
     (root / "crissp/testsuite/lib").mkdir(parents=True)
     shutil.copy(SERVER.parents[1] / "test.sh", root / "crissp" / "test.sh")
-    for name in ("place.py", "project.py"):  # the real port choice
+    for name in ("place.py", "project.py", "limits.py"):  # the real port choice
         shutil.copy(SERVER.parents[1] / "testsuite" / "lib" / name, root / "crissp/testsuite/lib" / name)
     for name in ("measure.py", "collect.py"):  # stand-ins: no sessions, no results to read
         (root / "crissp/testsuite/lib" / name).write_text("")
@@ -864,7 +864,7 @@ def test_test_sh_names_a_port_held_by_something_else(tmp_path):
     root = tmp_path / "repo"
     (root / "crissp/testsuite/lib").mkdir(parents=True)
     shutil.copy(SERVER.parents[1] / "test.sh", root / "crissp" / "test.sh")
-    for name in ("place.py", "project.py"):  # the real port choice
+    for name in ("place.py", "project.py", "limits.py"):  # the real port choice
         shutil.copy(SERVER.parents[1] / "testsuite" / "lib" / name, root / "crissp/testsuite/lib" / name)
     for name in ("measure.py", "collect.py"):  # stand-ins: no sessions, no results to read
         (root / "crissp/testsuite/lib" / name).write_text("")

@@ -38,6 +38,8 @@ the project's crissp/testsuite/suites.json:
                  lib/audit.py scans; image_policy {registries, digest}: where images may come from, in order, and
                  that each is pinned by digest (F-172)
     texts        the dashboard's texts for the product (e2e, journeys)
+    complexity   {limits: {ccn, cognitive, nloc, ...}, on_touch: simpler|strict} crissp's limits for readable code made
+                 stricter, never looser (lib/limits.py; the older audit.quality.complexity tightens ccn the same way)
 
     python3 crissp/testsuite/lib/project.py check     say what is wrong with the configuration (exit 1), or that it is fine
 """
@@ -47,6 +49,9 @@ import os
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import limits  # E11-F1-01: crissp's limits for readable code; a project only makes them stricter
 
 CONFIG = Path("crissp/testsuite/suites.json")
 KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
@@ -70,7 +75,20 @@ STEP_KEYS = {
     "parallel",
     "memory_mb",
 }
-TOP_KEYS = {"product", "python", "monogram", "steps", "paths", "shared", "notes", "setup", "audit", "texts", "$comment"}
+TOP_KEYS = {
+    "product",
+    "python",
+    "monogram",
+    "steps",
+    "paths",
+    "shared",
+    "notes",
+    "setup",
+    "audit",
+    "texts",
+    "complexity",
+    "$comment",
+}
 
 
 class ConfigError(ValueError):
@@ -202,24 +220,20 @@ def _python(data: dict) -> str | None:
     return value if PYTHON.fullmatch(value) else None
 
 
-def parse(data) -> dict:
-    """The configuration checked, with every default filled in; raises ConfigError with what is wrong."""
-    if not isinstance(data, dict):
-        raise ConfigError("suites.json must hold one JSON object")
-    unknown = sorted(set(data) - TOP_KEYS)
-    if unknown:
-        raise ConfigError(f"suites.json: unknown field(s) {', '.join(unknown)}")
-    steps = (
-        [_step(raw, n) for n, raw in enumerate(data.get("steps", []))]
-        if isinstance(data.get("steps", []), list)
-        else None
-    )
-    if steps is None:
+def _steps(data: dict) -> list[dict]:
+    raw = data.get("steps", [])
+    if not isinstance(raw, list):
         raise ConfigError("suites.json: steps must be a list")
+    steps = [_step(one, n) for n, one in enumerate(raw)]
     keys = [s["key"] for s in steps]
     doubled = sorted({k for k in keys if keys.count(k) > 1})
     if doubled:
         raise ConfigError(f"suites.json: step {', '.join(doubled)} is named twice")
+    return steps
+
+
+def _paths(data: dict, keys: list[str]) -> list[dict]:
+    """What crissp/check.sh runs per change: each rule names steps that exist."""
     paths = _rules(data.get("paths", []), "paths", "steps")
     for rule in paths:
         named = rule["steps"]
@@ -228,12 +242,20 @@ def parse(data) -> dict:
         unknown = [k for k in named if k not in keys]
         if unknown:
             raise ConfigError(f"suites.json: paths {rule['match']}: unknown step {', '.join(unknown)}")
+    return paths
+
+
+def _shared(data: dict) -> list[dict]:
     shared = _rules(data.get("shared", []), "shared", "why")
     for rule in shared:
         if not isinstance(rule["why"], str) or not rule["why"].strip():
             raise ConfigError(
                 f"suites.json: shared {rule['match']}: why must say why a change there needs the full run"
             )
+    return shared
+
+
+def _setup(data: dict) -> dict:
     setup = data.get("setup", {})
     if not isinstance(setup, dict):
         raise ConfigError("suites.json: setup must be an object")
@@ -242,28 +264,55 @@ def parse(data) -> dict:
         isinstance(x, dict) and isinstance(x.get("command"), str) and isinstance(x.get("hint"), str) for x in needs
     ):
         raise ConfigError("suites.json: setup.needs must be a list of {command, hint}")
-    audit = data.get("audit")
-    if audit is not None and not isinstance(audit, dict):
-        raise ConfigError("suites.json: audit must be an object")
-    texts = data.get("texts", {})
-    if not isinstance(texts, dict):
-        raise ConfigError("suites.json: texts must be an object")
+    return {
+        "venvs": _texts(setup.get("venvs", []), "suites.json: setup.venvs"),
+        "npm": _texts(setup.get("npm", []), "suites.json: setup.npm"),
+        "needs": needs,
+    }
+
+
+def _object(data: dict, field: str, default):
+    value = data.get(field, default)
+    if value is None and default is None:
+        return None
+    if not isinstance(value, dict):
+        raise ConfigError(f"suites.json: {field} must be an object")
+    return value
+
+
+def _complexity(data: dict, audit: dict | None) -> dict:
+    """crissp's limits for readable code, made stricter by the project (E11-F1-01: never looser)."""
+    quality = (audit or {}).get("quality", {})
+    if not isinstance(quality, dict):
+        raise ConfigError("suites.json: audit.quality must be an object")
+    try:
+        return limits.parse(data.get("complexity"), legacy_ccn=quality.get("complexity"))
+    except limits.LimitsError as e:
+        raise ConfigError(f"suites.json: complexity: {e}") from None
+
+
+def parse(data) -> dict:
+    """The configuration checked, with every default filled in; raises ConfigError with what is wrong."""
+    if not isinstance(data, dict):
+        raise ConfigError("suites.json must hold one JSON object")
+    unknown = sorted(set(data) - TOP_KEYS)
+    if unknown:
+        raise ConfigError(f"suites.json: unknown field(s) {', '.join(unknown)}")
+    steps = _steps(data)
+    audit = _object(data, "audit", None)
     product = data.get("product")
     return {
         "product": product.strip() if isinstance(product, str) and product.strip() else None,
         "python": _python(data),
         "monogram": data.get("monogram") if isinstance(data.get("monogram"), str) else None,
         "steps": steps,
-        "paths": paths,
-        "shared": shared,
+        "paths": _paths(data, [s["key"] for s in steps]),
+        "shared": _shared(data),
         "notes": _texts(data.get("notes", []), "suites.json: notes"),
-        "setup": {
-            "venvs": _texts(setup.get("venvs", []), "suites.json: setup.venvs"),
-            "npm": _texts(setup.get("npm", []), "suites.json: setup.npm"),
-            "needs": needs,
-        },
+        "setup": _setup(data),
         "audit": audit,
-        "texts": texts,
+        "texts": _object(data, "texts", {}),
+        "complexity": _complexity(data, audit),
     }
 
 

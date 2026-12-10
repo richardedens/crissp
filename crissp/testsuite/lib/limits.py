@@ -1,0 +1,136 @@
+"""crissp's limits for readable code, in one place (E11-F1-01): every check reads them from here.
+
+    python3 crissp/testsuite/lib/limits.py      print the limits that hold for the project, as JSON
+
+Each measure has a target (what an agent aims for) and a hard limit (what the checks refuse). The limits are crissp's:
+a project may make one stricter in suites.json, never looser, whoever approves it:
+
+    "complexity": {"limits": {"ccn": 12, "nloc": 40}, "on_touch": "strict"}
+
+on_touch says what a changed function that was already over a limit must do: "simpler" (the default: strictly simpler
+on one measure, worse on none) or "strict" (within the hard limits). The older suites.json `audit.quality.complexity`
+still tightens the cyclomatic complexity; it may not loosen it either. Standard library only.
+"""
+
+import json
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+
+class Limit(NamedTuple):
+    target: int
+    hard: int
+    what: str
+
+
+CRISSP = {
+    "ccn": Limit(10, 15, "cyclomatic complexity of a function (its branches)"),
+    "cognitive": Limit(10, 15, "cognitive complexity of a function (nesting counts extra)"),
+    "nloc": Limit(40, 60, "lines of code in a function, blank lines and comments left out"),
+    "statements": Limit(30, 50, "statements in a function"),
+    "nesting": Limit(3, 4, "blocks nested in a function"),
+    "params": Limit(4, 6, "parameters of a function (more: one typed object)"),
+    "returns": Limit(4, 6, "return statements in a function"),
+    "branches": Limit(8, 12, "branches in a function"),
+    "nested_callbacks": Limit(2, 3, "callbacks nested in each other"),
+    "file_lines": Limit(300, 500, "lines of code in a file"),
+    "component_lines": Limit(120, 150, "lines of code in a React component"),
+    "jsx_depth": Limit(6, 6, "JSX elements nested in a component"),
+    "hooks": Limit(6, 10, "hooks in a React component (more: a custom hook that owns that state)"),
+    "public_methods": Limit(10, 20, "public methods of a class"),
+    "locals": Limit(10, 15, "local variables in a function"),
+    "css_nesting": Limit(2, 3, "nested CSS rules"),
+    "css_compound": Limit(3, 4, "compound selectors in one CSS selector"),
+}
+ON_TOUCH = ("simpler", "strict")
+KEYS = {"limits", "on_touch"}
+
+
+class LimitsError(ValueError):
+    """A limit is looser than crissp's or not a limit at all; the message says which and why."""
+
+
+def _whole(name: str, value) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise LimitsError(f"{name} must be a whole number of at least 1")
+    return value
+
+
+def _tightened(name: str, value, where: str) -> Limit:
+    """crissp's limit with the project's stricter hard limit; the target never above it."""
+    own = CRISSP[name]
+    hard = _whole(name, value)
+    if hard > own.hard:
+        raise LimitsError(
+            f"{where} {hard} is looser than crissp's {own.hard}: a project may only make a limit stricter"
+        )
+    return Limit(min(own.target, hard), hard, own.what)
+
+
+def _block(block) -> dict:
+    if block is None:
+        return {}
+    if not isinstance(block, dict):
+        raise LimitsError("complexity must be an object")
+    unknown = sorted(set(block) - KEYS)
+    if unknown:
+        raise LimitsError(f"unknown field(s) {', '.join(unknown)}")
+    return block
+
+
+def _own(block: dict) -> dict:
+    own = block.get("limits", {})
+    if not isinstance(own, dict):
+        raise LimitsError("limits must be an object")
+    unknown = sorted(set(own) - set(CRISSP))
+    if unknown:
+        raise LimitsError(f"unknown limit {', '.join(unknown)}")
+    return own
+
+
+def _on_touch(value) -> str:
+    if value not in ON_TOUCH:
+        raise LimitsError(f"on_touch must be {' or '.join(ON_TOUCH)}")
+    return value
+
+
+def parse(block, legacy_ccn=None) -> dict:
+    """The limits that hold: crissp's, made stricter by the project's suites.json `complexity` block (and the older
+    audit.quality.complexity); raises LimitsError on a looser or a wrong value."""
+    block = _block(block)
+    held = dict(CRISSP)
+    if legacy_ccn is not None:
+        held["ccn"] = _tightened("ccn", legacy_ccn, "audit.quality.complexity")
+    for name, value in _own(block).items():
+        tighter = _tightened(name, value, name)
+        held[name] = tighter if tighter.hard <= held[name].hard else held[name]
+    return {"limits": held, "on_touch": _on_touch(block.get("on_touch", "simpler"))}
+
+
+def hard(conf: dict, name: str) -> int:
+    return conf["limits"][name].hard
+
+
+def as_json(conf: dict) -> dict:
+    return {"limits": {k: v._asdict() for k, v in conf["limits"].items()}, "on_touch": conf["on_touch"]}
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 1:
+        print(__doc__, file=sys.stderr)
+        return 2
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import project  # here, not at the top: project.py reads its limits from this module
+
+    try:
+        conf = project.load(project.root())
+    except project.ConfigError as e:
+        print(e, file=sys.stderr)
+        return 2
+    print(json.dumps(as_json(conf["complexity"]), indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

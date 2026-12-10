@@ -64,6 +64,7 @@ def product(tmp_path: Path) -> Path:
         "impact.py",
         "release.py",
         "project.py",
+        "limits.py",  # project.py reads its limits from it (E11-F1-01)
         "workers.py",
         "gatekeep.py",
         "asked.py",

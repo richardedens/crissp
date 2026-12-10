@@ -3369,6 +3369,33 @@
     "test_setup_plan.py::test_the_projects_python_is_found_or_installed_by_uv",
     "test_setup_plan.py::test_setup_makes_the_venv_with_the_projects_python_never_crissps_own"
    ]
+  },
+  {
+   "id": "E11-F1-01-limits-in-one-place",
+   "title": "E11-F1-01: crissp's limits for readable code in one place, a project only stricter",
+   "problem": "The only complexity limit was quality.py's COMPLEXITY = 15, and suites.json audit.quality.complexity could set it to anything, looser too: a project could raise the limit to 50 and every knot below it passed. No other measure (length, nesting, parameters, cognitive complexity, file and component size) had a limit at all.",
+   "fix": "lib/limits.py holds crissp's targets and hard limits for every measure (a table of Limit(target, hard, what)). suites.json gets a complexity block ({limits, on_touch}) that may only make a limit stricter: a looser value, or a looser audit.quality.complexity, is a configuration error whoever approves it. project.parse reads it (and is split into one function per part of the file: 33 → under 15); the quality step takes its limit from it; python3 lib/limits.py prints the limits that hold as JSON, for the lint steps to come.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/limits.py",
+     "symbol": "def parse("
+    },
+    {
+     "file": "crissp/testsuite/lib/project.py",
+     "symbol": "def _complexity("
+    },
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "def main("
+    }
+   ],
+   "tests": [
+    "test_limits::test_a_project_may_make_a_limit_stricter_and_its_target_follows",
+    "test_limits::test_a_looser_or_wrong_value_says_what_and_why",
+    "test_limits::test_the_old_quality_setting_tightens_the_complexity_but_never_loosens_it",
+    "test_project::test_a_project_makes_its_limits_stricter_in_suites_json",
+    "test_quality::test_the_limit_is_crissps_or_the_projects_stricter_one_never_looser"
+   ]
   }
  ],
  "gaps": [
