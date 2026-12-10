@@ -194,6 +194,30 @@ def test_the_tools_say_to_restart_when_the_pin_moved_after_they_started(tmp_path
     assert pin.restart(None, root) is None and pin.restart("0.2.2", tmp_path / "none") is None
 
 
+def test_pins_that_disagree_are_listed_per_file_with_the_repair_to_run(tmp_path):
+    """F-202: when the pins disagree, what is said names each file with its pin and ends with the exact repair."""
+    root = pinned(tmp_path, "0.2.5+devos.1")
+    assert pin.pins(root) == {".mcp.json": ["0.2.5+devos.1"]} and pin.disagreement(root) is None
+    (root / ".vibe").mkdir()
+    (root / ".vibe/config.toml").write_text('args = ["crissp==0.2.5", "mcp"]\n')
+    (root / ".codex").mkdir()
+    (root / ".codex/hooks.json").write_text('{"command": "/opt/homebrew/bin/uvx crissp==0.2.5 guard"}\n')
+    (root / ".codex/notes.md").write_text("crissp==0.1.0\n")  # not a settings file
+    (root / ".claude").mkdir()
+    (root / ".claude/settings.json").write_text('{"command": "uvx crissp@latest guard"}\n')  # names no version
+    said = pin.disagreement(root)
+    assert said == (
+        "the crissp pins disagree: .codex/hooks.json: 0.2.5, .mcp.json: 0.2.5+devos.1, .vibe/config.toml: 0.2.5. "
+        "Run `uvx crissp@0.2.5+devos.1 repair --yes`: it moves every pin to that crissp."
+    )
+    assert said in pin.warnings("0.2.5+devos.1", root)
+    assert pin.restart("0.2.4", root).endswith(said)
+    assert f"!! {said}" in pin.report("0.2.5+devos.1", "here", root, {}, None).splitlines()
+    (root / ".codex/hooks.json").write_bytes(b"\xff\xfe crissp==0.2.5")  # unreadable: no pin
+    (root / ".vibe/config.toml").write_text('args = ["crissp==0.2.5+devos.1", "crissp==0.2.5+devos.1"]\n')
+    assert pin.disagreement(root) is None and pin.pins(tmp_path / "none") == {}
+
+
 def test_stray_versions_and_unpinned_uvx_are_found_outside_the_history(tmp_path):
     files = {
         "README.md": "Run `uvx crissp init`, or uvx crissp@latest init, or uvx crissp==0.2.3 check.\n",

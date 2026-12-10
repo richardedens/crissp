@@ -3093,6 +3093,30 @@
    "tests": [
     "test_level.py::test_the_agents_machine_written_settings_move_with_the_pin"
    ]
+  },
+  {
+   "id": "pins-that-disagree",
+   "title": "Pins that disagree were refused without saying which file names which crissp",
+   "problem": "When the crissp pins of a project disagreed (.mcp.json, .vibe, .claude, .codex after an update), crissp warned or refused without naming the files and their versions: the product owner had to grep for crissp== to find what to repair. The git hook passed over a crissp on PATH that was not the pinned one without a word (F-202).",
+   "fix": "pin.pins() reads every crissp version each agent's settings file names (.mcp.json, .vibe/config.toml, .vibe/hooks.toml, .claude/settings.json and settings.local.json, .codex/*.toml|json); when they disagree, pin.disagreement() lists each file with its pin and ends with the exact repair (`uvx crissp@<newest> repair --yes`). The crissp command's warnings, `crissp version` and the MCP tools' restart answer say it. The git hook says a crissp on PATH that is not the pinned one, with the same repair.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/pin.py",
+     "symbol": "def pins("
+    },
+    {
+     "file": "crissp/testsuite/lib/pin.py",
+     "symbol": "def disagreement("
+    },
+    {
+     "file": "crissp/template/githooks/pre-commit",
+     "symbol": "F-202"
+    }
+   ],
+   "tests": [
+    "test_pin.py::test_pins_that_disagree_are_listed_per_file_with_the_repair_to_run",
+    "test_hook.py::test_another_crissp_on_path_than_the_pin_is_said_not_skipped_silently"
+   ]
   }
  ],
  "gaps": [

@@ -198,6 +198,18 @@ def test_the_pinned_crissp_on_path_is_used_without_fetching(shop, tmp_path):
     assert done.returncode == 0 and done.stdout == "crissp hook\n"
 
 
+def test_another_crissp_on_path_than_the_pin_is_said_not_skipped_silently(shop, tmp_path):
+    """F-202: a crissp on PATH that is not the pinned one is said, with the repair that brings every pin level."""
+    other = '[ "$1" = --version ] && echo "crissp 1.2.2" || echo "crissp $*"'
+    done = _hook_in(shop, tmp_path, {"uvx": 'echo "uvx $*"', "crissp": other})
+    assert done.returncode == 0 and done.stdout == "uvx crissp==1.2.3 hook\n"  # the pinned one runs
+    assert done.stderr == (
+        "crissp hook: the crissp on PATH is crissp 1.2.2, this project pins crissp==1.2.3 (.mcp.json), not that "
+        "one. Run `uvx crissp@1.2.3 repair --yes` to bring every pin level; `crissp version` names every crissp "
+        "on PATH.\n"
+    )
+
+
 def test_the_hook_lints_only_the_staged_files_and_skips_a_part_with_none(shop, capfd):
     """F-154: before a commit only what is staged is linted: the hook hands the steps the staged paths
     (CRISSP_STAGED, a file of paths in the project) and skips a part's step when nothing of it is staged.

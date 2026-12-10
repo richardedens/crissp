@@ -11,6 +11,9 @@ when they differ: an older crissp quietly running a project is what this module 
     local_build(running, root)  "a local build (0.2.5+devos.1) of the pinned 0.2.5", or None
     latest(env)              the newest crissp on PyPI: asked at most once a day (a cache under ~/.cache/crissp),
                              never with CRISSP_OFFLINE, and None when PyPI does not answer
+    pins(root)               every crissp version each agent's settings file names (SETTINGS: .mcp.json, .vibe, .claude,
+                             .codex)
+    disagreement(root)       when those pins disagree: each file with its pin, and the repair to run; else None
     warnings(running, ...)   what to say when the crissp that runs is not the pinned one, or not the newest
     restart(running, root)   the MCP server's answer when the project moved its pin after the server started
     strays(root, version)    every other crissp version a tracked file names, outside the history (the CI guard)
@@ -43,6 +46,17 @@ NAMED = re.compile(
     r"(?:" + LOCAL + r")?)(?![\w.]*\d)"
 )
 UNPINNED = re.compile(r"\buvx crissp (?=[a-z-]+\b)")  # uvx, crissp, a command: what uvx cached, never the newest
+# F-202: the settings that start the pinned crissp (the agents' MCP servers and hooks), tracked or written per machine
+SETTINGS = (
+    MCP,
+    ".vibe/config.toml",
+    ".vibe/hooks.toml",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".codex/*.toml",
+    ".codex/*.json",
+)
+PINNED = re.compile(r"crissp(?:==|@)(\d+(?:\.\d+)*(?:\.?(?:a|b|rc|dev|post)\d*)*(?:" + LOCAL + r")?)")
 HISTORY = ("CHANGELOG.md", "crissp/backlog/", "crissp/testsuite/changes.json")
 FIXTURES = ("crissp/testsuite/tests/", "crissp/testsuite/package_tests/", "crissp/uxsuite/tests/")
 BIG = 1_000_000  # bytes: a file this large is no script, settings file or text
@@ -167,7 +181,8 @@ def warnings(running: str, root: Path, newest: str | None = None) -> list[str]:
             "running the crissp uvx cached first; `uvx crissp@latest` asks PyPI (and `uvx --refresh crissp@latest` "
             "right after a release)."
         )
-    return out
+    said = disagreement(root)
+    return out + ([said] if said else [])
 
 
 def loud(lines: list[str]) -> str:
@@ -185,8 +200,30 @@ def restart(running: str | None, root: Path) -> str | None:
         f"crissp was {'upgraded' if order(pin) > against(running, pin) else 'moved back'} to {pin} ({MCP}), but these crissp "
         f"tools are still {running}, started before that. Restart them, then ask again: in Claude Code /mcp, then "
         "crissp, Reconnect (or start a new session); in Mistral Vibe, restart Vibe. Nothing was done with the older "
-        "crissp."
+        "crissp." + (f" Also {said}" if (said := disagreement(root)) else "")
     )
+
+
+def pins(root: Path) -> dict[str, list[str]]:
+    """F-202: every crissp version each agent's settings file names (SETTINGS), by its path in the project."""
+    root = Path(root)
+    found = {}
+    for path in sorted({p for glob in SETTINGS for p in root.glob(glob) if p.is_file()}):
+        named = sorted({m.group(1) for m in PINNED.finditer(text_of(path) or "")}, key=lambda v: order(v) or ())
+        if named:
+            found[path.relative_to(root).as_posix()] = named
+    return found
+
+
+def disagreement(root: Path) -> str | None:
+    """F-202: when the pins disagree, each file with its pin and the repair that moves them all to the newest."""
+    found = pins(root)
+    every = {v for named in found.values() for v in named}
+    if len(every) < 2:
+        return None
+    newest = max(every, key=lambda v: order(v) or ())
+    listed = ", ".join(f"{rel}: {' '.join(named)}" for rel, named in found.items())
+    return f"the crissp pins disagree: {listed}. Run `uvx crissp@{newest} repair --yes`: it moves every pin to that crissp."
 
 
 def tracked(root: Path) -> list[str]:

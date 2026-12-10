@@ -9,8 +9,13 @@ if [ -f crissp/testsuite/lib/hook.py ]; then  # the framework's own checkout: it
 fi
 pin="$("${CRISSP_PYTHON:-python3}" -c 'import json; a = json.load(open(".mcp.json"))["mcpServers"]["crissp"]["args"]
 print(next(x for x in a if x.startswith("crissp==")))' 2>/dev/null)"
-if [ -n "$pin" ] && command -v crissp >/dev/null 2>&1 && [ "$(crissp --version 2>/dev/null)" = "crissp ${pin#crissp==}" ]; then
-  exec crissp hook  # the pinned crissp is installed: nothing to fetch
+if [ -n "$pin" ] && command -v crissp >/dev/null 2>&1; then
+  have="$(crissp --version 2>/dev/null)"
+  if [ "$have" = "crissp ${pin#crissp==}" ]; then
+    exec crissp hook  # the pinned crissp is installed: nothing to fetch
+  fi
+  # F-202: another crissp on PATH is said, never passed over silently
+  echo "crissp hook: the crissp on PATH is ${have:-a crissp that names no version}, this project pins $pin (.mcp.json), not that one. Run \`uvx crissp@${pin#crissp==} repair --yes\` to bring every pin level; \`crissp version\` names every crissp on PATH." >&2
 fi
 if [ -n "$pin" ] && command -v uvx >/dev/null 2>&1; then
   exec uvx "$pin" hook
