@@ -73,8 +73,9 @@ the agent asks with its app's own question tool (Claude Code's AskUserQuestion, 
 approves once the product owner chose **Approve** there. The model writes the question but never the answer: the app
 records the click in its session log, where crissp reads it, and the agents' guard refuses a write into those logs.
 At a terminal, typing `approve` does the same. It approves exactly the content and the reason it asked about. A baseline
-may always get stricter. A changed crissp file is put back by `crissp repair --yes` (a file the chart does not have is
-moved to `crissp/not-crissp/`, never deleted). `accepted-risks.json` and `lint-exceptions.json` hold only as the
+may always get stricter. A changed crissp file is put back by `crissp repair --yes`, except the chart's templates:
+repair never overwrites or moves those, it names them under "Needs you" (a chart of the product's own goes in its own
+folder, named by `cluster.chart` in `crissp/deploy/deploy.json`). `accepted-risks.json` and `lint-exceptions.json` hold only as the
 product owner approved them; an accepted CVE in an image names that image (`image`), one entry per image, and many
 acceptances with one copied reason accept nothing. A project without an image policy has the default one.
 
