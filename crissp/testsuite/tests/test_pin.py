@@ -43,6 +43,12 @@ def git(root: Path, *args: str) -> None:
         ("1.0", "1.0.post1"),
         ("1.0.post1.dev1", "1.0.post1"),
         ("0.2.dev2", "0.2.dev10"),
+        ("0.2.5", "0.2.5+devos.1"),  # F-197: a local version comes after its public one
+        ("0.2.5+devos.1", "0.2.5+devos.2"),
+        ("0.2.5+devos.9", "0.2.5+devos.10"),
+        ("0.2.5+devos", "0.2.5+devos.1"),
+        ("0.2.5+abc", "0.2.5+1"),  # PEP 440: a number segment sorts after a word
+        ("0.2.5+devos.1", "0.2.6"),
     ],
 )
 def test_versions_compare_as_pep_440_orders_them(low, high):
@@ -52,6 +58,32 @@ def test_versions_compare_as_pep_440_orders_them(low, high):
 def test_what_is_no_version_has_no_order():
     assert pin.order("0+unknown") is None and pin.order(None) is None and pin.order("latest") is None
     assert pin.order("0.2") == pin.order("0.2.0")
+    assert pin.order("0+unknown.1") is not None  # F-197: only the package's own "not installed" is no version
+    assert pin.public("0.2.5+devos.1") == "0.2.5" and pin.public("0.2.5") == "0.2.5" and pin.public(None) is None
+
+
+def test_a_local_build_of_the_pinned_crissp_is_said_plainly_not_warned_about(tmp_path):
+    """F-197: 0.2.5+devos.1 installed as a uv tool satisfies `uvx crissp==0.2.5`: it is the pinned crissp, built
+    locally, not "a newer crissp than the pin"; nor are the tools to be restarted for it."""
+    root = pinned(tmp_path, "0.2.5")
+    assert pin.warnings("0.2.5+devos.1", root) == []
+    assert pin.warnings("0.2.5+devos.1", root, "0.2.5") == []  # nor older than the newest on PyPI
+    assert "0.2.6 is the newest on PyPI" in pin.warnings("0.2.5+devos.1", root, "0.2.6")[0]
+    assert pin.local_build("0.2.5+devos.1", root) == "a local build (0.2.5+devos.1) of the pinned 0.2.5"
+    assert pin.local_build("0.2.5", root) is None and pin.local_build("0.2.6+x", root) is None
+    assert pin.local_build("0.2.5+devos.1", tmp_path / "none") is None
+    assert pin.restart("0.2.5+devos.1", root) is None
+    assert pin.restart("0.2.4+devos.1", root).startswith("crissp was upgraded to 0.2.5")
+    lines = pin.report("0.2.5+devos.1", "here", root, {}, "0.2.5").splitlines()
+    assert "this is a local build (0.2.5+devos.1) of the pinned 0.2.5" in lines
+    assert not [line for line in lines if line.startswith("!!")]
+
+
+def test_a_local_pin_is_held_to_its_local_build(tmp_path):
+    root = pinned(tmp_path, "0.2.5+devos.2")
+    assert "an older crissp" in pin.warnings("0.2.5+devos.1", root)[0]
+    assert "an older crissp" in pin.warnings("0.2.5", root)[0]
+    assert pin.warnings("0.2.5+devos.2", root) == [] and pin.local_build("0.2.5+devos.2", root) is None
 
 
 def test_the_pin_is_the_crissp_argument_in_mcp_json(tmp_path):
@@ -162,6 +194,30 @@ def test_the_tools_say_to_restart_when_the_pin_moved_after_they_started(tmp_path
     assert pin.restart(None, root) is None and pin.restart("0.2.2", tmp_path / "none") is None
 
 
+def test_pins_that_disagree_are_listed_per_file_with_the_repair_to_run(tmp_path):
+    """F-202: when the pins disagree, what is said names each file with its pin and ends with the exact repair."""
+    root = pinned(tmp_path, "0.2.5+devos.1")
+    assert pin.pins(root) == {".mcp.json": ["0.2.5+devos.1"]} and pin.disagreement(root) is None
+    (root / ".vibe").mkdir()
+    (root / ".vibe/config.toml").write_text('args = ["crissp==0.2.5", "mcp"]\n')
+    (root / ".codex").mkdir()
+    (root / ".codex/hooks.json").write_text('{"command": "/opt/homebrew/bin/uvx crissp==0.2.5 guard"}\n')
+    (root / ".codex/notes.md").write_text("crissp==0.1.0\n")  # not a settings file
+    (root / ".claude").mkdir()
+    (root / ".claude/settings.json").write_text('{"command": "uvx crissp@latest guard"}\n')  # names no version
+    said = pin.disagreement(root)
+    assert said == (
+        "the crissp pins disagree: .codex/hooks.json: 0.2.5, .mcp.json: 0.2.5+devos.1, .vibe/config.toml: 0.2.5. "
+        "Run `uvx crissp@0.2.5+devos.1 repair --yes`: it moves every pin to that crissp."
+    )
+    assert said in pin.warnings("0.2.5+devos.1", root)
+    assert pin.restart("0.2.4", root).endswith(said)
+    assert f"!! {said}" in pin.report("0.2.5+devos.1", "here", root, {}, None).splitlines()
+    (root / ".codex/hooks.json").write_bytes(b"\xff\xfe crissp==0.2.5")  # unreadable: no pin
+    (root / ".vibe/config.toml").write_text('args = ["crissp==0.2.5+devos.1", "crissp==0.2.5+devos.1"]\n')
+    assert pin.disagreement(root) is None and pin.pins(tmp_path / "none") == {}
+
+
 def test_stray_versions_and_unpinned_uvx_are_found_outside_the_history(tmp_path):
     files = {
         "README.md": "Run `uvx crissp init`, or uvx crissp@latest init, or uvx crissp==0.2.3 check.\n",
@@ -186,6 +242,15 @@ def test_stray_versions_and_unpinned_uvx_are_found_outside_the_history(tmp_path)
         "site/index.html:1: crissp 0.1.9, not 0.2.3",
     ]
     assert pin.strays(tmp_path, "0.2.3", ["missing.md"]) == []
+
+
+def test_a_local_version_is_one_version_and_its_public_one_is_another(tmp_path):
+    """F-197: crissp==0.2.5+devos.1 is one version (before, the guard read 0.2.5 out of it)."""
+    (tmp_path / "Dockerfile").write_text("crissp==0.2.5+devos.1 and crissp 0.2.5+devos.1\ncrissp==0.2.5\n")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "-A")
+    assert pin.strays(tmp_path, "0.2.5+devos.1") == ["Dockerfile:2: crissp 0.2.5, not 0.2.5+devos.1"]
+    assert pin.strays(tmp_path, "0.2.5") == ["Dockerfile:1: crissp 0.2.5+devos.1, not 0.2.5"]
 
 
 def test_no_git_and_large_files_are_nothing_to_scan(tmp_path, monkeypatch):

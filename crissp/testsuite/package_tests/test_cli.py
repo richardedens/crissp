@@ -59,6 +59,7 @@ def test_the_engine_is_told_it_runs_as_the_crissp_command(tmp_path):
     env = cli.engine_env(tmp_path, {"PATH": "/usr/bin"})
     assert env["CRISSP_COMMAND"] == "crissp" and env["CRISSP_ROOT"] == str(tmp_path)
     assert env["CRISSP_VERSION"] == cli.__version__  # F-20: repair moves the .mcp.json pin to this crissp
+    assert env["CRISSP_PYTHON"] == sys.executable  # F-186: the engine's helpers run on crissp's own Python
 
 
 @pytest.mark.parametrize(

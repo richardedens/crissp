@@ -220,6 +220,36 @@ def test_a_project_without_scans_of_its_own_hears_none(tmp_path):
     assert level.overlaps(tmp_path) == []
 
 
+def test_the_agents_machine_written_settings_move_with_the_pin(behind, capsys):
+    """F-201: Codex's .codex/*.toml|json (untracked, written per machine), Claude Code's .claude/settings.json and
+    settings.local.json name the pinned crissp in their hooks: repair moves them too, tracked or not, and lists each."""
+    write(behind / ".mcp.json", json.dumps({"mcpServers": {"crissp": {"command": "uvx", "args": ["crissp==0.2.5"]}}}))
+    line = {"type": "command", "command": "/opt/homebrew/bin/uvx crissp==0.2.5 guard"}
+    hook = json.dumps({"hooks": {"PreToolUse": [{"matcher": "Edit", "hooks": [line]}]}}) + "\n"
+    write(behind / ".claude/settings.json", hook.replace("0.2.5", "0.2.4"))
+    commit_all(behind)
+    write(behind / ".claude/settings.local.json", hook)
+    write(behind / ".codex/hooks.json", hook)
+    write(behind / ".codex/config.toml", 'args = ["crissp==0.2.5+devos.1", "mcp"]\n')
+    write(behind / ".codex/notes.md", "crissp==0.2.5\n")  # not a settings file: left as it is
+    assert level.stale_pins(behind, "0.2.6") == {
+        ".claude/settings.json": ["crissp==0.2.4"],
+        ".claude/settings.local.json": ["crissp==0.2.5"],
+        ".codex/config.toml": ["crissp==0.2.5+devos.1"],
+        ".codex/hooks.json": ["crissp==0.2.5"],
+    }
+    env = {"CRISSP_ROOT": str(behind), "CRISSP_VERSION": "0.2.6"}
+    assert repair.main(["--yes"], env, lint=lambda root, env: None) == 0
+    out = capsys.readouterr().out
+    assert ".codex/hooks.json (crissp==0.2.5)" in out and ".claude/settings.local.json (crissp==0.2.5)" in out
+    for rel in (".mcp.json", ".claude/settings.json", ".claude/settings.local.json", ".codex/hooks.json"):
+        text = (behind / rel).read_text()
+        assert "crissp==0.2.6" in text and "crissp==0.2.5" not in text and "crissp==0.2.4" not in text, rel
+    assert (behind / ".codex/config.toml").read_text() == 'args = ["crissp==0.2.6", "mcp"]\n'
+    assert (behind / ".codex/notes.md").read_text() == "crissp==0.2.5\n"
+    assert level.stale_pins(behind, "0.2.5") == {}  # an older crissp moves nothing back
+
+
 def test_uvx_at_pins_move_too_and_latest_stays(behind):
     """F-170: `uvx crissp@0.2.0 check` pins as crissp==0.2.0 does; crissp@latest names no version and stays."""
     write(behind / "deploy.sh", "uvx crissp@0.2.0 check && uvx crissp@latest check && uvx crissp@0.2.0rc1 x\n")

@@ -44,7 +44,7 @@ scripts=()  # bash 3.2 (a Mac's /bin/bash) has no mapfile (F-107)
 while IFS= read -r f; do scripts+=("$f"); done < <(shell_files)
 if command -v uv >/dev/null 2>&1; then
   # -s bash: a sourced file without a shebang (lib/steps.sh) is bash too; -x follows what a script sources
-  if uv run --quiet --no-project --with-requirements "$HERE/requirements.txt" shellcheck -s bash -x "${scripts[@]}"; then
+  if uv run --quiet --no-project --python "${CRISSP_PYTHON:-python3}" --with-requirements "$HERE/requirements.txt" shellcheck -s bash -x "${scripts[@]}"; then
     echo "ok: shellcheck, ${#scripts[@]} scripts"
   else
     bad "shellcheck"

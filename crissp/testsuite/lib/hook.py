@@ -109,7 +109,14 @@ def _each(root: Path, steps: list[dict], paths: list[str] | None, env: dict, run
             ["bash", "-c", step["run"]],
             cwd=root / step["dir"],
             check=False,
-            env={**env, "CRISSP_ROOT": str(root), "STEP": step["key"], "TOOLS": str(TOOLS), "BASH_ENV": str(HELPERS)},
+            env={
+                **env,
+                "CRISSP_ROOT": str(root),
+                "STEP": step["key"],
+                "TOOLS": str(TOOLS),
+                "BASH_ENV": str(HELPERS),
+                "CRISSP_PYTHON": env.get("CRISSP_PYTHON") or sys.executable,  # F-186: the helpers run on this Python
+            },
         )
         status = "passed" if done.returncode == 0 else "failed"
         print(f"crissp hook: {step['label']} {status}")

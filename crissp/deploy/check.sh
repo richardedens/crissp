@@ -51,13 +51,13 @@ fi
 
 step "pytest crissp/deploy/tests"
 if command -v uv >/dev/null 2>&1; then
-  (cd "$ROOT" && uv run --quiet --no-project --with-requirements "$ENGINE/testsuite/requirements.txt" \
+  (cd "$ROOT" && uv run --quiet --no-project --python "${CRISSP_PYTHON:-python3}" --with-requirements "$ENGINE/testsuite/requirements.txt" \
      --with-requirements "$HERE/requirements.txt" python -m pytest -q -p no:cacheprovider "$HERE/tests") \
     || bad "pytest crissp/deploy/tests"
-elif python3 -c "import pytest, yaml" 2>/dev/null; then
-  (cd "$ROOT" && python3 -m pytest -q -p no:cacheprovider "$HERE/tests") || bad "pytest crissp/deploy/tests"
+elif "${CRISSP_PYTHON:-python3}" -c "import pytest, yaml" 2>/dev/null; then
+  (cd "$ROOT" && "${CRISSP_PYTHON:-python3}" -m pytest -q -p no:cacheprovider "$HERE/tests") || bad "pytest crissp/deploy/tests"
 else
-  bad "neither uv nor a python3 with pytest and pyyaml: the tests cannot run (crissp/deploy/requirements.txt)"
+  bad "neither uv nor a Python with pytest and pyyaml: the tests cannot run (crissp/deploy/requirements.txt)"
 fi
 
 if [ "$failed" = 0 ]; then echo "deploy: green"; else echo "deploy: red"; fi

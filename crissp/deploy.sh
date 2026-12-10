@@ -46,12 +46,12 @@ version() { tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo "(no VERSION
 deploy_cluster() {  # the decisions are in cluster_plan.py; this only carries them out
   local version commit tag answer tf=0 vars
   log "Release gate: is exactly this code fully tested?"
-  python3 "$ENGINE/testsuite/lib/release.py" check || die "Not deploying. Run crissp/check.sh or crissp/check-all.sh first."
-  python3 "$ENGINE/testsuite/lib/impact.py" release-notes || die "Not deploying: write the release notes of this version first."
+  "${CRISSP_PYTHON:-python3}" "$ENGINE/testsuite/lib/release.py" check || die "Not deploying. Run crissp/check.sh or crissp/check-all.sh first."
+  "${CRISSP_PYTHON:-python3}" "$ENGINE/testsuite/lib/impact.py" release-notes || die "Not deploying: write the release notes of this version first."
   version="$(version)"; commit="$(head_commit)"
-  python3 "$CLUSTER_PLAN" plan --config "$CONFIG" --version "$version" --commit "$commit" || die "Not deploying: see the stops above."
+  "${CRISSP_PYTHON:-python3}" "$CLUSTER_PLAN" plan --config "$CONFIG" --version "$version" --commit "$commit" || die "Not deploying: see the stops above."
   tag="$version-${commit:0:8}"
-  vars="$(python3 "$CLUSTER_PLAN" shell --config "$CONFIG" --version "$version")" || die "The settings could not be read."
+  vars="$("${CRISSP_PYTHON:-python3}" "$CLUSTER_PLAN" shell --config "$CONFIG" --version "$version")" || die "The settings could not be read."
   CP_PRODUCT=""; CP_RELEASE=""; CP_NAMESPACE=""; CP_CONTEXT=""; CP_KUBECONFIG=""; CP_CHART=""; CP_PARTS=""
   CP_PLATFORM=""; CP_HEALTH=""; CP_PULL_SECRET=""; CP_PULL_SOURCE=""; CP_TERRAFORM=""
   eval "$vars"
@@ -64,7 +64,7 @@ deploy_cluster() {  # the decisions are in cluster_plan.py; this only carries th
   if command -v terraform >/dev/null 2>&1 && [ -d "$ROOT/$CP_TERRAFORM" ]; then
     tf=1
     log "terraform plan: the cluster side ($CP_TERRAFORM: namespace, pull secret, default-deny NetworkPolicy, quota)"
-    python3 "$CLUSTER_PLAN" tfvars --config "$CONFIG" --version "$version" --out "$PRIVATE/cluster.tfvars.json" \
+    "${CRISSP_PYTHON:-python3}" "$CLUSTER_PLAN" tfvars --config "$CONFIG" --version "$version" --out "$PRIVATE/cluster.tfvars.json" \
       || die "The Terraform variables could not be written."
     terraform -chdir="$ROOT/$CP_TERRAFORM" init -input=false >/dev/null || die "terraform init failed."
     terraform -chdir="$ROOT/$CP_TERRAFORM" plan -input=false -var-file="$PRIVATE/cluster.tfvars.json" \
@@ -88,7 +88,7 @@ deploy_cluster() {  # the decisions are in cluster_plan.py; this only carries th
   while IFS=$'\t' read -r part image folder; do
     log "Build and push $image ($CP_PLATFORM)"
     docker buildx build --platform "$CP_PLATFORM" --push -t "$image" "$ROOT/$folder" || die "The $part image did not build or push."
-  done < <(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import cluster_plan as c
+  done < <("${CRISSP_PYTHON:-python3}" -c 'import sys; sys.path.insert(0, sys.argv[1]); import cluster_plan as c
 for p, i, f in c.images(c.load_config(sys.argv[2]), sys.argv[3]): print(f"{p}\t{i}\t{f}")' "$ENGINE/testsuite/lib" "$CONFIG" "$tag")
 
   if [ "$tf" = 0 ]; then
@@ -98,14 +98,14 @@ for p, i, f in c.images(c.load_config(sys.argv[2]), sys.argv[3]): print(f"{p}\t{
     if [ -n "$CP_PULL_SECRET" ] && ! kubectl --context "$CP_CONTEXT" -n "$CP_NAMESPACE" get secret "$CP_PULL_SECRET" >/dev/null 2>&1; then
       [ -n "$CP_PULL_SOURCE" ] || die "No pull secret $CP_PULL_SECRET in $CP_NAMESPACE: install terraform, set cluster.pullSecret.sourceNamespace, or create it (kubectl -n $CP_NAMESPACE create secret docker-registry $CP_PULL_SECRET ...)."
       kubectl --context "$CP_CONTEXT" -n "$CP_PULL_SOURCE" get secret "$CP_PULL_SECRET" -o json \
-        | python3 -c "import json,sys; s=json.load(sys.stdin); m=s['metadata']; s['metadata']={'name':m['name'],'namespace':sys.argv[1]}; print(json.dumps(s))" "$CP_NAMESPACE" \
+        | "${CRISSP_PYTHON:-python3}" -c "import json,sys; s=json.load(sys.stdin); m=s['metadata']; s['metadata']={'name':m['name'],'namespace':sys.argv[1]}; print(json.dumps(s))" "$CP_NAMESPACE" \
         | kubectl --context "$CP_CONTEXT" apply -f - >/dev/null || die "Could not copy the pull secret from $CP_PULL_SOURCE."
       ok "Pull secret copied from $CP_PULL_SOURCE"
     fi
   fi
 
   log "helm upgrade --install $CP_RELEASE (secrets through a private values file)"
-  python3 "$CLUSTER_PLAN" values --config "$CONFIG" --version "$tag" --out "$PRIVATE/values.json" || die "The values could not be written."
+  "${CRISSP_PYTHON:-python3}" "$CLUSTER_PLAN" values --config "$CONFIG" --version "$tag" --out "$PRIVATE/values.json" || die "The values could not be written."
   helm upgrade --install "$CP_RELEASE" "$ROOT/$CP_CHART" --namespace "$CP_NAMESPACE" --kube-context "$CP_CONTEXT" \
     -f "$PRIVATE/values.json" --wait --timeout 10m \
     || die "helm upgrade failed: kubectl --context $CP_CONTEXT -n $CP_NAMESPACE get pods"
@@ -124,9 +124,9 @@ for p, i, f in c.images(c.load_config(sys.argv[2]), sys.argv[3]): print(f"{p}\t{
 }
 
 case "${1:-}" in
-  --plan) python3 "$PLAN" plan; exit 0 ;;
+  --plan) "${CRISSP_PYTHON:-python3}" "$PLAN" plan; exit 0 ;;
   --cluster-plan)
-    python3 "$CLUSTER_PLAN" plan --config "$CONFIG" --version "$(version)" --commit "$(head_commit)"
+    "${CRISSP_PYTHON:-python3}" "$CLUSTER_PLAN" plan --config "$CONFIG" --version "$(version)" --commit "$(head_commit)"
     exit $? ;;
   --cluster) deploy_cluster; exit 0 ;;
   "") ;;
@@ -134,20 +134,20 @@ case "${1:-}" in
 esac
 
 # --- local: the product's Docker Compose stack
-vars=$(python3 "$PLAN" plan --format shell) || die "The plan could not be made (crissp/deploy.sh --plan)"
+vars=$("${CRISSP_PYTHON:-python3}" "$PLAN" plan --format shell) || die "The plan could not be made (crissp/deploy.sh --plan)"
 PLAN_STOPS=""; PLAN_COMPOSE=""; PLAN_FILE=""; PLAN_SERVICES=""; PLAN_VERSION=""; PLAN_COMMIT=""; PLAN_PRODUCT=""; PLAN_HEALTH=""
 eval "$vars"
 if ! [ "$PLAN_COMPOSE" = 1 ]; then
-  python3 "$PLAN" plan
+  "${CRISSP_PYTHON:-python3}" "$PLAN" plan
   exit 0
 fi
 
 log "Release gate: is exactly this code fully tested?"
-python3 "$ENGINE/testsuite/lib/release.py" check || die "Not deploying. Run crissp/check.sh (it tests only what changed; crissp/check.sh --plan shows what and how long) or, when it asks for it, crissp/check-all.sh."
+"${CRISSP_PYTHON:-python3}" "$ENGINE/testsuite/lib/release.py" check || die "Not deploying. Run crissp/check.sh (it tests only what changed; crissp/check.sh --plan shows what and how long) or, when it asks for it, crissp/check-all.sh."
 log "Release notes (VERSION, CHANGELOG.md)"
-python3 "$ENGINE/testsuite/lib/impact.py" release-notes || die "Not deploying: write the release notes of this version first."
+"${CRISSP_PYTHON:-python3}" "$ENGINE/testsuite/lib/impact.py" release-notes || die "Not deploying: write the release notes of this version first."
 
-python3 "$PLAN" plan
+"${CRISSP_PYTHON:-python3}" "$PLAN" plan
 [ "$PLAN_STOPS" = 0 ] || die "Not deploying: see the stops above. Nothing was changed."
 
 rebuilt=""
@@ -168,5 +168,5 @@ for url in $PLAN_HEALTH; do
   ok "$url answers"
 done
 # shellcheck disable=SC2086  # one word per service
-python3 "$PLAN" record $rebuilt
+"${CRISSP_PYTHON:-python3}" "$PLAN" record $rebuilt
 ok "$PLAN_PRODUCT $PLAN_VERSION (commit ${PLAN_COMMIT:0:8}) deployed in $SECONDS s"

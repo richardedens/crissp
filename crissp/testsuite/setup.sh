@@ -9,4 +9,4 @@
 set -uo pipefail
 SUITE="$(cd "$(dirname "$0")" && pwd)"
 export CRISSP_ROOT="${CRISSP_ROOT:-$(dirname "$(dirname "$SUITE")")}"
-exec python3 "$SUITE/lib/setup_plan.py" apply
+exec "${CRISSP_PYTHON:-python3}" "$SUITE/lib/setup_plan.py" apply

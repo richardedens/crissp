@@ -24,26 +24,30 @@
 #       nothing else is allowed there that is not allowed in the code. Before a commit (the hook's CRISSP_STAGED) it lints
 #       the staged Python files of the folder only, the project's excludes still holding (--force-exclude).
 CRISSP_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-audit() { python3 "$CRISSP_LIB/audit.py" "$@"; }
+# F-186: the engine's own helpers run on the Python crissp runs on (the crissp command, lib/run.py and lib/hook.py say
+# which), never on whatever python3 or uv finds first on PATH: in a git hook that can be an older one, which cannot
+# parse the engine. Only when nothing said which (a script started by hand): python3.
+export CRISSP_PYTHON="${CRISSP_PYTHON:-python3}"
+audit() { "$CRISSP_PYTHON" "$CRISSP_LIB/audit.py" "$@"; }
 # F-176: what every backend's lint holds, whatever its own configuration says: syntax errors, undefined names, and
 # ruff's Bandit rules (S). A `# noqa` does nothing (--ignore-noqa): a rule is off only in lint-exceptions.json.
 CRISSP_RUFF="E9,F63,F7,F82,S"
-quality() { python3 "$CRISSP_LIB/quality.py" "$@"; }  # complexity and duplication, held by a ratchet (lib/quality.py)
+quality() { "$CRISSP_PYTHON" "$CRISSP_LIB/quality.py" "$@"; }  # complexity and duplication, held by a ratchet (lib/quality.py)
 ruff_check() {
   local ignores=() pattern code staged=() name
   for pattern in "**/tests/**" "**/test_*.py" "**/conftest.py"; do
     for code in S101 S105 S106 S107 S311; do ignores+=(--extend-per-file-ignores "$pattern:$code"); done
   done
   if [ -n "${CRISSP_STAGED:-}" ]; then  # F-154: before a commit, the staged Python files of this folder only
-    while IFS= read -r name; do staged+=("$name"); done < <(python3 "$CRISSP_LIB/sources.py" staged .py .pyi)
+    while IFS= read -r name; do staged+=("$name"); done < <("$CRISSP_PYTHON" "$CRISSP_LIB/sources.py" staged .py .pyi)
     if [ ${#staged[@]} -eq 0 ]; then echo "ruff: no staged Python in this folder"; return 0; fi
     set -- --force-exclude "${staged[@]}"
   fi
-  while IFS= read -r name; do ignores+=("$name"); done < <(python3 "$CRISSP_LIB/lint_ratchet.py" ruff-args)
+  while IFS= read -r name; do ignores+=("$name"); done < <("$CRISSP_PYTHON" "$CRISSP_LIB/lint_ratchet.py" ruff-args)
   py -m ruff check --no-cache --ignore-noqa --extend-select "$CRISSP_RUFF" "${ignores[@]}" "$@"
 }
 py() {
-  if [ -n "${PY:-}" ]; then "$PY" "$@"; else uv run --quiet --no-project --with-requirements "$TOOLS" python "$@"; fi
+  if [ -n "${PY:-}" ]; then "$PY" "$@"; else uv run --quiet --no-project --python "$CRISSP_PYTHON" --with-requirements "$TOOLS" python "$@"; fi
 }
 covered() {
   local status=0 rc="$RESULTS/coverage-${STEP:-step}.rc" spread=()
@@ -52,7 +56,7 @@ covered() {
     if [ -n "${COVERAGE_OMIT:-}" ]; then printf 'omit = %s\n' "$COVERAGE_OMIT"; fi
     # F-176: a `# pragma: no cover` does nothing: a line is left out only as lint-exceptions.json says (no cover)
     printf '[report]\nexclude_lines =\n    ^\\s*if __name__ == .__main__.:\n'
-    python3 "$CRISSP_LIB/lint_ratchet.py" coverage-excludes | sed 's/^/    /'
+    "$CRISSP_PYTHON" "$CRISSP_LIB/lint_ratchet.py" coverage-excludes | sed 's/^/    /'
     printf 'partial_branches =\n    (?!)\n'; } > "$rc"
   if [ "${WORKERS:-1}" -gt 1 ] 2>/dev/null; then spread=(-n "$WORKERS" --dist loadfile); fi
   if [ -n "${CRISSP_PLUGINS:-}" ]; then  # every test as it finishes, per worker (lib/pytest_plugin/crissp_timing.py)

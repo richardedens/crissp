@@ -4,7 +4,8 @@
             steps quality, licenses and dast are lib/upgrade.py's, repair key new-steps): a missing
             step whose part is here is added (its path rules too); one whose part is not here is said, as is a step
             the project has under its own name (the same `run`: not missing)
-- pins      tracked files still name an older `crissp==<version>` than the crissp that repairs (F-161): deploy
+- pins      tracked files, and the agents' settings (.claude, .codex: F-201, tracked or not), still name an older
+            `crissp==<version>` than the crissp that repairs (F-161): deploy
             scripts, a README, the agreement, deploy settings. Each one moves to this crissp and is listed; the
             history (CHANGELOG.md, crissp/backlog/, crissp/testsuite/changes.json) is left as it was, and .mcp.json and
             .vibe/config.toml have repairs of their own
@@ -23,10 +24,18 @@ import pin  # F-170: the one pin, and how versions compare
 import upgrade  # F-145: the newest steps (quality, licenses, dast) and their settings are its to add
 from pin import text_of, tracked  # the tracked files and their text, shared with the CI guard
 
-# crissp==<version> (pip, uvx) and crissp@<version> (uvx): both pin; crissp@latest does not
-PIN = re.compile(r"crissp(==|@)(\d+(?:\.\d+)*(?:\.?(?:a|b|rc|dev|post)\d*)*)")
+# crissp==<version> (pip, uvx) and crissp@<version> (uvx): both pin, a local label too (F-197); crissp@latest does not
+PIN = re.compile(r"crissp(==|@)(\d+(?:\.\d+)*(?:\.?(?:a|b|rc|dev|post)\d*)*(?:" + pin.LOCAL + r")?)")
 HISTORY = pin.HISTORY
 OWN_REPAIR = (".mcp.json", ".vibe/config.toml")  # fix_pin and fix_vibe_pin
+# F-201: the agents' settings that start the pinned crissp (a hook, a server), written per machine and often not
+# tracked: Claude Code's and Codex's. They move with the pin whether git tracks them or not.
+MACHINE = (".claude/settings.json", ".claude/settings.local.json", ".codex/*.toml", ".codex/*.json")
+
+
+def machine_files(root: Path) -> list[str]:
+    """The agents' settings files this project has (MACHINE), by their path in the project."""
+    return sorted({p.relative_to(root).as_posix() for glob in MACHINE for p in root.glob(glob) if p.is_file()})
 
 
 # --- suites: the template's steps, path rules, shared ground and audit block ---
@@ -89,12 +98,13 @@ def suites(root: Path, data: dict, template: dict) -> tuple[dict | None, list[st
 
 
 def stale_pins(root: Path, version: str) -> dict[str, list[str]]:
-    """Each tracked file that names an older crissp than version (outside the history), with the pins it names."""
+    """Each tracked file, and each agent's settings file (F-201), that names an older crissp than version (outside the
+    history), with the pins it names."""
     now = pin.order(version)
     if now is None:  # not a version crissp could pin
         return {}
     found = {}
-    for rel in tracked(root):
+    for rel in sorted({*tracked(root), *machine_files(root)}):
         if rel.startswith(HISTORY) or rel in OWN_REPAIR:
             continue
         text = text_of(root / rel)

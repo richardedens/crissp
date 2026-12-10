@@ -15,10 +15,10 @@ case "${1:-}" in
   --ux) PAGE=ux ;;
   *) sed -n '2,6p' "$0" | sed 's/^# //' >&2; exit 2 ;;
 esac
-python3 -I "$SUITE/lib/measure.py" >/dev/null
-python3 -I "$SUITE/lib/collect.py"
+"${CRISSP_PYTHON:-python3}" -I "$SUITE/lib/measure.py" >/dev/null
+"${CRISSP_PYTHON:-python3}" -I "$SUITE/lib/collect.py"
 # which port: this project's dashboard is reused, another project's is left alone (the next port), F-09 (lib/place.py)
-read -r PORT STATE NOTE <<<"$(python3 -I "$SUITE/lib/place.py" "$ASKED")"
+read -r PORT STATE NOTE <<<"$("${CRISSP_PYTHON:-python3}" -I "$SUITE/lib/place.py" "$ASKED")"
 URL="http://127.0.0.1:$PORT/$PAGE/"
 open_url() {
   [ "${CRISSP_NO_BROWSER:-}" = 1 ] && return 0  # the tests: never a real browser
@@ -52,4 +52,4 @@ if [ "$STATE" = taken ]; then
 fi
 echo "Dashboard: $URL   (Ctrl-C to stop)"
 ( sleep 1; open_url ) &
-exec python3 -I "$SUITE/lib/serve.py" --port "$PORT"
+exec "${CRISSP_PYTHON:-python3}" -I "$SUITE/lib/serve.py" --port "$PORT"
