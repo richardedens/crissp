@@ -44,9 +44,10 @@ guards as findings. -->
   Vibe: restart it); never work around it with another crissp.
 - **Python {{PYTHON}}** (`python` in `crissp/testsuite/suites.json`), **digest-pinned base images** from the crissp tool
   `images` (`dhi.io` first, else the official image), and **crissp's own files untouched** (`crissp/CRISSP.md`, the
-  git hook, the crissp skill, the chart's `templates/`, the backlog: the crissp tools write it). The git hook refuses a
-  commit that breaks one of them, the full run fails on it, and crissp's guard (`.claude/settings.json`,
-  `.vibe/hooks.toml`) refuses the edit itself. `docker compose down -v`, `docker rmi` and accepting a CVE wait for the
+  git hook, the crissp skill, the chart's `templates/`, the backlog: the crissp tools write it). A chart of the
+  product's own goes in its own folder (e.g. `deploy/helm/<product>`), named by `cluster.chart` in
+  `crissp/deploy/deploy.json`. The git hook refuses a commit that breaks one of them, the full run fails on it, and
+  crissp's guard (`.claude/settings.json`, `.vibe/hooks.toml`) refuses the edit itself. `docker compose down -v`, `docker rmi` and accepting a CVE wait for the
   product owner.
 - Tests never read a developer `.env`, never touch a real database, real AI keys or real identity providers.
 - **Parallel tests share one PostgreSQL server, with a database per worker**: never a server per worker. A session

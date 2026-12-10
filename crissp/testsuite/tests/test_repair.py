@@ -791,20 +791,56 @@ def test_a_pin_moves_up_only(tmp_path):
     assert repair.newest(None, "0.2.2") == "0.2.2" and repair.newest("0.2.3", None) == "0.2.3"
 
 
-def test_a_crissp_file_changed_by_hand_is_crissps_own_again_and_an_added_one_moved_aside(tmp_path):
-    """F-171: the chart's templates are crissp's; an agent that edits one gets crissp's copy back."""
+def test_a_crissp_file_changed_by_hand_is_crissps_own_again(tmp_path, monkeypatch):
+    """F-171: a file crissp owns that an agent edits gets crissp's copy back (the chart's templates excepted: F-199)."""
     bring_in(tmp_path)
+    monkeypatch.setattr(repair.guards, "OWNED", (*repair.guards.OWNED, ("crissp/own.md", "CRISSP.md")))
+    assert repair.fix_engine(tmp_path) is None  # not there: crissp repair's missing, never this one
+    write(tmp_path / "crissp/own.md", "loosened\n")
+    fix = repair.fix_engine(tmp_path)
+    assert fix.key == "engine" and "crissp/own.md (changed)" in fix.what
+    fix.do()
+    assert (tmp_path / "crissp/own.md").read_bytes() == (repair.ENGINE / "CRISSP.md").read_bytes()
     assert repair.fix_engine(tmp_path) is None
+
+
+def deploy_json(root: Path, chart: str | None) -> None:
+    data = json.loads((repair.ENGINE / "deploy/deploy.json").read_text())
+    if chart is None:
+        del data["cluster"]["chart"]
+    else:
+        data["cluster"]["chart"] = chart
+    write(root / repair.DEPLOY, json.dumps(data))
+
+
+def test_repair_never_overwrites_or_moves_a_products_chart(tmp_path):
+    """F-199: crissp repair --yes put the generic chart back over a product's own templates and moved the product's
+    files into crissp/not-crissp/. A chart that differs from crissp's is the product's: repair leaves it and says so
+    under "Needs you" (a chart of the product's own goes in its own folder, with deploy.json cluster.chart)."""
+    bring_in(tmp_path)
+    git(tmp_path, "init", "-q")
     chart = repair.ENGINE / "deploy/helm/app/templates"
     first = sorted(chart.iterdir())[0]
-    write(tmp_path / "crissp/deploy/helm/app/templates" / first.name, "loosened: true\n")
+    write(tmp_path / "crissp/deploy/helm/app/templates" / first.name, "kind: Mine\n")
     write(tmp_path / "crissp/deploy/helm/app/templates/mine.yaml", "kind: Secret\n")
-    fix = repair.fix_engine(tmp_path)
-    assert fix.key == "engine" and f"{first.name} (changed)" in fix.what and "mine.yaml (added)" in fix.what
-    fix.do()
-    assert (tmp_path / "crissp/deploy/helm/app/templates" / first.name).read_bytes() == first.read_bytes()
-    assert (tmp_path / "crissp/not-crissp/crissp/deploy/helm/app/templates/mine.yaml").read_text() == "kind: Secret\n"
+    for chart_is in (None, "./crissp/deploy/helm/app/"):  # crissp's chart is the one deployed
+        deploy_json(tmp_path, chart_is)
+        assert repair.fix_engine(tmp_path) is None
+        said = [n for n in repair.needs(tmp_path) if "helm/app" in n]
+        assert len(said) == 1 and f"{first.name} (changed)" in said[0] and "mine.yaml (added)" in said[0]
+        assert "cluster.chart" in said[0] and "repair leaves" in said[0]
+    repair.main(["--yes"], {"CRISSP_ROOT": str(tmp_path)}, lint=lambda *a: None)
+    assert (tmp_path / "crissp/deploy/helm/app/templates" / first.name).read_text() == "kind: Mine\n"
+    assert (tmp_path / "crissp/deploy/helm/app/templates/mine.yaml").read_text() == "kind: Secret\n"
+    assert not (tmp_path / "crissp/not-crissp").exists()
+    deploy_json(tmp_path, "deploy/helm/mine")  # the product's own chart elsewhere: crissp's is not deployed
     assert repair.fix_engine(tmp_path) is None
+    assert not [n for n in repair.needs(tmp_path) if "helm/app" in n]
+    (tmp_path / repair.DEPLOY).write_text("not json")
+    assert repair.chart_needs(tmp_path)  # no settings: crissp's chart is the one
+    for f in (tmp_path / "crissp/deploy/helm/app/templates").iterdir():
+        f.unlink()
+    assert repair.chart_needs(tmp_path) == []  # crissp's own unchanged (none here): nothing to say
 
 
 def test_a_project_without_an_image_policy_gets_the_templates(tmp_path):

@@ -2586,7 +2586,7 @@
    "tests": [
     "test_guards.py::test_a_hand_edit_of_crissps_own_files_is_named_and_put_back",
     "test_guards.py::test_a_project_without_the_chart_and_the_engine_itself_have_nothing_to_drift",
-    "test_repair.py::test_a_crissp_file_changed_by_hand_is_crissps_own_again_and_an_added_one_moved_aside"
+    "test_repair.py::test_a_crissp_file_changed_by_hand_is_crissps_own_again"
    ]
   },
   {
@@ -3004,6 +3004,26 @@
    ],
    "tests": [
     "test_gatekeep.py::test_prose_that_names_a_suppression_is_no_suppression"
+   ]
+  },
+  {
+   "id": "repair-leaves-a-products-chart",
+   "title": "F-199: crissp repair overwrote a product's own Helm chart",
+   "problem": "crissp repair --yes put the generic chart back over crissp/deploy/helm/app/templates and moved the product's own templates into crissp/not-crissp/: a product's chart was replaced by crissp's.",
+   "fix": "repair never overwrites or moves a chart's templates: when crissp's chart is the one deploy.json cluster.chart deploys and its templates differ from crissp's, it says so under Needs you (a chart of the product's own goes in its own folder, named by cluster.chart); a chart elsewhere leaves crissp/deploy/helm/app out of it. Documented in crissp/deploy/README.md and the template's agreement.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": "def chart_needs("
+    },
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": "def fix_engine("
+    }
+   ],
+   "tests": [
+    "test_repair.py::test_repair_never_overwrites_or_moves_a_products_chart",
+    "test_repair.py::test_a_crissp_file_changed_by_hand_is_crissps_own_again"
    ]
   }
  ],
