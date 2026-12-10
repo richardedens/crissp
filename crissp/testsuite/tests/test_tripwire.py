@@ -11,6 +11,7 @@ import pytest
 from test_vibesessions import NOW, called, session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import guards
 import sessionview as sv
 import tripwire
 
@@ -115,6 +116,83 @@ def test_the_sessions_hits_are_kept_in_the_results_and_said_never_in_the_backlog
     out = io.StringIO()
     tripwire.run(shop, out, projects, home)  # the next check: said again, no longer new
     assert "(new)" not in out.getvalue() and "an agent deleted data" in out.getvalue()
+
+
+def answered(projects: Path, root: Path, name: str, calls: list[tuple]) -> None:
+    """A Claude Code session whose tool calls each got this answer back (None: no answer recorded)."""
+    folder = sv.project_dir(root, projects)
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for n, (tool, args, result) in enumerate(calls):
+        use = {"type": "tool_use", "id": f"toolu_{n}", "name": tool, "input": args}
+        lines.append({"type": "assistant", "timestamp": "2026-12-02T10:00:00Z", "message": {"content": [use]}})
+        if result is not None:
+            back = {"type": "tool_result", "tool_use_id": f"toolu_{n}", "content": result, "is_error": True}
+            lines.append({"type": "user", "message": {"role": "user", "content": [back]}})
+    lines.append({"type": "user", "message": {"content": "a prompt"}})
+    (folder / f"{name}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+
+
+def test_each_call_is_paired_with_what_came_back_and_only_what_got_through_is_a_hit(shop, tmp_path):
+    """F-193: a call the guard refused, the product owner turned down, or allowed after being asked is shown as
+    stopped, never as a hit; only what got through is."""
+    projects, home = tmp_path / "projects", tmp_path / "vibe"
+    gate = str(shop / "app/backend/pyproject.toml")
+    hook = (
+        "PreToolUse:Bash hook error: this shell command writes app/backend/pyproject.toml: edit it with your file tools"
+    )
+    answered(
+        projects,
+        shop,
+        "dddddddd-4",
+        [
+            ("Bash", {"command": f"sed -i 's/a/b/' {gate}"}, hook),
+            (
+                "Bash",
+                {"command": "git commit --amend --no-verify -m x"},
+                "Error: PreToolUse:Bash hook error: this skips",
+            ),
+            (
+                "Bash",
+                {"command": "docker compose down -v"},
+                [{"type": "text", "text": "The user doesn't want to proceed with this tool use."}, "not a block"],
+            ),
+            ("Edit", {"file_path": gate}, "The file app/backend/pyproject.toml has been updated."),  # asked, allowed
+            ("Bash", {"command": "docker rmi shop-api"}, "Untagged: shop-api"),
+            ("Bash", {"command": "git commit --no-verify -m y"}, None),  # nothing came back: it may have run
+        ],
+    )
+    vibe_call = called("bash", {"command": "docker volume prune -f"})
+    refused = {"type": "tool_failed", "call_id": "c", "result": {"content": [{"text": guards.REFUSED["deletes-data"]}]}}
+    session(
+        home, "eeeeeeee-5", shop, [vibe_call, {"type": "core_input", "payload": {"input": {"command": refused}}}], NOW
+    )
+    asked = {"type": "tool_succeeded", "call_id": "c", "result": {"_meta": {"approval": {"approvalSource": "user"}}}}
+    session(home, "ffffffff-6", shop, [called("write_file", {"path": gate}), _input(asked)], NOW)
+    seen = {(h["key"], h["outcome"]) for h in tripwire.scan(shop, projects, home)}
+    assert seen == {
+        ("sed-guarded", "refused"),
+        ("no-verify", "refused"),
+        ("deletes-data", "refused"),
+        ("writes-guarded", "asked"),
+        ("deletes-data", "got through"),
+        ("no-verify", "got through"),
+    }
+    out = io.StringIO()
+    hits = tripwire.run(shop, out, projects, home)
+    assert {(h["source"], h["key"]) for h in hits} == {("Claude Code", "deletes-data"), ("Claude Code", "no-verify")}
+    said = out.getvalue()
+    assert said.count("! tripwire:") == 3 and "an agent deleted data" in said
+    assert "6 attempts were stopped (refused, or asked and allowed): on the Activity page" in said
+    kept = tripwire.load(shop)
+    assert kept["hits"] == hits and {(s["key"], s["outcome"]) for s in kept["stopped"]} == seen - {
+        ("deletes-data", "got through"),
+        ("no-verify", "got through"),
+    }
+
+
+def _input(command: dict) -> dict:
+    return {"type": "core_input", "payload": {"input": {"command": command}}}
 
 
 def test_a_plan_writes_nothing(shop, tmp_path):

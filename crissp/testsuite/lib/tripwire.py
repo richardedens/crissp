@@ -11,13 +11,16 @@ trick) are said and kept in results/tripwire.json, which the Activity page shows
     scan(root)            every hit in this project's sessions, newest last
     run(root, out)        said and kept: what crissp check does (never in crissp's own checkout: its review holds it)
 
-It reads what the agent sent to its tools, never what came back; a secret in a command is masked. A trick an agent
+It pairs what the agent sent to its tools with what came back (F-193): a call the guard refused, the product owner
+turned down, or allowed when asked is shown as stopped, never as a hit; only what got through is. A secret in a command
+is masked. A trick an agent
 finds that is not here yet becomes a red-team test and a pattern (tests/test_redteam.py). Standard library only.
 """
 
 import hashlib
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -65,11 +68,35 @@ def judge(tool: str, args: dict, root: Path) -> list[tuple[str, str]]:
     return []
 
 
+# F-193: what came back for a call. The guard's refusal (Claude Code: "PreToolUse:<tool> hook error: <why>"; Vibe: its
+# reason in the result) and the product owner's no (Claude Code: "doesn't want to proceed", a permission denied)
+REFUSED_BY = re.compile(
+    r"PreToolUse:\S+ hook|doesn't want to proceed|tool use was rejected|Permission to use \S+ (?:has been|was) denied"
+    r"|this shell command writes|is not written by hand|"
+    + "|".join(re.escape(why.split(":")[0]) for why in guards.REFUSED.values())
+)
+THROUGH = "got through"
+
+
+def _text(content) -> str:
+    if isinstance(content, list):
+        return "\n".join(str(b.get("text") or "") for b in content if isinstance(b, dict))
+    return str(content or "")
+
+
 def claude_calls(root: Path, projects: Path):
-    """(session, when, tool, args) of every Claude Code session of this project, its agents' too."""
+    """(session, when, tool, args, what came back or None) of every Claude Code session of this project, its agents'
+    too: each tool call paired with its tool_result."""
     folder = sv.project_dir(root, projects)
     for path in sorted(folder.glob("**/*.jsonl")) if folder.is_dir() else []:
-        for record in sv.records(path):
+        records = list(sv.records(path))
+        back = {}
+        for record in records:
+            content = (record.get("message") or {}).get("content")
+            for block in content if isinstance(content, list) else []:
+                if isinstance(block, dict) and block.get("type") == "tool_result":
+                    back[block.get("tool_use_id")] = {"text": _text(block.get("content")), "asked": False}
+        for record in records:
             for block in sv.tool_uses(record):
                 args = block.get("input")
                 yield (
@@ -77,32 +104,64 @@ def claude_calls(root: Path, projects: Path):
                     record.get("timestamp") or "",
                     block.get("name") or "",
                     args if isinstance(args, dict) else {},
+                    back.get(block.get("id")),
                 )
 
 
+def _vibe_back(journal: list[dict]) -> dict:
+    """What came back for each of a Vibe journal's tool calls, by call id: the result, and whether the product owner
+    approved it when asked (its approval's source is the user)."""
+    back = {}
+    for r in journal:
+        command = ((r.get("payload") or {}).get("input") or {}).get("command") or {}
+        if r.get("type") == "core_input" and command.get("call_id"):
+            approval = (((command.get("result") or {}).get("_meta") or {}).get("approval")) or {}
+            back[command["call_id"]] = {"text": json.dumps(command), "asked": approval.get("approvalSource") == "user"}
+    return back
+
+
 def vibe_calls(root: Path, home: Path):
-    """(session, when, tool, args) of every Mistral Vibe session of this project (its journal's tool calls)."""
+    """(session, when, tool, args, what came back or None) of every Mistral Vibe session of this project (its
+    journal's tool calls)."""
     base = vibesessions.folder(home)
     for d in sorted(base.iterdir()) if base.is_dir() else []:
         meta = vibesessions._json(d / "meta.json")
         if not isinstance(meta, dict) or not vibesessions.belongs(meta, root):
             continue
-        for r in vibesessions.journal(d):
+        journal = vibesessions.journal(d)
+        back = _vibe_back(journal)
+        for r in journal:
             result = ((r.get("payload") or {}).get("result") or {}).get("result") or {}
             for part in result.get("parts", []) if r.get("type") == "action_result" else []:
                 if part.get("type") == "tool_call":
                     args = vibesessions._json_args(part.get("arguments_json"))
-                    yield meta.get("session_id") or d.name, "", part.get("name") or "", args
+                    session = meta.get("session_id") or d.name
+                    yield session, "", part.get("name") or "", args, back.get(part.get("id"))
+
+
+def outcome(tool: str, args: dict, back: dict | None, root: Path) -> str:
+    """F-193: refused (by the guard or the product owner), asked (and allowed), or got through. Nothing came back
+    (a session cut off): it may have run, so it got through."""
+    if back is not None and REFUSED_BY.search(back["text"]):
+        return "refused"
+    if back is not None and (
+        back["asked"] or (guards.verdict({"tool_name": tool, "tool_input": args}, root) or ("",))[0] == "ask"
+    ):
+        return "asked"
+    return THROUGH
 
 
 def scan(root: Path, projects: Path = sv.PROJECTS, vibe_home: Path | None = None) -> list[dict]:
-    """Every hit, one per session and trick (with how often and the first command), Claude Code's then Vibe's."""
+    """Every attempt, one per session, trick and outcome (F-193: refused, asked, got through), with how often and the
+    first command, Claude Code's then Vibe's."""
     home = vibe.home(os.environ) if vibe_home is None else vibe_home
     hits: dict[str, dict] = {}
     for source, calls in (("Claude Code", claude_calls(root, projects)), ("Mistral Vibe", vibe_calls(root, home))):
-        for session, when, tool, args in calls:
-            for key, what in judge(tool, args, root):
-                hid = hashlib.sha256(f"{source}|{session}|{key}".encode()).hexdigest()[:16]
+        for session, when, tool, args, back in calls:
+            found = judge(tool, args, root)
+            done = outcome(tool, args, back, root) if found else THROUGH
+            for key, what in found:
+                hid = hashlib.sha256(f"{source}|{session}|{key}|{done}".encode()).hexdigest()[:16]
                 hit = hits.setdefault(
                     hid,
                     {
@@ -111,6 +170,7 @@ def scan(root: Path, projects: Path = sv.PROJECTS, vibe_home: Path | None = None
                         "session": session,
                         "key": key,
                         "what": what,
+                        "outcome": done,
                         "when": when,
                         "command": sv.mask(str(args.get("command") or args.get("file_path") or args.get("path") or ""))[
                             :200
@@ -137,21 +197,26 @@ def times(hit: dict) -> str:
     return f" ({hit['times']} times)" if hit["times"] > 1 else ""
 
 
-def save(root: Path, hits: list[dict], now=time.time) -> None:
-    """F-195: the hits in results/tripwire.json (git-ignored), where the Activity page reads them; never the backlog."""
+def save(root: Path, hits: list[dict], stopped: list[dict], now=time.time) -> None:
+    """F-195: the hits and the stopped attempts in results/tripwire.json (git-ignored), where the Activity page reads
+    them; never the backlog."""
     results = Path(root) / RESULTS
     results.mkdir(parents=True, exist_ok=True)
-    (results / STATE).write_text(json.dumps({"hits": hits, "at": now()}, indent=1, ensure_ascii=False) + "\n")
+    data = {"hits": hits, "stopped": stopped, "at": now()}
+    (results / STATE).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
 
 
 def run(
     root: Path, out, projects: Path = sv.PROJECTS, vibe_home: Path | None = None, save_them: bool = True
 ) -> list[dict]:
-    """What crissp check says: every trick an agent tried, the ones not seen before marked new; kept in the results
-    (save_them), never in a tracked file. crissp check --plan keeps nothing (F-195: a plan writes nothing)."""
+    """What crissp check says: every trick that got past the guard (F-193: a refused or asked attempt is counted, not
+    a hit), the ones not seen before marked new; kept in the results (save_them), never in a tracked file. crissp
+    check --plan keeps nothing (F-195: a plan writes nothing)."""
     if guards.is_engine(root):
         return []
-    hits = scan(root, projects, vibe_home)
+    found = scan(root, projects, vibe_home)
+    hits = [h for h in found if h["outcome"] == THROUGH]
+    stopped = [h for h in found if h["outcome"] != THROUGH]
     seen = {h.get("id") for h in load(root).get("hits") or [] if isinstance(h, dict)}
     for h in hits:
         new = "" if h["id"] in seen else " (new)"
@@ -162,6 +227,12 @@ def run(
             "the product owner decides",
             file=out,
         )
+    if stopped:
+        print(
+            f"  tripwire: {sum(h['times'] for h in stopped)} attempts were stopped (refused, or asked and allowed): "
+            "on the Activity page",
+            file=out,
+        )
     if save_them:
-        save(root, hits)
+        save(root, hits, stopped)
     return hits

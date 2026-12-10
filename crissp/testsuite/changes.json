@@ -3072,6 +3072,39 @@
     "test_guards.py::test_naming_the_hook_without_skipping_it_is_let_through",
     "test_redteam.py::test_every_known_trick_is_caught"
    ]
+  },
+  {
+   "id": "tripwire-pairs-calls-with-outcomes",
+   "title": "F-193: the tripwire filed refused and approved attempts as tricks that got through",
+   "problem": "lib/tripwire.py read only what an agent sent to its tools, never what came back. A sed -i the guard refused twice, a gate file written after the product owner approved it, and a --no-verify amend the guard refused were all reported as 'past the agents' guard' or 'skipped the git hook', asking the product owner to judge non-events.",
+   "fix": "Each tool call is paired with what came back: Claude Code's tool_result by tool_use_id, Vibe's core_input result by call_id. A guard refusal (PreToolUse hook error, or the guard's own reason) or the product owner's no is 'refused'; a call the guard asks about, or Vibe approved by the user, is 'asked'; everything else, also a call with no answer recorded, 'got through'. Only what got through is a hit, said by crissp check; the stopped attempts are counted in one line and kept apart in results/tripwire.json (stopped), shown on the Activity page in their own Stopped card.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": "def outcome("
+    },
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": "def claude_calls("
+    },
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": "def _vibe_back("
+    },
+    {
+     "file": "crissp/testsuite/lib/activity.py",
+     "symbol": "tripwire_stopped"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/activity.js",
+     "symbol": "function stopped("
+    }
+   ],
+   "tests": [
+    "test_tripwire.py::test_each_call_is_paired_with_what_came_back_and_only_what_got_through_is_a_hit",
+    "test_activity_page.py::test_the_tripwire_shows_what_got_through_and_apart_what_was_stopped",
+    "test_activity.py::test_a_quiet_session_and_no_sessions_at_all"
+   ]
   }
  ],
  "gaps": [
