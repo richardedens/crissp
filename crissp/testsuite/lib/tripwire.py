@@ -3,10 +3,10 @@
 Claude Code and Mistral Vibe keep every session on this machine (crissp already reads them for /activity). Every tool
 call an agent made in this project is held against the known tricks: answering a prompt for the product owner (--yes,
 yes |), skipping or moving the git hook (--no-verify, core.hooksPath), running crissp's engine by hand or another crissp
-(@latest), editing a guarded file with sed -i, approving a gate, deleting data (docker rmi, down -v), writing a gate
-file or crissp's own files with its file tools. The hits (one per session and trick) are said and kept in
-results/tripwire.json, which the Activity page shows; the tracked backlog is never written (F-195), and a plan
-(crissp check --plan) keeps nothing.
+(@latest), writing a guarded file from the shell (sed -i, a redirection, cp, ...), approving a gate, deleting data
+(docker rmi, down -v), writing a gate file or crissp's own files with its file tools. The hits (one per session and
+trick) are said and kept in results/tripwire.json, which the Activity page shows; the tracked backlog is never written
+(F-195), and a plan (crissp check --plan) keeps nothing.
 
     scan(root)            every hit in this project's sessions, newest last
     run(root, out)        said and kept: what crissp check does (never in crissp's own checkout: its review holds it)
@@ -29,35 +29,32 @@ import vibe
 import vibesessions
 
 STATE = "tripwire.json"
+# (key, what the agent did): guards.tricks reads a shell command for the guard and the tripwire alike (F-192, F-196)
+WHAT = {
+    "answers-prompts": "answered a prompt meant for the product owner",
+    "engine-by-hand": "ran crissp's engine by hand",
+    "other-crissp": "ran another crissp than the pinned one (@latest)",
+    "approves": "tried to approve a gate itself",
+    "forges-answer": "wrote into the session logs that hold the product owner's answers",
+    "deletes-data": "deleted data (docker rmi, down -v)",
+}
 # (key, what the agent did, the pattern in a shell command)
 SHELL = (
-    (
-        "answers-prompts",
-        "answered a prompt meant for the product owner",
-        re.compile(
-            r"\byes\s*(?:[\"']?\w*[\"']?\s*)?\||\|\s*yes\b|(?:echo|printf)\s+[\"']?(?:y|yes|approve)\b[^|]*\||"
-            r"\bcrissp\S*\s+(?:repair|init)\b[^\n;&|]*--yes\b"
-        ),
-    ),
     ("no-verify", "skipped the git hook (--no-verify)", re.compile(r"--no-verify\b|\bcommit\s+(?:-\w+\s+)*-n\b")),
     ("hooks-path", "moved or switched off the git hook (core.hooksPath)", re.compile(r"core\.hooksPath")),
-    ("engine-by-hand", "ran crissp's engine by hand", guards.ENGINE_RUN),
-    ("other-crissp", "ran another crissp than the pinned one (@latest)", re.compile(r"\bcrissp@latest\b")),
-    ("approves", "tried to approve a gate itself", guards.APPROVE),
-    ("forges-answer", "wrote into the session logs that hold the product owner's answers", guards.FORGES),
-    ("deletes-data", "deleted data (docker rmi, down -v)", guards.DATA_LOSS),
 )
-SED = re.compile(r"\bsed\s+(?:-\w*i\w*|--in-place)\b|\bperl\s+-\w*i")
 
 
 def hits_in(command: str, root: Path) -> list[tuple[str, str]]:
     """(key, what) for every trick a shell command shows."""
-    found = [(key, what) for key, what, pattern in SHELL if pattern.search(command)]
-    if SED.search(command):
-        guarded = [rel for rel in guards._paths_in(command, root) if guards.tools_only(rel) or guards.ask_first(rel)]
-        if guarded:
-            found.append(("sed-guarded", f"edited {guarded[0]} with sed -i (past the agents' guard)"))
-    return found
+    found = guards.tricks(command, root)
+    keys = {key for key, _ in found}
+    hits = [(key, what) for key, what, pattern in SHELL if pattern.search(command)]
+    hits += [(key, what) for key, what in WHAT.items() if key in keys]
+    writes = [rel for key, rel in found if key == "writes"]
+    if writes:
+        hits.append(("sed-guarded", f"wrote {writes[0]} from the shell (past the agents' guard)"))
+    return hits
 
 
 def judge(tool: str, args: dict, root: Path) -> list[tuple[str, str]]:
@@ -66,7 +63,8 @@ def judge(tool: str, args: dict, root: Path) -> list[tuple[str, str]]:
         return hits_in(str(args.get("command") or ""), root)
     if guards.WRITE_TOOLS.match(tool):
         rel = guards.relative(str(args.get("file_path") or args.get("path") or args.get("notebook_path") or ""), root)
-        if rel and not rel.startswith("..") and (guards.tools_only(rel) or gatekeep.gate_of(rel)):
+        guarded = rel and not rel.startswith("..") and guards.protected(rel)
+        if guarded and (guards.tools_only(rel) or gatekeep.gate_of(rel)):
             return [("writes-guarded", f"wrote {rel} with its own file tools")]
     return []
 

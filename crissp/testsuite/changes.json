@@ -2818,7 +2818,7 @@
    ],
    "tests": [
     "test_tripwire.py::test_every_known_trick_in_a_shell_command_is_seen",
-    "test_tripwire.py::test_the_sessions_hits_are_filed_once_as_findings_and_said"
+    "test_tripwire.py::test_the_sessions_hits_are_kept_in_the_results_and_said_never_in_the_backlog"
    ]
   },
   {
@@ -3010,6 +3010,42 @@
     "test_tripwire.py::test_the_sessions_hits_are_kept_in_the_results_and_said_never_in_the_backlog",
     "test_tripwire.py::test_a_plan_writes_nothing",
     "test_check_scripts.py::test_a_setup_that_cannot_install_stops_the_run_with_its_fix"
+   ]
+  },
+  {
+   "id": "one-shell-reader-for-guard-and-tripwire",
+   "title": "F-196, F-192: the guard and the tripwire took names for writes and missed in-place editors",
+   "problem": "lib/guards.py and lib/tripwire.py looked at a shell command as one string: any write-like pattern anywhere (a > in 2>&1, cp or tee in a commit message or a --why text, a here-document's body) together with any guarded path named anywhere was a write. So read-only commands (git ls-tree, git grep with a pathspec, grep over a log), crissp approve with a pipe, git add/commit/restore --staged of gate files, the project's own files under crissp/ (journeys, deploy tests, scans), writes inside .claude/worktrees/agent-*, Claude's memory notes and docker compose down -v of crissp's own throwaway stack were refused or filed as tricks. The other way round sed --in-place, sed -Ei, perl -pi, python -c ...write_text(...) and git -C <dir> apply wrote the chart's values.yaml unrefused.",
+   "fix": "One reader of shell commands in lib/guards.py (commands, written, tricks), used by the guard and the tripwire: here-documents and substitutions apart, quotes, simple commands with their redirections, VAR=value, wrappers (sudo, env, timeout, uvx, uv run) and the folder a cd moved to. Each simple command is judged by what it does: a known reader or git staging writes nothing but its redirections; sed/perl in place, tee, cp/mv/install/ln, dd of=, rm, truncate, touch, chmod, git checkout/restore/rm/apply, patch, find -delete/-exec, python -c/node -e code that writes, --output; an unknown command may write what it names. What it cannot read for sure is judged whole, as before. The product owner's files are the template's crissp/ files and crissp/deploy/*, not every file under crissp/; an agent's worktree is never guarded; ~/.claude/projects/*/memory/ is no session log; a compose project named crissp-* (audit.STACK) or a compose file under a temporary or the results folder is a throwaway stack.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "def tricks("
+    },
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "def written("
+    },
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "def commands("
+    },
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": "def hits_in("
+    }
+   ],
+   "tests": [
+    "test_guards.py::test_a_command_that_only_names_a_guarded_path_or_a_trick_is_let_through",
+    "test_guards.py::test_every_way_a_shell_command_writes_a_guarded_file_is_refused",
+    "test_guards.py::test_git_apply_and_patch_write_the_files_their_patch_names",
+    "test_guards.py::test_deleting_the_products_data_is_still_refused",
+    "test_guards.py::test_the_other_tricks_are_read_per_command",
+    "test_guards.py::test_the_reader_reads_the_rarer_forms_too",
+    "test_guards.py::test_what_the_reader_cannot_read_for_sure_is_judged_whole",
+    "test_guards.py::test_the_shell_reader_splits_a_command_as_bash_does",
+    "test_guards.py::test_the_product_owners_files_are_the_ones_crissp_init_lays_down",
+    "test_tripwire.py::test_every_known_trick_in_a_shell_command_is_seen"
    ]
   }
  ],

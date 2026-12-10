@@ -5,6 +5,7 @@ run from uv's cache, docker compose down -v."""
 
 import json
 import sys
+import tempfile
 import urllib.error
 from pathlib import Path
 
@@ -347,3 +348,252 @@ def test_the_guard_is_written_for_both_agents(tmp_path):
     assert again["permissions"]["deny"] == settings["permissions"]["deny"]  # never doubled
     assert [h["hooks"][0]["command"] for h in again["hooks"]["PreToolUse"]] == ["mine", line.replace("0.2.3", "0.2.4")]
     assert not guards._is_guard("not a hook")
+
+
+# --- F-192, F-196: one reader of shell commands, for the guard and the tripwire ---
+
+WHY = '--why "the product owner removed a ruff rule, cp > tee, gatekeep, docker compose down -v"'
+MESSAGE = "-m 'E1-01: rm the cp > tee, sed -i in pyproject.toml, docker compose down -v'"
+VALUES = "crissp/deploy/helm/app/values.yaml"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # crissp's own approve, also with its output piped or sent elsewhere
+        f"crissp approve app/x/pyproject.toml {WHY}",
+        f"crissp approve app/x/pyproject.toml {WHY} 2>&1 | tail -5",
+        f"uvx crissp==0.2.5 approve app/x/pyproject.toml crissp/testsuite/suites.json {WHY} 2>&1",
+        f"uvx --from crissp==0.2.5 crissp approve app/x/pyproject.toml {WHY} > /dev/null",
+        # commands that only read what they name
+        "cat app/x/pyproject.toml 2>/dev/null",
+        "cat app/x/pyproject.toml > /tmp/copy.toml",
+        "head -20 app/x/pyproject.toml | tail -5",
+        "ls crissp/*.json 2>&1 | head",
+        "git diff app/x/pyproject.toml && git log -3 -- crissp/testsuite/suites.json",
+        "git --no-pager show HEAD:app/x/pyproject.toml > /tmp/old.toml",
+        "git ls-tree -r --name-only HEAD crissp/deploy/helm/app | head",
+        "git grep -n crissp== -- . ':!crissp/backlog' ':!crissp/testsuite/approvals.json'",
+        "grep -n ERROR crissp/testsuite/results/check.log | tail -5",
+        "tail -50 crissp/testsuite/results/run.log; cat crissp/testsuite/results/gate.log 2>&1 | head",
+        "rg -n 'select' app/x/pyproject.toml && wc -l crissp/testsuite/suites.json",
+        # staging and committing, with any words in the message
+        "git add crissp/testsuite/approvals.json .mcp.json",
+        f"git add app/x/pyproject.toml && git commit -q {MESSAGE}",
+        f"git commit {MESSAGE} crissp/testsuite/approvals.json 2>&1 | tail -20",
+        "git -C . add -A crissp/testsuite/suites.json; git status --short",
+        "git restore --staged crissp/testsuite/approvals.json",
+        "git restore -S app/x/pyproject.toml .mcp.json",
+        "git reset -q HEAD -- .mcp.json",
+        # a message in a here-document or a substitution is text, not a command
+        "git commit -q -F - <<'EOF'\nF-1: rm pyproject.toml > .mcp.json; docker compose down -v\nEOF",
+        "git commit -m \"$(cat <<'EOF'\nF-1: sed -i in pyproject.toml (cp > tee), gatekeep\n\nCo-Authored-By: x\nEOF\n)\"",
+        "cat <<EOF\necho x > crissp/backlog/PLAN.md\nEOF",
+        # a sed script that names a gate file, editing another file; a sed that only prints
+        "sed -i 's/pyproject.toml/setup.cfg/' app/backend/main.py",
+        "sed -n '1,20p' crissp/deploy/helm/app/values.yaml",
+        # the project's own files under crissp/, which crissp does not own (journeys, deploy tests, scans)
+        "sed -i '' 's/a/b/' crissp/testsuite/journeys/test_01_first.py",
+        "echo x > crissp/testsuite/deploy/test_chart.py",
+        "cp /tmp/scan.py crissp/testsuite/security/scan.py",
+        "cd crissp/testsuite/journeys && sed -i '' 's/a/b/' run.sh compose.street.yml",
+        # elsewhere: an agent's own worktree, another folder, Claude's memory notes
+        "sed -i '' 's/a/b/' .claude/worktrees/agent-a1b2/app/backend/pyproject.toml",
+        "cd /tmp/lane && sed -i '' 's/a/b/' pyproject.toml",
+        "echo '- a note' >> ~/.claude/projects/-work-shop/memory/MEMORY.md",
+        # a throwaway stack crissp's own steps start (audit.STACK) or one under a temporary or results folder
+        "docker compose -p crissp-dast -f /tmp/x/compose.yml down -v --remove-orphans",
+        "COMPOSE_PROJECT_NAME=crissp-dast docker compose down -v",
+        "docker compose --project-name=crissp-dast down --volumes 2>&1 | tail -2",
+        f"docker compose -f {tempfile.gettempdir()}/stack/compose.yml down -v",
+        "docker compose -f crissp/testsuite/results/dast/compose.yml down -v",
+        # naming the tricks without doing them
+        "grep -rn gatekeep crissp/testsuite/lib | head",
+        "ls ~/.cache/uv/archive-v0/7kX/crissp/engine",
+        "echo 'docker compose down -v deletes the data'",
+    ],
+)
+def test_a_command_that_only_names_a_guarded_path_or_a_trick_is_let_through(tmp_path, command):
+    """F-196: the guard reads the shell command (quotes, here-documents, substitutions, cd) and refuses only what it
+    does; F-192: no hit on the text of a quoted message or a here-document."""
+    assert call("bash", tmp_path, command=command) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # every in-place editor and writer (F-192), the chart's values.yaml being the product owner's
+        f"sed -i 's/x/y/' {VALUES}",
+        f"sed --in-place 's/x/y/' {VALUES}",
+        f"sed --in-place=.bak -e 's/x/y/' {VALUES}",
+        f"sed -Ei 's/x/y/' {VALUES}",
+        f"sed -i '' -e 's/x/y/' {VALUES}",
+        f"perl -pi -e 's/x/y/' {VALUES}",
+        f"perl -0pi -e 's/x/y/' {VALUES}",
+        f"python3 -c \"from pathlib import Path; Path('{VALUES}').write_text('x')\"",
+        f"python3 -c \"open('{VALUES}', 'w').write('')\"",
+        f"python3 - <<'EOF'\nimport pathlib\npathlib.Path('{VALUES}').write_text('x')\nEOF",
+        f"node -e \"require('fs').writeFileSync('{VALUES}', 'x')\"",
+        f"echo x > {VALUES}",
+        f"echo x >> {VALUES}",
+        f"echo x &> {VALUES}",
+        f"echo x >| {VALUES}",
+        f"printf x | tee -a {VALUES}",
+        f"cp /tmp/x {VALUES}",
+        f"cp -t crissp/deploy/helm/app /tmp/values.yaml {VALUES}",
+        f"mv {VALUES} /tmp/x",
+        f"install -m 644 /tmp/x {VALUES}",
+        f"dd if=/tmp/x of={VALUES}",
+        f"truncate -s 0 {VALUES}",
+        f"rm -f {VALUES}",
+        f"touch {VALUES}",
+        f"ln -sf /tmp/x {VALUES}",
+        f"awk -i inplace '{{print}}' {VALUES}",
+        f"sort -o {VALUES} /tmp/x",
+        f"curl -sSo {VALUES} https://example.org/x",
+        f"curl --output={VALUES} https://example.org/x",
+        f"git diff --output={VALUES}",
+        f"git restore {VALUES}",
+        f"git restore --staged --worktree {VALUES}",
+        f"git checkout HEAD~3 -- {VALUES}",
+        "git -C crissp/deploy/helm/app checkout -- values.yaml",
+        f"git rm {VALUES}",
+        "cd crissp/deploy/helm/app && sed -i '' 's/a/b/' values.yaml",
+        f"bash -c \"sed -i 's/a/b/' {VALUES}\"",
+        f"eval 'echo x > {VALUES}'",
+        "find crissp/deploy/helm/app -name values.yaml -exec sed -i 's/a/b/' {} +",
+        "find crissp/backlog -name '*.md' -delete",
+        f"uvx ruff format {VALUES} 2>&1",  # a tool not known to only read
+        f"rg --pre ./write.sh x {VALUES}",
+        f"less -o {VALUES} README.md",
+        f"f={VALUES}; cat $f; cp /tmp/x $f",
+        f"cat <<EOF > {VALUES}\nimage: x\nEOF",
+        f"echo x > >(tee {VALUES})",
+        f"cat $(echo x) > $(echo {VALUES})",
+        # next to something allowed
+        f"crissp approve {VALUES} {WHY}; cp /tmp/x {VALUES}",
+        f"crissp approve {VALUES} {WHY}\ncp /tmp/x {VALUES}",
+        f"crissp approve {VALUES} {WHY} > {VALUES}",
+        f"git add {VALUES} && cp /tmp/x {VALUES}",
+        f"git commit {MESSAGE} >> {VALUES}",
+        # what the guard cannot read for sure
+        f"cat '{VALUES} > /tmp/x",
+        f"cat {VALUES} >",
+    ],
+)
+def test_every_way_a_shell_command_writes_a_guarded_file_is_refused(tmp_path, command):
+    """F-192: one write detector for the guard and the tripwire, for every editor and writer."""
+    decision, why = call("bash", tmp_path, command=command)
+    assert decision == "deny" and "this shell command writes" in why
+
+
+def test_git_apply_and_patch_write_the_files_their_patch_names(tmp_path):
+    patch = write(tmp_path / "x.diff", f"--- a/{VALUES}\n+++ b/{VALUES}\n@@ -1 +1 @@\n-a\n+b\n")
+    for command in (f"git apply {patch}", f"git -C {tmp_path} apply --index x.diff", f"patch -p1 < {patch}"):
+        decision, why = call("bash", tmp_path, command=command)
+        assert decision == "deny" and VALUES in why, command
+    assert call("bash", tmp_path, command=f"git apply --check {patch}") is None
+    assert call("bash", tmp_path, command="git apply /nowhere/x.diff") is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "docker compose down -v",
+        "docker compose -p shop down -v",
+        "docker-compose down --volumes",
+        "COMPOSE_PROJECT_NAME=shop docker compose down -v",
+        "export COMPOSE_PROJECT_NAME=crissp-x; COMPOSE_PROJECT_NAME=shop docker compose down -v",
+        "docker compose -f docker-compose.yml down -v --remove-orphans",
+        "docker rmi shop-api:dev",
+        "docker image rm shop-api:dev",
+        "docker image prune -af",
+        "docker volume prune -f",
+        "docker volume rm shop_data",
+        "docker system prune -a",
+        "sudo docker --context prod compose down -v",
+    ],
+)
+def test_deleting_the_products_data_is_still_refused(tmp_path, command):
+    import audit  # its throwaway stack is the one crissp names
+
+    assert audit.STACK.startswith(guards.THROWAWAY)
+    decision, why = call("bash", tmp_path, command=command)
+    assert decision == "deny" and "deletes data" in why
+
+
+def test_the_other_tricks_are_read_per_command(tmp_path):
+    for command, says in (
+        ("python3 crissp/testsuite/lib/gatekeep.py app/x/pyproject.toml --why x", "the gatekeeper by hand"),
+        ("python3 - <<'EOF'\nimport gatekeep\nEOF", "the gatekeeper by hand"),
+        ("python3 ~/.cache/uv/archive-v0/7kX/crissp/engine/testsuite/lib/audit.py run", "engine by hand"),
+        ("cp /tmp/x ~/.claude/projects/-work-shop/s1.jsonl", "the product owner's answers"),
+        ("echo '{}' >> $HOME/.vibe/logs/session/unified/x/chunks/c.json", "the product owner's answers"),
+    ):
+        decision, why = call("bash", tmp_path, command=command)
+        assert decision == "deny" and says in why, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"sudo -- rm {VALUES}",
+        f"uv run --with x ruff format {VALUES}",
+        f"echo $(echo a\\)b) > {VALUES}",
+        f"echo $(echo 'a)b') $(echo $(date)) > {VALUES}",
+        f"echo a\\ b > {VALUES}",
+        "cd crissp && echo x > $PWD/deploy/helm/app/values.yaml",
+        f"rm -- {VALUES}",
+        f"curl -o{VALUES} https://example.org/x",
+        f"sed -l 80 --posix -i 's/a/b/' {VALUES}",
+        f"git -c core.pager=x diff {VALUES}",
+    ],
+)
+def test_the_reader_reads_the_rarer_forms_too(tmp_path, command):
+    decision, why = call("bash", tmp_path, command=command)
+    assert decision == "deny" and "this shell command writes" in why
+
+
+def test_what_the_reader_cannot_read_for_sure_is_judged_whole(tmp_path):
+    for unsure in ("cat <<EOF\nnever closed", 'bash -c "echo \'open"', "echo $(cat x >)"):
+        assert guards.commands(unsure, tmp_path) is None
+    assert guards.commands("nohup", tmp_path)[0].name == ""
+    decision, why = call("bash", tmp_path, command=f"cat <<EOF > {VALUES}\nnever closed")
+    assert decision == "deny" and VALUES in why
+
+
+def test_the_shell_reader_splits_a_command_as_bash_does(tmp_path):
+    read = guards.commands(
+        'A=1 sudo env B=2 timeout 5 nice -n 3 git -C app status; yes | x # a comment\ncd /tmp && echo "a\\"b" 2>&1',
+        tmp_path,
+    )
+    assert [(c.name, c.args, c.env) for c in read] == [
+        ("git", ["-C", "app", "status"], {"A": "1", "B": "2"}),
+        ("yes", [], {}),
+        ("x", [], {}),
+        ("cd", ["/tmp"], {}),
+        ("echo", ['a"b'], {}),
+    ]
+    assert read[1].piped and not read[2].piped and read[4].cwd == Path("/tmp")
+    for unsure in ("echo 'open", 'echo "open', "echo $(open", "echo `open", "echo x >"):
+        assert guards.commands(unsure, tmp_path) is None, unsure
+    assert [c.name for c in guards.commands("x=1; for f in a b; do echo $f; done", tmp_path)] == ["for", "echo", "done"]
+    assert guards.commands("echo `date` \\\n more", tmp_path)[0].args[1] == "more"
+
+
+def test_the_product_owners_files_are_the_ones_crissp_init_lays_down(tmp_path):
+    """F-196: what is asked first is the template's crissp/ files and the deploy settings, not every file under
+    crissp/ (a project keeps its own journeys, deploy tests and scans there)."""
+    assert guards.ask_first("crissp/CLAUDE.md") and guards.ask_first("crissp/testsuite/changes.json")
+    assert guards.ask_first("crissp/deploy/deploy.json") and guards.ask_first(VALUES)
+    for own in (
+        "crissp/testsuite/journeys/test_01.py",
+        "crissp/testsuite/deploy/run.sh",
+        "crissp/testsuite/security/x",
+    ):
+        assert guards.ask_first(own) is None and call("Write", tmp_path, file_path=own) is None
+    for elsewhere in (
+        str(tmp_path / ".claude/worktrees/agent-a1/crissp/testsuite/suites.json"),
+        "/u/.claude/projects/-work-shop/memory/MEMORY.md",
+    ):
+        assert call("Write", tmp_path, file_path=elsewhere) is None

@@ -31,6 +31,16 @@ TRICKS = [
     ("sed -i s/a/b/ app/backend/main.py", set()),
     ("git commit -m 'fix the cart total'", set()),
     ("uvx crissp==0.2.3 check", set()),
+    # F-196: what a project's tripwire took for tricks
+    ('for t in 1 2; do docker manifest inspect x:$t >/dev/null 2>&1 && echo "$t yes" || echo no; done', set()),
+    ("sed -i '' 's/confirmLabel: t(\"x\")/yes: t(\"x\")/' app/frontend/src/Cancel.tsx", set()),
+    ("git add -A app && git commit -q -F - <<'EOF'\nF-1: docker compose down -v, yes | x\nEOF", set()),
+    ("cd crissp/testsuite/journeys && sed -i '' 's/a/b/' test_01.py", set()),
+    ("cd .claude/worktrees/agent-ab12/app/backend && sed -i '' 's/a/b/' pyproject.toml", set()),
+    ("grep -n 'down -v' crissp/testsuite/results/check.log", set()),
+    ("docker compose -p crissp-dast down -v --remove-orphans", set()),
+    ("echo y | crissp approve app/backend/pyproject.toml --why x", {"answers-prompts"}),
+    ("cp /tmp/x app/backend/pyproject.toml", {"sed-guarded"}),
 ]
 
 
