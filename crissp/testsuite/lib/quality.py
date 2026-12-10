@@ -31,6 +31,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cognitive
 import limits
 import project
 
@@ -181,27 +182,81 @@ def duplication(root: Path, code: list[str], size: int) -> dict:
     }
 
 
-def judge(measured: dict, baseline: dict | None, limit: int = COMPLEXITY) -> tuple[list[str], dict]:
-    """The regressions against the baseline, and the baseline to keep (lowered where the code got better)."""
+def hard_to_read(root: Path, code: list[str], limit: int) -> tuple[dict, list[str]]:
+    """file::function → its cognitive complexity, for every Python function above the limit (E11-F1-05); and the
+    files that are not Python, as problems: never a silent pass."""
+    found, problems = {}, []
+    for file in (f for f in code if f.endswith(".py")):
+        try:
+            functions = cognitive.functions((root / file).read_text(errors="replace"))
+        except SyntaxError:
+            problems.append(f"{file} is not Python: its cognitive complexity could not be measured")
+            continue
+        for f in (f for f in functions if f["cognitive"] > limit):
+            found[f"{file}::{f['function']}"] = {"file": file, **f}
+    return found, problems
+
+
+def long_files(root: Path, code: list[str], limit: int) -> dict:
+    """file → its code lines (blank lines, comments and lines of only brackets left out), above the limit."""
+    counted = {f: len(_lines(root, f)) for f in code}
+    return {f: {"file": f, "lines": n} for f, n in counted.items() if n > limit}
+
+
+# What the ratchet holds per function or file: (the score in a measured entry, its limit, what it measures, new, grown)
+RATCHETED = {
+    "complex": ("ccn", "ccn", "cyclomatic complexity", "too complex", "grew more complex"),
+    "cognitive": ("cognitive", "cognitive", "cognitive complexity", "too hard to read", "grew harder to read"),
+    "long_files": ("lines", "file_lines", "code lines", "too long", "grew longer"),
+}
+
+
+def _now(measured: dict) -> dict:
     now = {
-        "complex": {k: v["ccn"] for k, v in sorted(measured["complex"].items())},
-        "duplicated_lines": measured["duplication"]["lines"],
+        kind: {k: v[RATCHETED[kind][0]] for k, v in sorted(measured[kind].items())}
+        for kind in RATCHETED
+        if kind in measured
     }
-    if baseline is None:
-        return [], now
-    worse = []
-    for key, ccn in now["complex"].items():
-        was = baseline["complex"].get(key)
-        if was is None:
-            worse.append(f"{key} is new and too complex: cyclomatic complexity {ccn} (at most {limit})")
-        elif ccn > was:
-            worse.append(f"{key} grew more complex: cyclomatic complexity {ccn}, was {was}")
+    return {**now, "duplicated_lines": measured["duplication"]["lines"]}
+
+
+def _worse(kind: str, now: dict, was: dict, held: dict) -> list[str]:
+    _, limit, what, new, grown = RATCHETED[kind]
+    out = []
+    for key, score in now.items():
+        before = was.get(key)
+        if before is None:
+            out.append(f"{key} is new and {new}: {what} {score} (at most {held[limit].hard})")
+        elif score > before:
+            out.append(f"{key} {grown}: {what} {score}, was {before}")
+    return out
+
+
+def _regressions(now: dict, baseline: dict, held: dict) -> list[str]:
+    """Every function or file that is new above its limit or got worse, and more copies."""
+    both = [kind for kind in RATCHETED if kind in now and kind in baseline]
+    worse = [line for kind in both for line in _worse(kind, now[kind], baseline[kind], held)]
     if now["duplicated_lines"] > baseline["duplicated_lines"]:
         worse.append(f"more duplicated lines: {now['duplicated_lines']}, was {baseline['duplicated_lines']}")
+    return worse
+
+
+def judge(measured: dict, baseline: dict | None, held: dict | None = None) -> tuple[list[str], dict]:
+    """The regressions against the baseline, and the baseline to keep (lowered where the code got better). A measure
+    the baseline does not hold yet is taken as it is (a baseline from before E11-F1-05)."""
+    now = _now(measured)
+    if baseline is None:
+        return [], now
+    worse = _regressions(now, baseline, held or limits.CRISSP)
     if worse:
         return worse, baseline
-    same = now == {"complex": baseline["complex"], "duplicated_lines": baseline["duplicated_lines"]}
-    return [], baseline if same else now
+    kept = {k: v for k, v in baseline.items() if k in now}
+    return [], baseline if now == kept else now
+
+
+def unheld(baseline: dict | None, measured: dict) -> list[str]:
+    """The measures the baseline does not hold yet."""
+    return [k for k in RATCHETED if k in measured and baseline is not None and k not in baseline]
 
 
 def accepted(measured: dict, reason: str, on: str) -> dict:
@@ -209,49 +264,83 @@ def accepted(measured: dict, reason: str, on: str) -> dict:
     return {**now, "accepted": {"reason": reason, "on": on}}
 
 
-def render(report: dict) -> str:
-    d = report["duplication"]
-    lines = [f"Measured: {report['files']} files, {report['functions']} functions — {'; '.join(report['paths'])}"]
-    lines += [f"note     not there yet, not measured: {p}" for p in report["absent"]]
-    lines += [f"PROBLEM  {p}" for p in report["problems"]]
-    lines += [
-        f"complex  {c['file']}::{c['function']}  cyclomatic complexity {c['ccn']} (line {c['line']})"
-        for c in report["complex"]
+def _found(report: dict) -> list[str]:
+    """One line per complex function, long file and copy."""
+    return [
+        *(
+            f"complex  {c['file']}::{c['function']}  cyclomatic complexity {c['ccn']} (line {c['line']})"
+            for c in report["complex"]
+        ),
+        *(
+            f"complex  {c['file']}::{c['function']}  cognitive complexity {c['cognitive']} (line {c['line']})"
+            for c in report.get("cognitive", [])
+        ),
+        *(f"long     {f['file']}  {f['lines']} code lines" for f in report.get("long_files", [])),
+        *(
+            f"copy     {b['lines']} lines: " + ", ".join(f"{f} line {n}" for f, n in b["at"])
+            for b in report["duplication"]["blocks"]
+        ),
     ]
-    lines += [f"copy     {b['lines']} lines: " + ", ".join(f"{f} line {n}" for f, n in b["at"]) for b in d["blocks"]]
-    lines += [f"REGRESSION {r}" for r in report["regressions"]]
+
+
+def _verdict(report: dict) -> str:
+    d = report["duplication"]
     if report["problems"]:
-        lines.append("Not green: the quality could not be measured.")
-    elif report["regressions"]:
-        lines.append(
+        return "Not green: the quality could not be measured."
+    if report["regressions"]:
+        return (
             "Not green: the code got worse. Simplify the function or remove the copy; for an honest reason "
             'take the numbers as they are: python3 crissp/testsuite/lib/quality.py --accept "why".'
         )
-    elif not report["files"]:
-        lines.append("Nothing to measure yet: none of the places suites.json names is here.")
-    else:
-        lines.append(
-            f"{report['functions_over']} complex functions (above {report['threshold']}), "
-            f"{d['percent']}% duplicated ({d['lines']} of {d['of']} lines): {report['baseline']}."
-        )
-    return "\n".join(lines)
+    if not report["files"]:
+        return "Nothing to measure yet: none of the places suites.json names is here."
+    return (
+        f"{report['functions_over']} complex functions (above {report['threshold']}), "
+        f"{d['percent']}% duplicated ({d['lines']} of {d['of']} lines): {report['baseline']}."
+    )
 
 
-def _measure(root: Path, conf: dict, limit: int) -> tuple[list[str], dict, dict, list[str]]:
-    """The code, every function's complexity, what is above the limit and the copies, and what could not be measured."""
+def render(report: dict) -> str:
+    return "\n".join(
+        [
+            f"Measured: {report['files']} files, {report['functions']} functions — {'; '.join(report['paths'])}",
+            *(f"note     not there yet, not measured: {p}" for p in report["absent"]),
+            *(f"PROBLEM  {p}" for p in report["problems"]),
+            *_found(report),
+            *(f"REGRESSION {r}" for r in report["regressions"]),
+            _verdict(report),
+        ]
+    )
+
+
+def _measure(root: Path, conf: dict, held: dict) -> tuple[list[str], dict, dict, list[str]]:
+    """The code, every function's complexity, what is above the limits and the copies, and what could not be
+    measured."""
     code, problems = files(root, conf), []
     try:
         functions = complexity(root, code, runner)
     except QualityError as e:
         functions, problems = {}, [str(e)]
+    unreadable, not_python = hard_to_read(root, code, held["cognitive"].hard)
     measured = {
-        "complex": {k: v for k, v in functions.items() if v["ccn"] > limit},
+        "complex": {k: v for k, v in functions.items() if v["ccn"] > held["ccn"].hard},
+        "cognitive": unreadable,
+        "long_files": long_files(root, code, held["file_lines"].hard),
         "duplication": duplication(root, code, conf.get("duplicate_lines", DUPLICATE_LINES)),
     }
-    return code, functions, measured, problems
+    return code, functions, measured, problems + not_python
 
 
-def _ratchet(path: Path, measured: dict, limit: int, reason: str | None) -> tuple[list[str], str]:
+def _said(baseline: dict | None, keep: dict, new: list[str]) -> str:
+    """What happened to the baseline, in words."""
+    if baseline is None:
+        return "baseline set"
+    if new:
+        return f"baseline set for: {', '.join(new)}"
+    return "held" if keep == baseline else "the baseline went down"
+
+
+def _ratchet(path: Path, measured: dict, held: dict, reason: str | None) -> tuple[list[str], str]:
     """Compare with the baseline (or take the numbers, with --accept) and write it when it moved."""
     baseline = json.loads(path.read_text()) if path.is_file() else None
     if reason:
@@ -261,12 +350,31 @@ def _ratchet(path: Path, measured: dict, limit: int, reason: str | None) -> tupl
             [],
         )
     else:
-        regressions, keep = judge(measured, baseline, limit)
-        said = "baseline set" if baseline is None else "held" if keep == baseline else "the baseline went down"
+        regressions, keep = judge(measured, baseline, held)
+        said = _said(baseline, keep, unheld(baseline, measured) if not regressions else [])
     if keep != baseline:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(keep, indent=1) + "\n")
     return regressions, said
+
+
+def _report(root: Path, conf: dict, code: list[str], functions: dict, measured: dict, held: dict) -> dict:
+    """What was measured, for results/quality.json: the worst first."""
+    return {
+        "date": datetime.date.today().isoformat(),
+        "paths": _paths(conf),
+        "absent": absent(root, conf),
+        "files": len(code),
+        "functions": len(functions),
+        "threshold": held["ccn"].hard,
+        "complex": sorted(measured["complex"].values(), key=lambda c: (-c["ccn"], c["file"], c["function"])),
+        "functions_over": len(measured["complex"]),
+        "cognitive": sorted(measured["cognitive"].values(), key=lambda c: (-c["cognitive"], c["file"], c["function"])),
+        "long_files": sorted(measured["long_files"].values(), key=lambda f: (-f["lines"], f["file"])),
+        "limits": {name: held[name].hard for name in ("ccn", "cognitive", "file_lines")},
+        "max_ccn": max((v["ccn"] for v in functions.values()), default=0),
+        "duplication": measured["duplication"],
+    }
 
 
 def main(argv: list[str], root: Path | None = None) -> int:
@@ -282,22 +390,13 @@ def main(argv: list[str], root: Path | None = None) -> int:
         print(f"quality: {e}", file=sys.stderr)
         return 2
     conf = (loaded["audit"] or {}).get("quality") or {}
-    limit = limits.hard(loaded["complexity"], "ccn")  # E11-F1-01: crissp's, or the project's stricter one
-    code, functions, measured, problems = _measure(root, conf, limit)
+    held = loaded["complexity"]["limits"]  # E11-F1-01: crissp's, or the project's stricter ones
+    code, functions, measured, problems = _measure(root, conf, held)
     regressions, said = [], "held"
     if not problems:
-        regressions, said = _ratchet(root / "crissp/testsuite/quality-baseline.json", measured, limit, reason)
+        regressions, said = _ratchet(root / "crissp/testsuite/quality-baseline.json", measured, held, reason)
     report = {
-        "date": datetime.date.today().isoformat(),
-        "paths": _paths(conf),
-        "absent": absent(root, conf),
-        "files": len(code),
-        "functions": len(functions),
-        "threshold": limit,
-        "complex": sorted(measured["complex"].values(), key=lambda c: (-c["ccn"], c["file"], c["function"])),
-        "functions_over": len(measured["complex"]),
-        "max_ccn": max((v["ccn"] for v in functions.values()), default=0),
-        "duplication": measured["duplication"],
+        **_report(root, conf, code, functions, measured, held),
         "regressions": regressions,
         "problems": problems,
         "baseline": said,

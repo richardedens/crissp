@@ -3422,6 +3422,31 @@
     "test_cognitive::test_code_lines_leave_out_blank_lines_and_comments",
     "test_cognitive::test_the_command_line_scores_files_as_json"
    ]
+  },
+  {
+   "id": "E11-F1-05-quality-judges-cognitive-and-length",
+   "title": "E11-F1-05: the quality step holds cognitive complexity and file length too",
+   "problem": "The quality step held only cyclomatic complexity and copies: a deeply nested Python function or a 1000-line file passed unseen, and nothing kept either from growing.",
+   "fix": "lib/quality.py measures the cognitive complexity of every Python function (lib/cognitive.py) and the code lines of every file, against crissp's limits (lib/limits.py: 15 and 500, or the project's stricter ones). The ratchet holds three lists from one table (RATCHETED): a new entry above its limit or a grown one is a regression, a better one lowers the baseline; a baseline from before takes the new lists as they are. A Python file that does not parse is a problem, never a pass. render, _ratchet and main split while touched (main 14 → 13, render 10 → under 10, no nested ternary left).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "def hard_to_read("
+    },
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "def long_files("
+    },
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "def judge("
+    }
+   ],
+   "tests": [
+    "test_quality::test_cognitive_complexity_and_long_files_are_held_by_the_ratchet_too",
+    "test_quality::test_a_baseline_from_before_takes_the_new_measures_as_they_are",
+    "test_quality::test_a_python_file_that_does_not_parse_is_a_problem_never_a_pass"
+   ]
   }
  ],
  "gaps": [
