@@ -3396,6 +3396,32 @@
     "test_project::test_a_project_makes_its_limits_stricter_in_suites_json",
     "test_quality::test_the_limit_is_crissps_or_the_projects_stricter_one_never_looser"
    ]
+  },
+  {
+   "id": "E11-F1-05-cognitive-complexity",
+   "title": "E11-F1-05: cognitive complexity and code lines for Python, on the standard library",
+   "problem": "Neither ruff nor lizard measures cognitive complexity for Python (how hard a function is to read: nesting counts extra), and nothing counted a Python file's code lines, so deep nesting and 1000-line modules went unseen.",
+   "fix": "lib/cognitive.py scores every function by Sonar's rules (a break in the flow counts 1 plus its nesting; elif and else 1; a run of like boolean operators 1; recursion 1; with, try, finally and a loop's else nothing), on the ast, with one handler per kind of syntax in a table; nested functions scored on their own as Class.method and outer.inner; code_lines leaves out blank and comment lines; the command prints both as JSON.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/cognitive.py",
+     "symbol": "def score("
+    },
+    {
+     "file": "crissp/testsuite/lib/cognitive.py",
+     "symbol": "def functions("
+    },
+    {
+     "file": "crissp/testsuite/lib/cognitive.py",
+     "symbol": "def code_lines("
+    }
+   ],
+   "tests": [
+    "test_cognitive::test_each_break_in_the_flow_counts_one_plus_its_nesting",
+    "test_cognitive::test_every_function_is_scored_on_its_own_with_its_place",
+    "test_cognitive::test_code_lines_leave_out_blank_lines_and_comments",
+    "test_cognitive::test_the_command_line_scores_files_as_json"
+   ]
   }
  ],
  "gaps": [
