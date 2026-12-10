@@ -35,7 +35,8 @@ The project is CRISSP_ROOT, or the current directory. What it puts in place:
     pins       a tracked file still pins an older crissp==<version> (F-161: a deploy script, a README, the agreement,
                deploy settings, their tests): each moves to the crissp that repairs and is listed; the history
                (CHANGELOG.md, crissp/backlog/, changes.json) stays as it was
-    git-hook   .githooks/pre-commit is not there, or core.hooksPath is not set (F-50): the template's hook, and
+    git-hook   .githooks/pre-commit is not there or differs from crissp's (F-205: an older crissp's), or core.hooksPath
+               is not set (F-50): the template's hook, and
                core.hooksPath .githooks, so git runs the lint steps before every commit; never over a core.hooksPath
                or .git/hooks of the project's own (said instead). The framework's own checkout: only turned on
     vibe       .vibe/config.toml is not there, does not name this folder (F-100: cwd and CRISSP_ROOT, which Vibe's
@@ -616,21 +617,28 @@ def vibe_needs(root: Path) -> list[str]:
 
 def fix_hook(root: Path) -> Repair | None:
     """F-50: .githooks/pre-commit (the template's) and core.hooksPath on it, so git lints before every commit. The
-    framework's own checkout commits its hook: there it is only turned on. Hooks of the project's own: needs()."""
+    framework's own checkout commits its hook: there it is only turned on. Hooks of the project's own: needs(). F-205:
+    the hook is crissp's (the commit check refuses another), so an older crissp's hook is crissp's own again."""
     if not (brought_in(root) or is_engine(root)):
         return None
     path = root / hook.HOOKS / "pre-commit"
-    make = not is_engine(root) and not path.exists()
+    ours = TEMPLATE / "githooks" / "pre-commit"
+    missing = not path.exists()
+    make = not is_engine(root) and (missing or path.read_bytes() != ours.read_bytes())
     on = hook.state(root) == "off"
     if not make and not on:
         return None
-    parts = [f"{hook.HOOKS}/pre-commit is not there → from the template (the lint steps before every commit)"] * make
+    parts = [
+        f"{hook.HOOKS}/pre-commit "
+        + ("is not there" if missing else "differs from crissp's (an older crissp's; the commit check refuses it)")
+        + " → from the template (the lint steps before every commit)"
+    ] * make
     parts += [f"core.hooksPath is not set → {hook.HOOKS} (git runs the lint before every commit)"] * on
 
     def do() -> None:
         if make:
             path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(TEMPLATE / "githooks" / "pre-commit", path)
+            shutil.copyfile(ours, path)
             path.chmod(0o755)
         if on:
             hook.turn_on(root)
@@ -709,7 +717,7 @@ def find(root: Path, version: str | None = None, home: Path | None = None) -> li
 
 def drifted(root: Path) -> list[str]:
     """guards.drift, without what crissp-md, agents and git-hook put back; "<file> (changed|added)" each."""
-    own = ("crissp/CRISSP.md", ".githooks/pre-commit", SKILL)
+    own = ("crissp/CRISSP.md", ".githooks/pre-commit", SKILL)  # git-hook puts the hook back (F-205)
     return [f for f in guards.drift(root, ENGINE) if not f.startswith(own)] if brought_in(root) else []
 
 

@@ -518,15 +518,26 @@ def test_the_lint_hook_is_made_and_turned_on(tmp_path, capsys):
     assert repair.hook.state(root) == "on" and "git-hook" not in keys(root)
 
 
-def test_a_hook_file_of_the_project_is_kept_and_only_turned_on(tmp_path):
+def test_an_older_hook_is_crissps_own_again(tmp_path, capsys):
+    """F-205: .githooks/pre-commit is crissp's (the commit check refuses another); an older crissp's hook was kept,
+    so the commit check refused it and repair never put it right: the project copied it in by hand."""
     root = tmp_path / "shop"
     bring_in(root)
-    (root / ".githooks/pre-commit").write_text("#!/bin/sh\necho ours\n")
+    hook_file = root / ".githooks/pre-commit"
+    hook_file.write_text("#!/bin/sh\nexec uvx crissp==0.2.5 hook\n")
+    hook_file.chmod(0o644)
     git(root, "init", "-q")
+    repair.hook.turn_on(root)
+    assert any(".githooks/pre-commit" in f for f in repair.guards.drift(root, repair.ENGINE))  # refused as it is
     (fix,) = [r for r in repair.find(root) if r.key == "git-hook"]
-    assert "not there" not in fix.what
+    assert "differs from crissp's" in fix.what and "core.hooksPath" not in fix.what
+    assert "engine" not in keys(root)  # the git-hook repair, said once
     fix.do()
-    assert (root / ".githooks/pre-commit").read_text() == "#!/bin/sh\necho ours\n" and repair.hook.state(root) == "on"
+    assert (
+        hook_file.read_text() == (repair.TEMPLATE / "githooks/pre-commit").read_text()
+        and hook_file.stat().st_mode & 0o111
+    )
+    assert "git-hook" not in keys(root) and not any("pre-commit" in f for f in repair.guards.drift(root, repair.ENGINE))
 
 
 def test_hooks_of_its_own_are_never_switched_off_they_are_said(tmp_path):
