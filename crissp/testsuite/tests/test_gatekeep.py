@@ -123,6 +123,9 @@ def test_prose_that_names_a_suppression_is_no_suppression(tmp_path):
     assert gatekeep.check(root, gatekeep.staged(root)) == []
     assert gatekeep.gate_of(".github/workflows/README.md") is None
     assert gatekeep.gate_of("crissp/backlog/suites.json") is None
+    # a text file can configure a scan (a ZAP rules file, a requirements list): it still drives its gate
+    assert gatekeep.gate_of("crissp/testsuite/zap/rules.txt") is not None
+    assert gatekeep.gate_of(".githooks/notes.txt") is not None
     write(root / "app/backend/main.py", "x = 1  # noqa\n")
     write(root / "app/frontend/a.css", "/* stylelint-disable */\n")
     write(root / "app/backend/ruff.toml", "# nosemgrep\n")

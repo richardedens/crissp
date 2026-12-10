@@ -96,18 +96,25 @@ SUPPRESS = re.compile(
 )
 # F-198: prose never suppresses a scan or drives a gate: a document or the backlog that names noqa or nosemgrep in a
 # sentence (a decision against them) is no suppression; code and configuration stay held
-PROSE = (".md", ".markdown", ".mdown", ".rst", ".adoc", ".txt")
+DOCUMENTS = (".md", ".markdown", ".mdown", ".rst", ".adoc")
+PROSE = (*DOCUMENTS, ".txt")
 BACKLOG = "crissp/backlog/"
 
 
 def prose(rel: str) -> bool:
-    """A document or the backlog: read by people, never by a lint, a test or a scan."""
+    """A document, a text file or the backlog: a suppression named there is a sentence, never a suppression."""
     return rel.startswith(BACKLOG) or rel.lower().endswith(PROSE)
+
+
+def document(rel: str) -> bool:
+    """A document or the backlog: read by people only. A text file is not: it can configure a scan (a ZAP rules
+    file, a requirements list), so it still drives its gate."""
+    return rel.startswith(BACKLOG) or rel.lower().endswith(DOCUMENTS)
 
 
 def gate_of(rel: str) -> str | None:
     """The gate a file drives, or None."""
-    if prose(rel):
+    if document(rel):
         return None
     if rel in BASELINES:
         return "a baseline (it may only get stricter)"
