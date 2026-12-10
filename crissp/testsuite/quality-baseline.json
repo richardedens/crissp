@@ -41,8 +41,7 @@
   "crissp/uxsuite/ux_verdicts.py::record": 27,
   "crissp/uxsuite/web/ux.js::(anonymous)": 62,
   "crissp/uxsuite/web/ux.js::mapTab": 19,
-  "crissp/uxsuite/web/ux.js::reviewTab": 45,
-  "src/crissp/cli.py::init": 16
+  "crissp/uxsuite/web/ux.js::reviewTab": 45
  },
  "duplicated_lines": 0
 }
