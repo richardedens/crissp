@@ -459,3 +459,43 @@ def test_approve_runs_the_gatekeeper_with_its_arguments_untouched(tmp_path, monk
     cmd, kw = seen[0]
     assert cmd[1].endswith("gatekeep.py") and cmd[2:] == ["pyproject.toml", "--why", "ruff 0.17"]
     assert kw["cwd"] == tmp_path.resolve()
+
+
+def test_init_with_a_signed_baseline_lets_the_scaffolds_first_commit_through(tmp_path, monkeypatch, capsys):
+    """F-203: a platform's scaffold writes its template's gate files, then crissp init --baseline <token> --trust
+    <via>=<key>: the first commit passes crissp's hook; an unsigned baseline is refused and nothing is recorded."""
+    import base64
+
+    keeper = cli.gatekeep
+    seed = bytes(range(32))
+    key = base64.b64encode(keeper.signed.public_key(seed)).decode()
+    project = tmp_path / "webshop"
+    for rel, text in {"app/backend/pyproject.toml": "[tool.ruff]\n", "app/frontend/tsconfig.json": "{}\n"}.items():
+        (project / rel).parent.mkdir(parents=True, exist_ok=True)
+        (project / rel).write_text(text)
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    files = {rel: keeper.sha(data) for rel, data in keeper.gate_files(project).items()}
+    payload = {"at": "2026-12-09T10:00:00+00:00", "baseline": "webshop", "by": "Ann <ann@example.org>", "files": files}
+    token = tmp_path / "baseline.token"
+    token.write_text(keeper.signed.make(payload | {"via": "DevOS"}, seed))
+    monkeypatch.chdir(project)
+    env = {"VIBE_HOME": str(tmp_path / "no-home")}
+    unsigned = tmp_path / "unsigned.token"
+    unsigned.write_text(json.dumps(payload | {"via": "DevOS"}))
+    trust = f"DevOS={key}"
+    assert cli.main(["init", "--yes", "--baseline", str(unsigned), "--trust", trust], env=env) == 2
+    assert "not signed by the key" in capsys.readouterr().out and not (project / keeper.APPROVALS).exists()
+    assert cli.main(["init", "--yes", "--baseline", str(tmp_path / "none"), "--trust", trust], env=env) == 2
+    assert "--baseline:" in capsys.readouterr().out
+    assert cli.main(["init", "--yes", "--baseline", str(token), "--trust", trust], env=env) == 0
+    assert "baseline: app/backend/pyproject.toml" in capsys.readouterr().out
+    assert keeper.trusted(project) == [("DevOS", key)]
+    subprocess.run(["git", "-C", str(project), "add", "-A"], check=True)
+    assert keeper.check(project, keeper.staged(project)) == []
+
+
+def test_trust_is_a_platform_and_its_key():
+    assert cli.trust("DevOS=AbC+/0==") == ("DevOS", "AbC+/0==")  # the key's own "=" stays
+    for bad in ("DevOS", "=key", "DevOS=", " = "):
+        with pytest.raises(cli.argparse.ArgumentTypeError):
+            cli.trust(bad)

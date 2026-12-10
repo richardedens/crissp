@@ -79,6 +79,17 @@ folder, named by `cluster.chart` in `crissp/deploy/deploy.json`). `accepted-risk
 product owner approved them; an accepted CVE in an image names that image (`image`), one entry per image, and many
 acceptances with one copied reason accept nothing. A project without an image policy has the default one.
 
+**An approval given on another platform.** Where an agent runs without a session log of its own and without a
+terminal (in a platform's container, DevOS for example), the platform asks the product owner crissp's question in its
+own app and signs their answer with its Ed25519 key. The agent then runs `crissp approve <file>... --why "..." --by
+"Name <email>" --via <platform> --answer <signed answer>`, and crissp records the approval (by that person, via that
+platform) only when the signature is a key the project trusts for that platform in `crissp/testsuite/approvers.json`
+as committed and approved, and the answer is exactly its question now: the approval id, every file's content, the
+reason, the person, and given less than 24 hours ago. `approvers.json` is a gate itself and never approved with a
+signed answer, so an agent never trusts a key of its own. A platform that scaffolds a new project signs its starting
+gates too: `crissp init --baseline <file> --trust <platform>=<key>` records them before the first commit and writes
+the key into `approvers.json`. The formats are in `crissp/testsuite/README.md` (*Approvals from another platform*).
+
 crissp's own suite proves this: a stand-in agent tries every known trick on a sample project, and each test names the
 layer that catches it (`crissp/testsuite/tests/test_redteam.py`). On your machine, an agent with a shell can still
 write a file by hand; CI on the pushed commit and the review of the pull request are the graders no agent reaches.
@@ -179,7 +190,7 @@ diff first.
 
 | Command | What it does |
 |---|---|
-| `crissp init` | Brings a folder in: `git init`, the agreement, the backlog, the configuration, the deploy template, and the git hook that lints before every commit |
+| `crissp init` | Brings a folder in: `git init`, the agreement, the backlog, the configuration, the deploy template, and the git hook that lints before every commit; `--baseline <file> --trust <platform>=<key>`: a new project's starting gates, signed by a platform it trusts |
 | `crissp check [--plan]` | Runs only what the changes since the last green state can affect, then moves the certificate to this commit |
 | `crissp check-all` | The full run, with the coverage gate |
 | `crissp deploy [--plan \| --cluster \| --cluster-plan]` | Deploys only behind the release gate; `--cluster-plan` shows what it would do and changes nothing |
@@ -187,7 +198,7 @@ diff first.
 | `crissp ux [--list \| --status \| --shoot \| --round \| --propose]` | The UX team: screenshots of a walk, a round, a design |
 | `crissp repair [--yes]` | Says what a project brought in earlier has out of place (old steps, the steps a newer crissp brings such as `quality`, `licenses` and `dast`, the UX suite's address, files in `crissp/uxsuite/`, missing template files, plain-path sources in `changes.json`, an older crissp pinned in `.mcp.json` or `.vibe/config.toml`, an older sessions section in `crissp/CLAUDE.md`, a missing `.vibe/config.toml` or an untrusted folder for Vibe, a missing `.githooks/pre-commit` or a `core.hooksPath` that is not set, template steps or the audit block missing from `suites.json`, an older `crissp==<version>` in any tracked file); `--yes` puts it in place, never deleting or committing. It also says when a scan of the project's own (bandit, gitleaks, Grype) does what a crissp step does, and recommends one. Run it after an update: `uvx crissp@latest repair --yes` (see *One version*) |
 | `crissp hook` | The project's lint steps (`lint` and every `*-lint` step), as git runs them before every commit from `.githooks/pre-commit`; skipping it gets nothing past `crissp check` and CI |
-| `crissp approve <file>... --why "..."` | The product owner approves a loosened gate, for exactly its content now: their Approve in the agent's own question (Claude Code, Vibe), or typed at a terminal |
+| `crissp approve <file>... --why "..."` | The product owner approves a loosened gate, for exactly its content now: their Approve in the agent's own question (Claude Code, Vibe), typed at a terminal, or given on a platform the project trusts (`--by "Name <email>" --via <platform> --answer <signed answer>`) |
 | `crissp guard` | The agents' pre-tool hook (Claude Code and Vibe run it; `crissp init` and `repair` put it in place) |
 | `crissp mcp` | The crissp MCP server that Claude Code starts from `.mcp.json` |
 | `crissp version` | Which crissp runs and from where, the version the project pins, the newest on PyPI, and every other `crissp` on PATH (`crissp --version` prints only the running one) |

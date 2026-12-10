@@ -3025,6 +3025,42 @@
     "test_repair.py::test_repair_never_overwrites_or_moves_a_products_chart",
     "test_repair.py::test_a_crissp_file_changed_by_hand_is_crissps_own_again"
    ]
+  },
+  {
+   "id": "platform-approvals",
+   "title": "F-203: a platform without a session log or terminal could not give the product owner's yes",
+   "problem": "An agent in a platform's container (DevOS) has no session log and no terminal: a gate change made there could not be approved, and a scaffold's gate files stopped the new project's first commit. DevOS forked crissp for it.",
+   "fix": "crissp approve --by --via <platform> --answer <signed answer> records the yes when an Ed25519 key approvers.json trusts for that platform (as committed and approved) signed exactly crissp's question now, less than 24 hours ago; approvers.json is a gate and never approved by a signed answer. crissp init --baseline <file> --trust <platform>=<key> records a new project's signed starting gates before the first commit. One Ed25519 (lib/signed.py, standard library, RFC 8032 vectors); the fork's token and trust-file format.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/approvers.py",
+     "symbol": "def verify("
+    },
+    {
+     "file": "crissp/testsuite/lib/signed.py",
+     "symbol": "def verify("
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def baseline("
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def platform_yes("
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": "def starting_gates("
+    }
+   ],
+   "tests": [
+    "test_approvers.py::test_a_signed_answer_from_a_trusted_platform_approves_like_the_owners_own_yes",
+    "test_approvers.py::test_the_trust_file_itself_is_never_approved_with_a_signed_answer",
+    "test_signed.py::test_the_rfc_8032_vectors_sign_and_verify",
+    "test_gatekeep.py::test_a_signed_baseline_makes_the_template_gates_the_first_commits_own",
+    "test_gatekeep.py::test_an_unsigned_tampered_or_foreign_baseline_is_refused_and_nothing_is_recorded",
+    "test_gatekeep.py::test_another_platforms_key_is_added_next_to_the_ones_trusted"
+   ]
   }
  ],
  "gaps": [

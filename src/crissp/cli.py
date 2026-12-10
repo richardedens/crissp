@@ -1,8 +1,12 @@
 """The crissp command: one door to the framework for the project in the current directory.
 
     crissp init [--product NAME] [--owner NAME] [--python 3.X] [--yes] [--no-git] [--no-deploy]
+                [--baseline FILE [--trust VIA=KEY]]
                               bring this folder in: git init when it is no repository yet, then the agreement, the
                               backlog, the configuration and the deploy template; never overwrites, never commits.
+                              --baseline: before the first commit, the gate files a platform's scaffold wrote become
+                              the project's starting gates when that platform signed exactly them (F-203; its key from
+                              crissp/testsuite/approvers.json, or --trust, which init writes there).
                               Also writes .vibe/config.toml (the crissp MCP server for Mistral Vibe, pinned like
                               .mcp.json, naming this folder; not in git, F-100) and, when Vibe is installed (VIBE_HOME or
                               ~/.vibe), asks to add this folder to its trusted_folders.toml (--yes: adds it; F-24,
@@ -22,7 +26,9 @@
     crissp approve <file>... --why "..."
                               approve a change to a gate (a lint, test or scan setting, a baseline, a suppression
                               comment) for the content it has now (F-176), once the product owner chose Approve in
-                              the agent's own question (Claude Code, Vibe; F-187) or typed it at a terminal
+                              the agent's own question (Claude Code, Vibe; F-187) or typed it at a terminal;
+                              --by "Name <email>" --via <platform> --answer <signed answer>: given on a platform that
+                              signed the product owner's yes with the key crissp/testsuite/approvers.json trusts (F-203)
     crissp guard              the pre-tool hook of Vibe (.vibe/hooks.toml) and Claude Code (.claude/settings.json):
                               refuses a write into what crissp owns, its engine run by hand, and deleting data
     crissp version            which crissp runs and from where, the project's pin (.mcp.json), the newest on PyPI and
@@ -184,6 +190,36 @@ def hook_note(root: Path) -> str:
     return f"git hook: not turned on: {hook.needs(root)}."
 
 
+def starting_gates(root: Path, args, before: dict[str, bytes], out) -> int:
+    """F-203, crissp init --baseline: the scaffold's gate files, signed by a platform the project trusts for the
+    person who made the project, become the project's starting gates (0), or nothing is recorded (2)."""
+    try:
+        token = Path(args.baseline).read_text()
+    except OSError as e:
+        print(f"--baseline: {e}", file=out)
+        return 2
+    return gatekeep.baseline(root, token, before, args.trust, out=out)
+
+
+def git_and_gates(root: Path, args, before: dict[str, bytes], out) -> int:
+    """git init when the folder is no repository yet (unless --no-git), then the starting gates (--baseline)."""
+    if not args.no_git and not (root / ".git").exists():
+        if not shutil.which("git"):
+            print("git is not installed: install it, or pass --no-git.", file=out)
+            return 2
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        print(f"git init: {root}", file=out)
+    return starting_gates(root, args, before, out) if args.baseline else 0
+
+
+def trust(text: str) -> tuple[str, str]:
+    """--trust <via>=<key>: the platform's name and its public key (raw Ed25519, standard base64)."""
+    via, eq, key = text.partition("=")
+    if not (eq and via.strip() and key.strip()):
+        raise argparse.ArgumentTypeError("give it as <platform>=<public key>, like DevOS=AbC...=")
+    return via.strip(), key.strip()
+
+
 def init(root: Path, args, env: dict, out=None, ask=input) -> int:
     out = sys.stdout if out is None else out
     values = {
@@ -202,12 +238,8 @@ def init(root: Path, args, env: dict, out=None, ask=input) -> int:
         print("Nothing changed.", file=out)
         return 1
     before = gatekeep.gate_files(root)
-    if not args.no_git and not (root / ".git").exists():
-        if not shutil.which("git"):
-            print("git is not installed: install it, or pass --no-git.", file=out)
-            return 2
-        subprocess.run(["git", "init", "-q", str(root)], check=True)
-        print(f"git init: {root}", file=out)
+    if git_and_gates(root, args, before, out):
+        return 2
     made, kept = make_files(root, values, deploy=not args.no_deploy)
     if merge_ignore(root / ".gitignore", (TEMPLATE / "gitignore.crissp").read_text()):
         made.append(".gitignore (rules added)")
@@ -372,6 +404,18 @@ def parser() -> argparse.ArgumentParser:
     i.add_argument("--no-git", action="store_true", help="do not run git init")
     i.add_argument("--no-deploy", action="store_true", help="leave out the Helm chart and Terraform")
     i.add_argument("--python", help="the product's Python version, like 3.15 (default: the newest stable one)")
+    i.add_argument(
+        "--baseline",
+        metavar="FILE",
+        help="a new project's starting gates: the token a trusted platform signed (its gate files, who made it)",
+    )
+    i.add_argument(
+        "--trust",
+        metavar="VIA=KEY",
+        type=trust,
+        help="the platform and its public key (raw Ed25519, base64) the baseline is checked with; kept in "
+        "crissp/testsuite/approvers.json",
+    )
     for name, help_ in (
         ("check", "test what changed (--plan)"),
         ("check-all", "the full run"),
