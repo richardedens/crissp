@@ -149,10 +149,11 @@ def graded(root: Path, run, args: list[str], out) -> tuple[int, str]:
     """F-179: the run, on a fresh checkout of the commit (on CI: in place), never on the working tree; (its exit
     code, where it ran)."""
 
-    def step(folder: Path) -> int:
+    def step(folder: Path, env: dict) -> int:
         # crissp's own checkout tests its engine: the checkout's own scripts, never the working tree's
         runner = str(folder / "crissp/testsuite/run.sh") if guards.is_engine(folder) else script("run.sh")
-        return run([runner, *args], cwd=folder, env={**os.environ, "CRISSP_ROOT": str(folder)}).returncode
+        # F-200: the developer's PATH, the checkout's own venvs (lib/clean.py, environment)
+        return run([runner, *args], cwd=folder, env={**env, "CRISSP_ROOT": str(folder)}).returncode
 
     try:
         code, where = clean.run_clean(root, step)

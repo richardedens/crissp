@@ -3049,6 +3049,31 @@
     "test_pin.py::test_a_local_pin_is_held_to_its_local_build",
     "test_pin.py::test_a_local_version_is_one_version_and_its_public_one_is_another"
    ]
+  },
+  {
+   "id": "clean-checkout-environment",
+   "title": "The full run's clean checkout used the working tree's venvs and the caller's short PATH",
+   "problem": "check-all's clean checkout ($TMPDIR/crissp-clean-*) linked the working tree's .venv folders in. Their scripts name the working tree's path, so setup took a linked venv for moved and made it anew: rmtree cannot remove a link (silently ignored) and `python -m venv` cannot create over one, so setup failed (could not make app/backend/.venv) and nothing ran; an editable install in the checkout wrote a .pth naming the temporary folder into the working tree's .venv. The steps also got the caller's environment as it was: an activated venv (VIRTUAL_ENV, UV_PROJECT_ENVIRONMENT, its bin on PATH) and, from an app, a PATH without /usr/local/bin, so docker was not found and tests that need it skipped (F-200).",
+   "fix": "The clean checkout links only node_modules, never a venv: setup makes the checkout's own. Its steps get clean.environment(): the developer's environment without the working tree's venv (VIRTUAL_ENV, UV_PROJECT_ENVIRONMENT, CONDA_PREFIX, PYTHONHOME, PATH entries inside the working tree), CRISSP_PYTHON named first, and the PATH completed at its end with the usual places of a developer's tools that exist (/usr/local/bin, Homebrew, Docker Desktop, ~/.docker/bin, ~/.local/bin, the system's). On CI the run is in place, the environment as it is. The checkout's folder is resolved (/var is /private/var).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/clean.py",
+     "symbol": "def environment("
+    },
+    {
+     "file": "crissp/testsuite/lib/clean.py",
+     "symbol": "def run_clean("
+    },
+    {
+     "file": "crissp/testsuite/lib/check.py",
+     "symbol": "def graded("
+    }
+   ],
+   "tests": [
+    "test_clean.py::test_the_checkout_makes_its_own_venvs_and_leaves_the_working_trees_alone",
+    "test_clean.py::test_the_steps_get_the_developers_path_and_no_venv_of_the_working_tree",
+    "test_check_scripts.py::test_the_engines_own_checkout_is_graded_with_its_own_scripts"
+   ]
   }
  ],
  "gaps": [

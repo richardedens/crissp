@@ -1,6 +1,7 @@
 """F-179: the grader is separate from the worker. The certificate moves only on a run of a fresh checkout of the
 commit (or on CI): what an agent left uncommitted in the working tree counts for nothing."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import clean
+import setup_plan
 
 
 def git(root: Path, *args: str) -> str:
@@ -42,7 +44,7 @@ def test_the_run_sees_the_commit_not_what_was_left_uncommitted(repo):
     (repo / "conftest.py").write_text("# a local trick\n")
     seen = {}
 
-    def step(folder: Path) -> int:
+    def step(folder: Path, env: dict) -> int:
         seen["src"] = (folder / "app/frontend/src.js").read_text()
         seen["conftest"] = (folder / "conftest.py").exists()
         seen["deps"] = (folder / "app/frontend/node_modules/x").is_dir()
@@ -61,7 +63,7 @@ def test_the_run_sees_the_commit_not_what_was_left_uncommitted(repo):
 
 
 def test_the_checkout_is_removed_when_the_run_breaks(repo):
-    def boom(folder: Path) -> int:
+    def boom(folder: Path, env: dict) -> int:
         raise KeyboardInterrupt
 
     with pytest.raises(KeyboardInterrupt):
@@ -70,7 +72,7 @@ def test_the_checkout_is_removed_when_the_run_breaks(repo):
 
 
 def test_on_ci_the_checkout_is_fresh_already(repo):
-    assert clean.run_clean(repo, lambda folder: 3 if folder == repo else 0, env={"CI": "true"}) == (3, "ci")
+    assert clean.run_clean(repo, lambda folder, env: 3 if folder == repo else 0, env={"CI": "true"}) == (3, "ci")
     assert clean.on_ci({"CI": "1"}) and not clean.on_ci({"CI": "false"}) and not clean.on_ci({})
 
 
@@ -101,3 +103,78 @@ def test_a_dependency_folder_the_checkout_has_is_its_own(repo, monkeypatch):
         assert linked == [] and not (wt / "app/frontend").is_symlink()
     finally:
         clean.remove(repo, wt)
+
+
+# F-200: the clean checkout runs a project's steps as the developer's shell would, in venvs of its own, and never
+# writes into the working tree. A stand-in project: never real docker, never a real install from the network.
+
+
+@pytest.fixture
+def backend(repo):
+    """The working tree's own app/backend/.venv (git-ignored), its scripts naming the working tree's path."""
+    (repo / ".gitignore").write_text("node_modules/\n.venv/\ncrissp/testsuite/results/\n")
+    (repo / "app/backend").mkdir(parents=True)
+    (repo / "app/backend/requirements-dev.txt").write_text("\n")
+    venv = repo / "app/backend/.venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin/python").symlink_to(sys.executable)
+    (venv / "bin/pip").write_text(f"#!{venv}/bin/python\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "backend")
+    return venv
+
+
+def test_the_checkout_makes_its_own_venvs_and_leaves_the_working_trees_alone(repo, backend):
+
+    before = sorted(p.relative_to(backend) for p in backend.rglob("*"))
+    conf = {"setup": {"venvs": ["app/backend"], "npm": [], "needs": []}}
+    seen = {}
+
+    def runner(argv, cwd, **kw):
+        if argv[1:3] == ["-m", "venv"]:  # a real venv: it must be the checkout's own
+            return subprocess.run(argv, cwd=cwd, check=False, **kw)
+        site = Path(argv[0]).parent.parent / "lib/site-packages"  # pip install -e: a .pth naming the checkout
+        site.mkdir(parents=True, exist_ok=True)
+        (site / "__editable__.pth").write_text(str(cwd) + "\n")
+        return subprocess.CompletedProcess(argv, 0)
+
+    def step(folder: Path, env: dict) -> int:
+        seen["linked"] = (folder / "app/backend/.venv").is_symlink()
+        seen["plan"] = setup_plan.plan(folder, conf, which=lambda c: "/bin/" + c)
+        with open(os.devnull, "w") as quiet:
+            return setup_plan.apply(folder, conf, runner=runner, which=lambda c: "/bin/" + c, out=quiet, err=quiet)
+
+    code, where = clean.run_clean(repo, step, env={})
+    assert code == 0, "setup could not make the checkout's own app/backend/.venv"
+    assert not seen["linked"] and seen["plan"] == ["venv app/backend missing"]
+    assert "app/backend/.venv" not in where
+    assert sorted(p.relative_to(backend) for p in backend.rglob("*")) == before  # no .pth in the working tree's venv
+
+
+def test_the_steps_get_the_developers_path_and_no_venv_of_the_working_tree(repo, tmp_path, monkeypatch):
+    local = tmp_path / "usr-local-bin"  # stands in for /usr/local/bin, where docker is on a Mac
+    local.mkdir()
+    monkeypatch.setattr(clean, "PLACES", (str(local), "~/.docker/bin", str(tmp_path / "not-here"), "/bin"))
+    (tmp_path / "home/.docker/bin").mkdir(parents=True)
+    env = {
+        "PATH": os.pathsep.join([str(repo / "app/backend/.venv/bin"), "/usr/bin", "", "/bin"]),
+        "HOME": str(tmp_path / "home"),
+        "VIRTUAL_ENV": str(repo / "app/backend/.venv"),
+        "UV_PROJECT_ENVIRONMENT": str(repo / "app/backend/.venv"),
+        "KEEP": "1",
+    }
+    seen = {}
+
+    def step(folder: Path, given: dict) -> int:
+        seen.update(given)
+        return 0
+
+    clean.run_clean(repo, step, env=env)
+    assert seen["PATH"].split(os.pathsep) == ["/usr/bin", "/bin", str(local), str(tmp_path / "home/.docker/bin")]
+    assert "VIRTUAL_ENV" not in seen and "UV_PROJECT_ENVIRONMENT" not in seen and seen["KEEP"] == "1"
+    assert seen["CRISSP_PYTHON"] == sys.executable  # the engine's own Python, found before the PATH changed
+    seen.clear()
+    clean.run_clean(repo, step, env={**env, "CI": "true"})
+    assert seen["VIRTUAL_ENV"] == env["VIRTUAL_ENV"]  # on CI the checkout is the project: as it is
+    assert clean.environment(repo, {"CRISSP_PYTHON": "/given/python"})["CRISSP_PYTHON"] == "/given/python"
+    assert clean.environment(repo, {})["PATH"].split(os.pathsep)[0] == str(local)  # no HOME: ~ is the user's

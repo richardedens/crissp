@@ -504,11 +504,16 @@ def test_the_engines_own_checkout_is_graded_with_its_own_scripts(tmp_path, monke
     shop = tmp_path / "shop"
     shop.mkdir()
     ran = []
-    monkeypatch.setattr(check.clean, "run_clean", lambda root, step, env=None: (step(root), "clean checkout"))
+    monkeypatch.setattr(
+        check.clean,
+        "run_clean",
+        lambda root, step, env=None: (step(root, {"PATH": "/usr/local/bin"}), "clean checkout"),
+    )
     monkeypatch.setattr(check, "git", lambda *a: subprocess.CompletedProcess(a, 0, "abc\n", ""))
 
     def run(cmd, cwd, env):
         ran.append((cmd[0], env["CRISSP_ROOT"]))
+        assert env["PATH"] == "/usr/local/bin"  # F-200: the environment the clean checkout gives
         return subprocess.CompletedProcess(cmd, 0)
 
     assert check.graded(engine, run, ["all"], io.StringIO()) == (0, "clean checkout")
