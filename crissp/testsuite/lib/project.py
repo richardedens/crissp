@@ -196,6 +196,12 @@ def _rules(value, where: str, field: str) -> list[dict]:
     return out
 
 
+def _python(data: dict) -> str | None:
+    """suites.json python, like 3.15 (F-206: the venvs are made with it), or None when it names none."""
+    value = str(data.get("python") or "")
+    return value if PYTHON.fullmatch(value) else None
+
+
 def parse(data) -> dict:
     """The configuration checked, with every default filled in; raises ConfigError with what is wrong."""
     if not isinstance(data, dict):
@@ -243,10 +249,9 @@ def parse(data) -> dict:
     if not isinstance(texts, dict):
         raise ConfigError("suites.json: texts must be an object")
     product = data.get("product")
-    python = str(data.get("python") or "")
     return {
         "product": product.strip() if isinstance(product, str) and product.strip() else None,
-        "python": python if PYTHON.fullmatch(python) else None,
+        "python": _python(data),
         "monogram": data.get("monogram") if isinstance(data.get("monogram"), str) else None,
         "steps": steps,
         "paths": paths,
