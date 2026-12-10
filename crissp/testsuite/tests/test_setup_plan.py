@@ -240,6 +240,8 @@ def test_a_venv_on_another_python_than_the_projects_is_made_anew(shop):
     names_python(shop, "3.13")
     on_python(shop, "3.13")  # uv's own venvs say version_info
     assert sp.plan(shop, conf(shop), which=which(EVERYTHING)) == []
+    (shop / "app/backend/.venv/pyvenv.cfg").write_text("home = /somewhere\n")  # it does not say: made anew
+    assert sp.venv_state(shop / "app/backend", shop, "3.13") == "other-python"
     (shop / "app/backend/.venv/pyvenv.cfg").unlink()  # it cannot say: made anew
     assert sp.venv_state(shop / "app/backend", shop, "3.13") == "other-python"
 
