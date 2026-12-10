@@ -3022,6 +3022,33 @@
     "test_engine_python.py::test_the_hook_gives_every_lint_step_the_python_it_runs_on",
     "test_cli.py::test_the_engine_is_told_it_runs_as_the_crissp_command"
    ]
+  },
+  {
+   "id": "local-build-of-the-pin",
+   "title": "A local build of the pinned crissp was warned about as a newer crissp than the pin",
+   "problem": "A PEP 440 local version (0.2.5+devos.1) installed as a uv tool satisfies `uvx crissp==0.2.5`, but pin.py could not read the +label: the warning said 'a newer crissp than the pin', the MCP tools could be told to restart, and the one-version guard read 0.2.5 out of crissp==0.2.5+devos.1 (F-197).",
+   "fix": "order() reads the local label and orders it as PEP 440 does (after its public version, segment by segment, a number after a word); 0+unknown stays no version. A pin without a label is compared with the public part of the running crissp, so a local build of the pin is no newer crissp: warnings() and restart() say nothing, and `crissp version` says plainly 'this is a local build (0.2.5+devos.1) of the pinned 0.2.5'. The guard reads a local version whole.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/pin.py",
+     "symbol": "def local_order("
+    },
+    {
+     "file": "crissp/testsuite/lib/pin.py",
+     "symbol": "def against("
+    },
+    {
+     "file": "crissp/testsuite/lib/pin.py",
+     "symbol": "def local_build("
+    }
+   ],
+   "tests": [
+    "test_pin.py::test_versions_compare_as_pep_440_orders_them",
+    "test_pin.py::test_what_is_no_version_has_no_order",
+    "test_pin.py::test_a_local_build_of_the_pinned_crissp_is_said_plainly_not_warned_about",
+    "test_pin.py::test_a_local_pin_is_held_to_its_local_build",
+    "test_pin.py::test_a_local_version_is_one_version_and_its_public_one_is_another"
+   ]
   }
  ],
  "gaps": [
