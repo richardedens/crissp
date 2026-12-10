@@ -60,7 +60,7 @@ Done when  a planted rule over each limit is red; crissp's own CSS is green or i
 Tests      test_lint with planted CSS
 Depends    E11-F1-01
 
-### E11-F1-05 · Cognitive complexity and file length for Python                          [todo] [M]
+### E11-F1-05 · Cognitive complexity and file length for Python                          [review] [M]
 Why        ruff and lizard have no cognitive complexity and no file-length rule for Python; nesting is what makes code
            hard to read
 What       lib/cognitive.py on the standard library's ast, following Sonar's cognitive-complexity rules (increments for
@@ -74,7 +74,7 @@ Depends    E11-F1-01, D-05
 Why        Legacy code can neither block a one-line fix nor grow: new functions meet the limits, touched legacy
            functions leave simpler, a clean part stays clean
 
-### E11-F2-01 · The hook judges each changed function, staged against HEAD               [todo] [L]
+### E11-F2-01 · The hook judges each changed function, staged against HEAD               [doing] [L]
 Why        Linting a touched file in full refuses every one-line fix in a file with debt, which pushes agents to silence
            the lint; not linting lets the debt grow
 What       lib/touch.py: the staged diff; lizard and lib/cognitive on the staged version and on HEAD of each changed
