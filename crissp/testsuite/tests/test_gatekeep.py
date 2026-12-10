@@ -100,6 +100,39 @@ def test_a_new_suppression_comment_stops_in_any_file(tmp_path):
     assert len(said) == 3  # the plain new file passes
 
 
+def test_prose_that_names_a_suppression_is_no_suppression(tmp_path):
+    """F-198: a project that decided "no nosemgrep, no noqa, ever" and wrote it in its backlog needed an approval of
+    every later edit of FINDINGS.md. Only code and configuration suppress a scan; Markdown and text documents, and the
+    backlog, never do, nor drive a gate. Code stays strict."""
+    root = repo(tmp_path)
+    decided = "We decided: never `# nosemgrep`, never `# noqa`, no `eslint-disable`.\n"
+    write(root / "crissp/backlog/FINDINGS.md", "# Findings\n")
+    write(root / "README.md", "# App\n")
+    commit(root)
+    write(root / "crissp/backlog/FINDINGS.md", "# Findings\n" + decided)
+    write(root / "crissp/backlog/DECISIONS.md", decided)
+    write(root / "crissp/backlog/notes.json", '{"text": "no # noqa"}')
+    write(root / "README.md", "# App\n" + decided)
+    write(root / "docs/how.rst", decided)
+    write(root / "docs/notes.txt", decided)
+    write(root / ".github/workflows/README.md", "How the CI runs.\n")
+    write(root / ".githooks/README.markdown", "The hook.\n")
+    git(root, "add", "-A")
+    assert gatekeep.check(root, gatekeep.staged(root)) == []
+    assert gatekeep.gate_of(".github/workflows/README.md") is None
+    assert gatekeep.gate_of("crissp/backlog/suites.json") is None
+    write(root / "app/backend/main.py", "x = 1  # noqa\n")
+    write(root / "app/frontend/a.css", "/* stylelint-disable */\n")
+    write(root / "app/backend/ruff.toml", "# nosemgrep\n")
+    git(root, "add", "-A")
+    said = gatekeep.check(root, gatekeep.staged(root))
+    assert said[:3] == [
+        "app/backend/main.py changed, new suppression: # noqa",
+        "app/backend/ruff.toml changed (the Python lint (ruff)), new suppression: nosemgrep",
+        "app/frontend/a.css changed, new suppression: stylelint-disable",
+    ]
+
+
 def test_a_baseline_may_get_stricter_but_never_looser(tmp_path):
     lint = "crissp/testsuite/lint-baseline.json"
     cover = "crissp/testsuite/coverage-baseline.json"

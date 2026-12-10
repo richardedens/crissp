@@ -2990,6 +2990,21 @@
    "tests": [
     "test_licenses.py::test_crissps_own_pinned_tools_are_dev_only_the_products_own_block"
    ]
+  },
+  {
+   "id": "gatekeep-prose",
+   "title": "F-198: a document that names a suppression needed an approval",
+   "problem": "The suppression scan read every file: a FINDINGS.md or DECISIONS.md that wrote \"never nosemgrep, never noqa\" needed crissp approve, bound to its sha256, so every later backlog edit needed a new one; a README in .github/workflows or .githooks counted as a gate file.",
+   "fix": "Prose never suppresses a scan or drives a gate: Markdown, reStructuredText, AsciiDoc and text files, and crissp/backlog/, are left out of the suppression scan and of gate_of; code and configuration stay held.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def prose("
+    }
+   ],
+   "tests": [
+    "test_gatekeep.py::test_prose_that_names_a_suppression_is_no_suppression"
+   ]
   }
  ],
  "gaps": [

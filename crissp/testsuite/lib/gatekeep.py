@@ -2,8 +2,9 @@
 
 What drives a gate (a lint or test configuration, an ignore or allow list of a scanner, an accepted risk, a baseline,
 crissp's configuration, the CI workflow, the git hook, the agents' guard) may change only with the product owner's
-approval, and so may a new suppression comment in any file (noqa, nosec, eslint-disable, @ts-ignore, pragma: no
-cover ...). A baseline may always get stricter (fewer findings, more coverage), never looser.
+approval, and so may a new suppression comment in any code or configuration file (noqa, nosec, eslint-disable,
+@ts-ignore, pragma: no cover ...); a document (Markdown, text) or the backlog that names one in a sentence is prose,
+never a suppression (F-198). A baseline may always get stricter (fewer findings, more coverage), never looser.
 
     crissp approve <file>... --why "..."   records the approval of each file's content as it is now
                                            (crissp/testsuite/approvals.json: file, sha256, why, by, at, via), once the
@@ -83,10 +84,21 @@ SUPPRESS = re.compile(
     r"\b(?:istanbul|c8|v8)\s+ignore\b|\bNOLINT\b",
     re.IGNORECASE,
 )
+# F-198: prose never suppresses a scan or drives a gate: a document or the backlog that names noqa or nosemgrep in a
+# sentence (a decision against them) is no suppression; code and configuration stay held
+PROSE = (".md", ".markdown", ".mdown", ".rst", ".adoc", ".txt")
+BACKLOG = "crissp/backlog/"
+
+
+def prose(rel: str) -> bool:
+    """A document or the backlog: read by people, never by a lint, a test or a scan."""
+    return rel.startswith(BACKLOG) or rel.lower().endswith(PROSE)
 
 
 def gate_of(rel: str) -> str | None:
     """The gate a file drives, or None."""
+    if prose(rel):
+        return None
     if rel in BASELINES:
         return "a baseline (it may only get stricter)"
     return next((gate for pattern, gate in GATES if fnmatch.fnmatchcase(rel, pattern)), None)
@@ -173,7 +185,7 @@ def check(root: Path, changes: list[tuple[str, bytes | None, bytes | None]]) -> 
         gate = gate_of(rel)
         if rel in BASELINES and stricter(rel, old, new):
             continue
-        more = added_suppressions(old, new) if new is not None else []
+        more = added_suppressions(old, new) if new is not None and not prose(rel) else []
         if (gate is None and not more) or approved(root, rel, new):
             continue
         what = f"{rel} {'changed' if new is not None else 'removed'}" + (f" ({gate})" if gate else "")
