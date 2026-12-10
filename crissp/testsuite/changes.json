@@ -2990,6 +2990,27 @@
    "tests": [
     "test_licenses.py::test_crissps_own_pinned_tools_are_dev_only_the_products_own_block"
    ]
+  },
+  {
+   "id": "tripwire-keeps-results-only",
+   "title": "F-195: the tripwire wrote findings into the tracked backlog during check and check --plan",
+   "problem": "lib/tripwire.py filed every new hit as a row in crissp/backlog/FINDINGS.md while crissp check, check-all and even check --plan ran (one project got F-84..F-249 in a run). The tree went dirty, so the next check refused with 'Commit your changes first', and --plan was not read-only.",
+   "fix": "The tripwire says its hits (the ones not seen before marked new) and keeps them only in the git-ignored results/tripwire.json, which the Activity page shows; it never writes the backlog. crissp check --plan passes save_them=False: a plan writes nothing.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": "def run("
+    },
+    {
+     "file": "crissp/testsuite/lib/check.py",
+     "symbol": "def say_tripwire("
+    }
+   ],
+   "tests": [
+    "test_tripwire.py::test_the_sessions_hits_are_kept_in_the_results_and_said_never_in_the_backlog",
+    "test_tripwire.py::test_a_plan_writes_nothing",
+    "test_check_scripts.py::test_a_setup_that_cannot_install_stops_the_run_with_its_fix"
+   ]
   }
  ],
  "gaps": [

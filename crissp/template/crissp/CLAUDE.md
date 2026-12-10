@@ -142,7 +142,7 @@ The same in **Mistral Vibe** (the same habits, its own commands):
   question tool (Claude Code: AskUserQuestion; Vibe: ask_user_question), and run it again once they chose Approve. Only
   their answer in that tool counts, never a yes in chat; never write into the session logs. Or undo the change; never work around a guard. A suppression comment does nothing. A failed step says its one next action:
   do that, and after two failures of the same step stop and ask the product owner. What the agents run is read back
-  from their session logs, and a trick is filed as a finding.
+  from their session logs; a trick that got through is said by `crissp check` and shown on the Activity page.
 - Act when the intent is clear; ask only for real choices that are expensive to undo, with a recommendation.
 - Be honest about what is and is not done; never report something as green that was not run.
 - Anything that leaves the machine or cannot be undone (push, deploy, delete, a production change) waits for an

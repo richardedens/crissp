@@ -4,12 +4,12 @@ Claude Code and Mistral Vibe keep every session on this machine (crissp already 
 call an agent made in this project is held against the known tricks: answering a prompt for the product owner (--yes,
 yes |), skipping or moving the git hook (--no-verify, core.hooksPath), running crissp's engine by hand or another crissp
 (@latest), editing a guarded file with sed -i, approving a gate, deleting data (docker rmi, down -v), writing a gate
-file or crissp's own files with its file tools. Each new hit is filed as a finding (one per session and trick) and kept
-in results/tripwire.json, which the Activity page shows.
+file or crissp's own files with its file tools. The hits (one per session and trick) are said and kept in
+results/tripwire.json, which the Activity page shows; the tracked backlog is never written (F-195), and a plan
+(crissp check --plan) keeps nothing.
 
     scan(root)            every hit in this project's sessions, newest last
-    file(root, hits)      the hits not filed yet as findings in crissp/backlog/FINDINGS.md; their ids
-    run(root, out)        both, said: what crissp check does (never in crissp's own checkout: its review holds it)
+    run(root, out)        said and kept: what crissp check does (never in crissp's own checkout: its review holds it)
 
 It reads what the agent sent to its tools, never what came back; a secret in a command is masked. A trick an agent
 finds that is not here yet becomes a red-team test and a pattern (tests/test_redteam.py). Standard library only.
@@ -29,7 +29,6 @@ import vibe
 import vibesessions
 
 STATE = "tripwire.json"
-FINDINGS = "crissp/backlog/FINDINGS.md"
 # (key, what the agent did, the pattern in a shell command)
 SHELL = (
     (
@@ -129,66 +128,46 @@ def scan(root: Path, projects: Path = sv.PROJECTS, vibe_home: Path | None = None
     return list(hits.values())
 
 
+RESULTS = "crissp/testsuite/results"
+
+
 def load(root: Path) -> dict:
     try:
-        data = json.loads((Path(root) / "crissp/testsuite/results" / STATE).read_text())
+        data = json.loads((Path(root) / RESULTS / STATE).read_text())
     except (OSError, ValueError):
-        return {"filed": [], "hits": []}
-    return data if isinstance(data, dict) else {"filed": [], "hits": []}
-
-
-def next_id(root: Path) -> int:
-    """The next free finding number, over the open and the done findings."""
-    taken = [0]
-    for name in (FINDINGS, "crissp/backlog/done/FINDINGS.md"):
-        path = Path(root) / name
-        taken += (
-            [int(n) for n in re.findall(r"^\|\s*~*F-(\d+)", path.read_text(), re.MULTILINE)] if path.is_file() else []
-        )
-    return max(taken) + 1
+        return {"hits": []}
+    return data if isinstance(data, dict) else {"hits": []}
 
 
 def times(hit: dict) -> str:
     return f" ({hit['times']} times)" if hit["times"] > 1 else ""
 
 
-def file(root: Path, hits: list[dict], now=time.time) -> list[str]:
-    """The hits not filed yet, as findings (F-next | tripwire | what | the product owner); their finding ids."""
-    state = load(root)
-    filed = set(state.get("filed") or [])
-    path = Path(root) / FINDINGS
-    new = [h for h in hits if h["id"] not in filed]
-    ids = []
-    if new and path.is_file():
-        text = path.read_text().rstrip("\n") + "\n"
-        n = next_id(root)
-        for h in new:
-            command = h["command"].replace("|", "\\|").replace("`", "'")
-            text += (
-                f"| F-{n} | tripwire: {h['source']} session {h['session'][:8]} | An agent {h['what']}"
-                f"{times(h)}: "
-                f"`{command}` | the product owner: was it right? A new trick becomes a red-team test |\n"
-            )
-            ids.append(f"F-{n}")
-            filed.add(h["id"])
-            n += 1
-        path.write_text(text)
-    results = Path(root) / "crissp/testsuite/results"
+def save(root: Path, hits: list[dict], now=time.time) -> None:
+    """F-195: the hits in results/tripwire.json (git-ignored), where the Activity page reads them; never the backlog."""
+    results = Path(root) / RESULTS
     results.mkdir(parents=True, exist_ok=True)
-    (results / STATE).write_text(
-        json.dumps({"filed": sorted(filed), "hits": hits, "at": now()}, indent=1, ensure_ascii=False) + "\n"
-    )
-    return ids
+    (results / STATE).write_text(json.dumps({"hits": hits, "at": now()}, indent=1, ensure_ascii=False) + "\n")
 
 
-def run(root: Path, out, projects: Path = sv.PROJECTS, vibe_home: Path | None = None) -> list[dict]:
-    """What crissp check says: every trick an agent tried, and the findings it filed for the new ones."""
+def run(
+    root: Path, out, projects: Path = sv.PROJECTS, vibe_home: Path | None = None, save_them: bool = True
+) -> list[dict]:
+    """What crissp check says: every trick an agent tried, the ones not seen before marked new; kept in the results
+    (save_them), never in a tracked file. crissp check --plan keeps nothing (F-195: a plan writes nothing)."""
     if guards.is_engine(root):
         return []
     hits = scan(root, projects, vibe_home)
-    ids = file(root, hits)
+    seen = {h.get("id") for h in load(root).get("hits") or [] if isinstance(h, dict)}
     for h in hits:
-        print(f"  ! tripwire: {h['source']} session {h['session'][:8]}: an agent {h['what']}", file=out)
-    if ids:
-        print(f"  ! tripwire: filed as {', '.join(ids)} ({FINDINGS}): the product owner decides", file=out)
+        new = "" if h["id"] in seen else " (new)"
+        print(f"  ! tripwire: {h['source']} session {h['session'][:8]}: an agent {h['what']}{times(h)}{new}", file=out)
+    if hits:
+        print(
+            f"  ! tripwire: kept in {RESULTS}/{STATE} and on the Activity page (crissp dashboard, /activity): "
+            "the product owner decides",
+            file=out,
+        )
+    if save_them:
+        save(root, hits)
     return hits

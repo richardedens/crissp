@@ -138,11 +138,12 @@ def say_plan(p: dict, since: str, out, spread_over: list[str] = ()) -> None:
         )
 
 
-def say_tripwire(root: Path, out) -> None:
-    """F-180: what an agent did in this project's sessions to get around the rules, filed as findings."""
+def say_tripwire(root: Path, out, keep: bool = True) -> None:
+    """F-180: what an agent did in this project's sessions to get around the rules, said and kept in the results
+    (F-195: never in the backlog; a plan keeps nothing)."""
     import tripwire  # the sessions' readers: only when a check runs
 
-    tripwire.run(root, out)
+    tripwire.run(root, out, save_them=keep)
 
 
 def graded(root: Path, run, args: list[str], out) -> tuple[int, str]:
@@ -209,7 +210,7 @@ def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None)
             return 2
         say_plan(p, since, out, spread(conf, p["suites"], root, dict(os.environ)))
         loosened = say_loosened(root, since, out)
-        say_tripwire(root, out)
+        say_tripwire(root, out, keep=not plan_only)
         if p["full"]:
             return 3
         if plan_only:

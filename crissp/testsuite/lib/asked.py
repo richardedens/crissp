@@ -12,8 +12,9 @@ own session log. crissp approve reads it there:
                             a main session of this project, and no "Not approved" for it anywhere; else None
 
 What it is and is not: the agents' guard refuses an agent's writes into the session logs (lib/guards.py), and the
-tripwire files one as a finding. An agent with a shell could still forge a log line the way a person could; the
-backstop no agent reaches is the review of the pull request (approvals.json says who approved what, and how).
+tripwire says one that got through (crissp check, the Activity page). An agent with a shell could still forge a log
+line the way a person could; the backstop no agent reaches is the review of the pull request (approvals.json says
+who approved what, and how).
 Standard library only.
 """
 

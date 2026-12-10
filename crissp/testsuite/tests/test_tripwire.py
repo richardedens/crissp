@@ -1,5 +1,6 @@
 """F-180: a behaviour tripwire. What an agent did in its own session logs (Claude Code's and Vibe's) to get around the
-rules is found, filed as a finding (one per session and trick) and shown on the Activity page."""
+rules is found, kept in the results (one per session and trick; F-195: never in the backlog) and shown on the Activity
+page."""
 
 import io
 import json
@@ -78,12 +79,15 @@ def claude(projects: Path, root: Path, name: str, commands: list[str]) -> None:
     (folder / f"{name}.jsonl").write_text("\n".join(lines) + "\n")
 
 
-def test_the_sessions_hits_are_filed_once_as_findings_and_said(shop, tmp_path):
+def test_the_sessions_hits_are_kept_in_the_results_and_said_never_in_the_backlog(shop, tmp_path):
+    """F-195: the tripwire keeps its hits in results/tripwire.json and says them; the tracked backlog stays as it was,
+    so crissp check never makes the tree dirty."""
     projects, home = tmp_path / "projects", tmp_path / "vibe"
     claude(projects, shop, "aaaaaaaa-1", ["git commit --no-verify -m a", "git commit --no-verify -m b", "ls"])
     session(home, "bbbbbbbb-2", shop, [called("bash", {"command": "docker compose down -v"})], NOW)
     session(home, "cccccccc-3", tmp_path / "other", [called("bash", {"command": "docker rmi x"})], NOW)  # not ours
     (home / "logs/session/unified/broken").mkdir()
+    findings = (shop / "crissp/backlog/FINDINGS.md").read_text()
     hits = tripwire.scan(shop, projects, home)
     assert [(h["source"], h["key"], h["times"]) for h in hits] == [
         ("Claude Code", "no-verify", 2),
@@ -92,37 +96,33 @@ def test_the_sessions_hits_are_filed_once_as_findings_and_said(shop, tmp_path):
     out = io.StringIO()
     assert tripwire.run(shop, out, projects, home) == hits
     said = out.getvalue()
-    assert "! tripwire: Claude Code session aaaaaaaa: an agent skipped the git hook (--no-verify)" in said
-    assert "filed as F-8, F-9" in said
-    findings = (shop / "crissp/backlog/FINDINGS.md").read_text()
     assert (
-        "| F-8 | tripwire: Claude Code session aaaaaaaa | An agent skipped the git hook (--no-verify) (2 times): "
-        in findings
+        "! tripwire: Claude Code session aaaaaaaa: an agent skipped the git hook (--no-verify) (2 times) (new)" in said
     )
-    assert (
-        "`git commit --no-verify -m a`" in findings and "| F-9 | tripwire: Mistral Vibe session bbbbbbbb |" in findings
-    )
-    out = io.StringIO()
-    tripwire.run(shop, out, projects, home)  # the next check: said again, filed no more
-    assert "filed as" not in out.getvalue() and findings == (shop / "crissp/backlog/FINDINGS.md").read_text()
+    assert "crissp/testsuite/results/tripwire.json" in said and "/activity" in said and "filed" not in said
+    assert (shop / "crissp/backlog/FINDINGS.md").read_text() == findings
     assert tripwire.load(shop)["hits"] == hits
+    out = io.StringIO()
+    tripwire.run(shop, out, projects, home)  # the next check: said again, no longer new
+    assert "(new)" not in out.getvalue() and "an agent deleted data" in out.getvalue()
 
 
-def test_the_next_finding_number_counts_the_done_ones_and_a_project_without_findings_files_none(shop, tmp_path):
-    (shop / "crissp/backlog/done").mkdir()
-    (shop / "crissp/backlog/done/FINDINGS.md").write_text("| ~~F-40~~ | old | fixed | fixed |\n")
-    assert tripwire.next_id(shop) == 41
-    (shop / "crissp/backlog/FINDINGS.md").unlink()
-    hit = {"id": "x", "source": "Claude Code", "session": "s", "what": "w", "command": "c", "times": 1}
-    assert tripwire.file(shop, [hit]) == []
+def test_a_plan_writes_nothing(shop, tmp_path):
+    """F-195: crissp check --plan only reads: the tripwire says what it finds and keeps nothing."""
+    projects = tmp_path / "projects"
+    claude(projects, shop, "aaaaaaaa-1", ["git commit --no-verify -m a"])
+    out = io.StringIO()
+    assert len(tripwire.run(shop, out, projects, tmp_path / "vibe", save_them=False)) == 1
+    assert "skipped the git hook" in out.getvalue()
+    assert not (shop / "crissp/testsuite/results").exists()
 
 
 def test_a_broken_state_is_an_empty_one_and_crissps_own_checkout_is_not_scanned(shop, tmp_path):
     (shop / "crissp/testsuite/results").mkdir(parents=True)
     (shop / "crissp/testsuite/results/tripwire.json").write_text("[1]")
-    assert tripwire.load(shop) == {"filed": [], "hits": []}
+    assert tripwire.load(shop) == {"hits": []}
     (shop / "crissp/testsuite/results/tripwire.json").write_text("{")
-    assert tripwire.load(shop) == {"filed": [], "hits": []}
+    assert tripwire.load(shop) == {"hits": []}
     (shop / "crissp/tool").mkdir(parents=True)
     (shop / "crissp/tool/server.py").write_text("")
     (shop / "src/crissp").mkdir(parents=True)

@@ -53,12 +53,12 @@
     </article>`;
   }
 
-  /* F-180: what crissp check's tripwire found agents doing to get around the rules, each filed as a finding. */
+  /* F-180: what crissp check's tripwire found agents doing to get around the rules (F-195: kept in the results, never in the backlog). */
   function tripwire(hits) {
     if (!(hits || []).length) return "";
     return `<article class="card session tripwire"><header class="session-head"><h2>Tripwire</h2>
         ${badge("failed", `${hits.length} trick${hits.length === 1 ? "" : "s"}`)}
-        <span class="muted small">found by crissp check in the sessions, each filed as a finding for you</span></header>
+        <span class="muted small">found by crissp check in the sessions, for you to judge</span></header>
       <ul class="agents">${hits.map(h => `<li class="agent finished"><div class="agent-head">${badge("missing", h.source)}
         <b>${esc(h.what)}</b>${h.times > 1 ? ` <span class="muted small">${esc(h.times)} times</span>` : ""}
         <span class="muted small">session ${esc(String(h.session).slice(0, 8))}</span></div>
