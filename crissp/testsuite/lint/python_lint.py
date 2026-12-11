@@ -3,8 +3,9 @@
     py crissp/testsuite/lint/python_lint.py      (crissp/testsuite/suites.json; py: the pinned test tools, lib/steps.sh)
 
 Run in crissp's own checkout (CRISSP_ROOT, else the current directory). Three checks, each finding named:
-- ruff check over src/, crissp/ and site/, with the rules in pyproject.toml ([tool.ruff]; ruff pinned in
-  crissp/testsuite/requirements.txt), and ruff format --check: the one layout (F-97). E11-F1-02: crissp's limits for
+- ruff check over the tracked Python of src/, crissp/ and site/ (F-213: an untracked file is never judged), with
+  the rules in pyproject.toml ([tool.ruff]; ruff pinned in crissp/testsuite/requirements.txt), and ruff format
+  --check: the one layout (F-97). E11-F1-02: crissp's limits for
   readable code on top, as for every product (lib/ruff_limits.py: thresholds pyproject.toml cannot loosen), and the
   findings held per function (lib/ruff_hold.py, crissp/testsuite/lint-baseline.json under "."): the knots crissp's own
   code had do not block, a new one does, and the baseline only shrinks
@@ -107,7 +108,7 @@ def ruff(root: Path) -> list[str]:
     with tempfile.TemporaryDirectory() as folder:  # E11-F3-02: a planted knot beside the code proves the rule is on
         planted = Path(folder) / ruff_hold.CANARY
         planted.write_text(ruff_hold.KNOT)
-        cmd = [sys.executable, *RUFF, *extra, *LINTED, str(planted)]
+        cmd = [sys.executable, *RUFF, *extra, *python_files(root), str(planted)]  # F-213: the tracked Python
         done = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
     report = report_of(done)
     if report is None:
@@ -125,7 +126,7 @@ def ruff(root: Path) -> list[str]:
 def check(root: Path) -> list[str]:
     """Every finding: ruff's rules and layout, imports outside the standard library, duplicate code."""
     rules = ruff(root)
-    layout = tool("ruff format", [sys.executable, *FORMAT, *LINTED], root)
+    layout = tool("ruff format", [sys.executable, *FORMAT, *python_files(root)], root)
     return rules + layout + foreign_imports(root) + duplicates(root)
 
 

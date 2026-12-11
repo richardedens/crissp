@@ -4634,6 +4634,26 @@
     "test_package.py::test_the_wheel_carries_the_licences_and_the_engine_but_no_project_data",
     "test_package.py::test_init_makes_a_crissp_project_that_is_green"
    ]
+  },
+  {
+   "id": "F-213",
+   "title": "python-lint reads the tracked Python, never an untracked file",
+   "problem": "python-lint's ruff read whole folders (src, crissp, site), untracked files too, while its pylint read the tracked Python only; an untracked file (crissp/not-crissp/, where repair moves what is not crissp's) blocked a commit that never holds it.",
+   "fix": "ruff check and ruff format --check get python_files(root), the tracked Python pylint compares, instead of the folders.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lint/python_lint.py",
+     "symbol": "def ruff("
+    },
+    {
+     "file": "crissp/testsuite/lint/python_lint.py",
+     "symbol": "def check("
+    }
+   ],
+   "tests": [
+    "test_python_lint.py::test_an_untracked_file_is_never_linted_the_tracked_python_is",
+    "test_python_lint.py::test_the_step_is_clean_or_names_every_finding"
+   ]
   }
  ],
  "gaps": [

@@ -202,10 +202,10 @@ def test_the_step_is_clean_or_names_every_finding(tmp_path, monkeypatch, capsys)
     assert pl.main({"CRISSP_ROOT": str(root)}) == 0
     assert "python-lint: clean" in capsys.readouterr().out
     head = [sys.executable, "-m", "ruff", "check", "--no-cache", "--output-format", "json", "--extend-select"]
-    assert calls[0][:8] == head and calls[0][-4:-1] == ["src", "crissp", "site"]
+    assert calls[0][:8] == head and calls[0][-2:-1] == ["crissp/tool/server.py"]  # F-213: the tracked Python
     assert Path(calls[0][-1]).name == "crissp_canary_knot.py" and not Path(calls[0][-1]).exists()  # gone afterwards
     assert "lint.mccabe.max-complexity = 15" in calls[0]  # E11-F1-02: crissp's limits, as for every product
-    assert calls[1] == [sys.executable, "-m", "ruff", "format", "--check", "--no-cache", "src", "crissp", "site"]
+    assert calls[1] == [sys.executable, "-m", "ruff", "format", "--check", "--no-cache", "crissp/tool/server.py"]
     (root / "crissp/tool/server.py").write_text("import requests\n")
     unused = [
         {
@@ -242,6 +242,7 @@ def test_pyproject_selects_the_limits_so_an_editor_gives_the_steps_answer():
 
 
 def test_a_ruff_that_wrote_no_report_is_a_finding_with_what_it_said(tmp_path, monkeypatch):
+    _git(tmp_path)  # F-213: ruff reads the tracked Python (none here)
     _stand_in(monkeypatch, {"ruff": subprocess.CompletedProcess([], 2, "", "error: bad config\n")})
     assert pl.ruff(tmp_path) == ["ruff: error: bad config"]
     _stand_in(monkeypatch, {"ruff": subprocess.CompletedProcess([], 2, "{}", "")})
@@ -251,6 +252,7 @@ def test_a_ruff_that_wrote_no_report_is_a_finding_with_what_it_said(tmp_path, mo
 def test_a_ruff_that_misses_the_planted_knot_is_red(tmp_path, monkeypatch):
     """E11-F3-02: ruff's complexity rule proves itself on a planted knot (complexity 20) every run; missed (the rule
     off, or looser than crissp's limits), the lint is red."""
+    _git(tmp_path)
     _stand_in(monkeypatch, {}, catches=False)
     assert pl.ruff(tmp_path) == [ruff_hold.MISSED]
 
@@ -268,6 +270,7 @@ def test_crissps_lint_is_red_on_a_new_knot_and_holds_the_ones_its_baseline_names
     for folder in ("crissp/tool", "src", "site"):
         (tmp_path / folder).mkdir(parents=True)
     (tmp_path / "crissp/tool/knot.py").write_text(knot(15))
+    _git(tmp_path, "crissp")  # F-213: ruff reads the tracked Python
     assert pl.ruff(tmp_path) == [
         "ruff: crissp/tool/knot.py:4:5: C901 `knot` is too complex (16 > 15) (new: the baseline holds no C901 in knot)",
         "ruff: crissp/tool/knot.py:4:5: PLR0912 Too many branches (15 > 12) (new: the baseline holds no PLR0912 in knot)",
@@ -324,3 +327,19 @@ def test_the_python_has_one_layout_checked_and_blame_skips_the_layout_commit():
             ["git", "log", "-1", "--format=%s", rev], cwd=ROOT, capture_output=True, text=True, check=False
         ).stdout
         assert subject in ("", "F-97: ruff format, once, over crissp's own Python (layout only)\n"), rev  # "": shallow
+
+
+def test_an_untracked_file_is_never_linted_the_tracked_python_is(tmp_path, monkeypatch):
+    """F-213: ruff read whole folders, so an untracked file (crissp/not-crissp/, where repair moves what is not
+    crissp's) blocked a commit that never holds it; ruff now reads the tracked Python, as pylint does."""
+    root = _engine(tmp_path, {"crissp/tool/server.py": "import json\n", "src/crissp/cli.py": "import json\n"})
+    _git(root, "crissp", "src")
+    (root / "crissp/not-crissp").mkdir()
+    (root / "crissp/not-crissp/hook.py").write_text("import os\n")
+    monkeypatch.setattr(pl.shutil, "which", lambda name: "/bin/uv")
+    calls = _stand_in(monkeypatch, {})
+    pl.check(root)
+    ruff_check, ruff_format = calls[0], calls[1]
+    for call in (ruff_check, ruff_format):
+        assert "crissp/tool/server.py" in call and "src/crissp/cli.py" in call
+        assert not any("not-crissp" in arg for arg in call) and "crissp" not in call
