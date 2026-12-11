@@ -15,7 +15,7 @@
   "crissp/testsuite/lib/gate.py::check": 11,
   "crissp/testsuite/lib/gate.py::main": 15,
   "crissp/testsuite/lib/gatekeep.py::_baseline_payload": 14,
-  "crissp/testsuite/lib/gatekeep.py::approve": 13,
+  "crissp/testsuite/lib/gatekeep.py::approve": 12,
   "crissp/testsuite/lib/gatekeep.py::gate_files": 11,
   "crissp/testsuite/lib/guard_policy.py::_pyproject_problems": 11,
   "crissp/testsuite/lib/guard_policy.py::python_problems": 14,
@@ -85,7 +85,6 @@
  },
  "cognitive": {
   "crissp/testsuite/lib/asked.py::_vibe_results": 11,
-  "crissp/testsuite/lib/asked.py::answered": 11,
   "crissp/testsuite/lib/asked.py::claude_answers": 14,
   "crissp/testsuite/lib/audit.py::from_trivy": 14,
   "crissp/testsuite/lib/audit.py::image_roles": 11,
@@ -142,7 +141,6 @@
  "long_files": {
   "crissp/testsuite/lib/audit.py": 469,
   "crissp/testsuite/lib/collect.py": 482,
-  "crissp/testsuite/lib/gatekeep.py": 454,
   "crissp/testsuite/lib/guards.py": 435,
   "crissp/testsuite/lib/measure.py": 472,
   "crissp/testsuite/lib/quality.py": 402,
