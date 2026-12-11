@@ -287,7 +287,7 @@ def test_the_building_blocks_say_what_they_show():
     two = [{"name": "a", "since": "", "what": ""}, {"name": "b", "since": "1", "what": "new"}]
     assert "baseline" not in ms.proof([], {}, {}, two)
     assert "<td class=num>1 of 1</td>" in ms.proof([], {"E1-01": ["review", "done"]}, {}, two[:1])
-    empty = ms.report([], {}, {}, two[:1], [], {})
+    empty = ms.report([], [], {}, ms.Backlog({}, two[:1]), costs={})
     assert "No requests found" in empty and "Claude sessions" in empty
 
 

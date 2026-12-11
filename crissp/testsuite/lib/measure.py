@@ -229,6 +229,14 @@ def ways(root: Path) -> list[dict]:
     return sorted(listed, key=lambda w: w["since"]) or [{"name": "How we worked so far", "since": "", "what": ""}]
 
 
+class Backlog(NamedTuple):
+    """What the recommendations and the proof are measured against: each backlog item's statuses (item_history) and
+    the ways of working, oldest first (ways)."""
+
+    items: dict[str, list[str]]
+    listed: list[dict]
+
+
 def way_of(at: str | None, listed: list[dict]) -> str:
     return next((w["name"] for w in reversed(listed) if (at or "") >= w["since"]), listed[0]["name"])
 
@@ -489,14 +497,10 @@ def proof(requests: list[dict], items: dict[str, list[str]], costs: dict[str, in
 
 
 def report(
-    requests: list[dict],
-    items: dict[str, list[str]],
-    costs: dict[str, int],
-    listed: list[dict],
-    sessions: list[dict],
-    paths: dict[str, Path],
+    requests: list[dict], sessions: list[dict], paths: dict[str, Path], backlog: Backlog, *, costs: dict[str, int]
 ) -> str:
     e = html.escape
+    items, listed = backlog
     timed = [q for q in requests if q["trips"]]
     rows = "".join(
         f'<tr><td><a href="{e(s["id"])}.html">{sv.when(s["first"]) or e(s["id"][:8])}'
@@ -517,9 +521,10 @@ def report(
     return shell("How Claude worked", "Claude sessions · how Claude worked", body)
 
 
-def details(s: dict, qs: list[dict], path: Path, items: dict[str, list[str]], listed: list[dict], root: Path) -> str:
+def details(s: dict, qs: list[dict], path: Path, backlog: Backlog, *, root: Path) -> str:
     """One session in three tabs: its dashboard, its timeline with the numbers, and what to change."""
     e = html.escape
+    items, listed = backlog
     timed = [q for q in qs if q["trips"]]
     files = "".join(
         f"<tr><td><code>{e(f)}</code></td><td>"
@@ -577,17 +582,16 @@ def build(root: Path, projects: Path, out: Path) -> Path:
     paths = {s["id"]: folder / f"{s['id']}.jsonl" for s in sessions}
     per = {s["id"]: requests_of(paths[s["id"]], root) for s in sessions}
     requests = [q for s in sessions for q in per[s["id"]]]
-    items, listed = item_history(root), ways(root)
+    backlog = Backlog(item_history(root), ways(root))
     for s in sessions:
-        (out / f"{s['id']}.html").write_text(
-            details(s, per[s["id"]], paths[s["id"]], items, listed, root), encoding="utf-8"
-        )
+        page = details(s, per[s["id"]], paths[s["id"]], backlog, root=root)
+        (out / f"{s['id']}.html").write_text(page, encoding="utf-8")
     (out / "summary.json").write_text(
         json.dumps({"sessions": len(sessions), "tokens": sv.amount(sum(s["total"] for s in sessions))}),
         encoding="utf-8",
     )
     index = out / "index.html"
-    index.write_text(report(requests, items, item_costs(root, requests), listed, sessions, paths), encoding="utf-8")
+    index.write_text(report(requests, sessions, paths, backlog, costs=item_costs(root, requests)), encoding="utf-8")
     return index
 
 
