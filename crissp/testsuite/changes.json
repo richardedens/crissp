@@ -3713,7 +3713,7 @@
    "tests": [
     "test_ruff_limits.py::test_the_rules_come_on_top_of_the_selection_with_four_preview_rules_only",
     "test_ruff_limits.py::test_a_looser_ruff_configuration_does_not_loosen_a_threshold_and_a_stricter_one_holds",
-    "test_ruff_limits.py::test_a_projects_max_complexity_of_30_does_not_loosen_it_and_suites_json_ccn_12_holds",
+    "test_ruff_limits.py::test_a_projects_max_complexity_of_30_does_not_loosen_it_and_suites_json_ccn_8_holds",
     "test_ruff_hold.py::test_a_held_function_keeps_its_count_and_one_more_or_a_new_function_blocks",
     "test_ruff_hold.py::test_the_functions_part_is_written_and_shrunk_next_to_the_files_part",
     "test_lint_ratchet.py::test_a_folder_holds_its_files_and_its_functions_side_by_side_and_each_writer_keeps_the_other",
@@ -4653,6 +4653,42 @@
    "tests": [
     "test_python_lint.py::test_an_untracked_file_is_never_linted_the_tracked_python_is",
     "test_python_lint.py::test_the_step_is_clean_or_names_every_finding"
+   ]
+  },
+  {
+   "id": "E12-F1-04",
+   "title": "One source of limits, the stricter",
+   "problem": "D-08 (1): the standard's thresholds.toml and crissp's limits.py disagreed (complexity 10 vs 15, 50 vs 60 lines, 4 vs 6 parameters, nesting 3 vs 4, files 400 vs 500, components 200 vs 150 lines, JSX depth 5 vs 6, hooks 5 vs 10), and limits.py held numbers of its own.",
+   "fix": "thresholds.toml is the one source, at the stricter of both per limit, with crissp's further limits and the targets; limits.py maps each limit to its table and key (WHERE, TABLES) and reads them all (from_thresholds), refusing a missing one or a target above its ceiling. pyproject.toml's ruff settings and the ESLint and stylelint configs follow (test_lint_limits, test_python_lint hold them equal); FE-CMP-001 says 150 lines; the agreements, the skill, the READMEs and the site state the new numbers. crissp's own code over the new limits is held as it was: 84 ruff knots (5 or 6 parameters, nesting 4) in lint-baseline.json, 84 functions and 10 files in quality-baseline.json (accepted with the reason), 15 JavaScript files in the lint ratchet; clean-paths.json narrowed to the 6 parts still clean. No limit raised, nothing silenced. A product's take-in is E12-F1-06.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/limits.py",
+     "symbol": "def from_thresholds("
+    },
+    {
+     "file": "crissp/standards/thresholds.toml",
+     "symbol": "[complexity.target]"
+    },
+    {
+     "file": "crissp/testsuite/lint/eslint.config.js",
+     "symbol": "const LIMITS"
+    },
+    {
+     "file": "crissp/testsuite/frontend-lint/eslint.config.mjs",
+     "symbol": "const LIMITS"
+    }
+   ],
+   "tests": [
+    "test_limits.py::test_the_limits_are_the_standards_thresholds_the_stricter_of_both",
+    "test_limits.py::test_limits_py_holds_no_number_of_its_own",
+    "test_limits.py::test_a_threshold_file_without_a_limit_or_with_a_target_above_it_is_refused",
+    "test_limits.py::test_the_agreements_state_the_limits_that_hold",
+    "test_touch.py::test_a_new_function_within_the_limits_passes_and_one_over_them_is_refused",
+    "test_touch.py::test_a_legacy_function_that_is_touched_must_leave_simpler",
+    "test_ruff_limits.py",
+    "test_lint_limits.py",
+    "test_python_lint.py",
+    "test_quality.py"
    ]
   }
  ],

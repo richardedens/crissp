@@ -120,7 +120,7 @@ def test_the_first_file_of_a_kind_brings_its_card_and_its_scores_once_per_sessio
     }
     first = context(hook(repo, "claude", "post_tool", read))
     assert practices.CARDS["python"] in first
-    assert "app/orders.py::knot is cyclomatic complexity 21 (limit 15)" in first
+    assert "app/orders.py::knot is cyclomatic complexity 21 (limit 10)" in first
     assert "touched means simpler" in first and len(first) <= practices.BUDGET
     assert hook(repo, "claude", "post_tool", read) is None  # the second time: nothing, no tokens spent
     tsx = {**read, "tool_name": "Edit", "tool_input": {"file_path": "app/Cart.tsx"}}  # a path the project names
@@ -154,12 +154,12 @@ def test_a_project_adds_its_own_practices_to_a_card_and_never_removes_crissps(re
 
 def test_the_project_s_stricter_limits_name_the_scores(repo):
     (repo / "crissp/testsuite/suites.json").write_text(
-        json.dumps({"audit": {"quality": {"paths": ["app"]}}, "complexity": {"limits": {"ccn": 12}}})
+        json.dumps({"audit": {"quality": {"paths": ["app"]}}, "complexity": {"limits": {"ccn": 8}}})
     )
     small = "def small(a):\n" + "".join(f"    if a == {n}:\n        a += {n}\n" for n in range(13)) + "    return a\n"
     (repo / "app/small.py").write_text(small)
     said = context(hook(repo, "claude", "post_tool", {"tool_input": {"file_path": "app/small.py"}}))
-    assert "app/small.py::small is cyclomatic complexity 14 (limit 12)" in said
+    assert "app/small.py::small is cyclomatic complexity 14 (limit 8)" in said
     (repo / "crissp/testsuite/suites.json").write_text("{not json")
     assert practices.held(repo) == limits.CRISSP  # a broken suites.json: crissp's own limits
 

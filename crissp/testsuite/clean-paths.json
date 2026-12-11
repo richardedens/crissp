@@ -1,6 +1,10 @@
 {
  "clean": [
-  "crissp",
-  "src"
+  "crissp/look",
+  "crissp/testsuite/dashboard",
+  "crissp/testsuite/frontend-lint",
+  "crissp/testsuite/lib/pytest_plugin",
+  "crissp/testsuite/lint",
+  "crissp/uxsuite/web"
  ]
 }

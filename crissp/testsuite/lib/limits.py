@@ -24,6 +24,7 @@ import datetime
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 from typing import NamedTuple
 
@@ -34,34 +35,77 @@ class Limit(NamedTuple):
     what: str
 
 
-CRISSP = {
-    "ccn": Limit(10, 15, "cyclomatic complexity of a function (its branches)"),
-    "cognitive": Limit(10, 15, "cognitive complexity of a function (nesting counts extra)"),
-    "nloc": Limit(40, 60, "lines of code in a function, blank lines and comments left out"),
-    "statements": Limit(30, 50, "statements in a function"),
-    "nesting": Limit(3, 4, "blocks nested in a function"),
-    "params": Limit(4, 6, "parameters of a function (more: one typed object)"),
-    "positional": Limit(3, 4, "positional parameters of a function (more: keyword-only)"),
-    "returns": Limit(4, 6, "return statements in a function"),
-    "branches": Limit(8, 12, "branches in a function"),
-    "nested_callbacks": Limit(2, 3, "callbacks nested in each other"),
-    "file_lines": Limit(300, 500, "lines of code in a file"),
-    "component_lines": Limit(120, 150, "lines of code in a React component"),
-    "jsx_depth": Limit(6, 6, "JSX elements nested in a component"),
-    "hooks": Limit(6, 10, "hooks in a React component (more: a custom hook that owns that state)"),
-    "public_methods": Limit(10, 20, "public methods of a class"),
-    "locals": Limit(10, 15, "local variables in a function"),
-    "css_nesting": Limit(2, 3, "nested CSS rules"),
-    "css_compound": Limit(3, 4, "compound selectors in one CSS selector"),
-    "css_specificity": Limit(3, 4, "classes, attributes and pseudo-classes in one CSS selector (an id never)"),
+THRESHOLDS = Path(__file__).resolve().parents[2] / "standards" / "thresholds.toml"  # the standard's, next to the code
+TABLES = {  # where a limit's ceiling (the hard limit) and its target are in thresholds.toml
+    "complexity": ("complexity.ceiling", "complexity.target"),
+    "component": ("frontend.component", "frontend.component.target"),
+    "css": ("css.ceiling", "css.target"),
 }
-ON_TOUCH = ("simpler", "strict")
-KEYS = {"limits", "on_touch", "steps"}
-DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+WHERE = {  # a limit → its table, its key there, and what it measures
+    "ccn": ("complexity", "cyclomatic", "cyclomatic complexity of a function (its branches)"),
+    "cognitive": ("complexity", "cognitive", "cognitive complexity of a function (nesting counts extra)"),
+    "nloc": ("complexity", "function_lines", "lines of code in a function, blank lines and comments left out"),
+    "statements": ("complexity", "statements", "statements in a function"),
+    "nesting": ("complexity", "nesting_depth", "blocks nested in a function"),
+    "params": ("complexity", "parameters", "parameters of a function (more: one typed object)"),
+    "positional": ("complexity", "positional_parameters", "positional parameters of a function (more: keyword-only)"),
+    "returns": ("complexity", "returns", "return statements in a function"),
+    "branches": ("complexity", "branches", "branches in a function"),
+    "nested_callbacks": ("complexity", "nested_callbacks", "callbacks nested in each other"),
+    "file_lines": ("complexity", "file_lines", "lines of code in a file"),
+    "component_lines": ("component", "lines", "lines of code in a React component"),
+    "props": ("component", "props", "props of a React component"),
+    "jsx_depth": ("component", "jsx_depth", "JSX elements nested in a component"),
+    "hooks": ("component", "hooks", "hooks in a React component (more: a custom hook that owns that state)"),
+    "public_methods": ("complexity", "public_methods", "public methods of a class"),
+    "locals": ("complexity", "local_variables", "local variables in a function"),
+    "css_nesting": ("css", "nesting", "nested CSS rules"),
+    "css_compound": ("css", "compound_selectors", "compound selectors in one CSS selector"),
+    "css_specificity": (
+        "css",
+        "specificity",
+        "classes, attributes and pseudo-classes in one CSS selector (an id never)",
+    ),
+}
 
 
 class LimitsError(ValueError):
     """A limit is looser than crissp's or not a limit at all; the message says which and why."""
+
+
+def _table(toml: dict, dotted: str) -> dict:
+    for part in dotted.split("."):
+        toml = toml.get(part, {})
+    return toml
+
+
+def _number(table: dict, dotted: str, key: str) -> int:
+    value = table.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise LimitsError(f"{dotted} has no {key} (a whole number of at least 1)")
+    return value
+
+
+def _limit(toml: dict, name: str) -> Limit:
+    table, key, what = WHERE[name]
+    ceiling, target = TABLES[table]
+    hard = _number(_table(toml, ceiling), ceiling, key)
+    aim = _number(_table(toml, target), target, key)
+    if aim > hard:
+        raise LimitsError(f"{key}: the target {aim} is above the ceiling {hard} ({ceiling})")
+    return Limit(aim, hard, what)
+
+
+def from_thresholds(path: Path) -> dict[str, Limit]:
+    """E12-F1-04 (D-08 (1)): every limit from the standard's thresholds.toml, the one source; none of its own."""
+    toml = tomllib.loads(path.read_text())
+    return {name: _limit(toml, name) for name in WHERE}
+
+
+CRISSP = from_thresholds(THRESHOLDS)
+ON_TOUCH = ("simpler", "strict")
+KEYS = {"limits", "on_touch", "steps"}
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def _whole(name: str, value) -> int:

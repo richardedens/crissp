@@ -153,9 +153,10 @@ the agent that wrote it included. E11 makes the tools hold this; until they do, 
 - **Design before code**: before the first line of a PBI, name its shape: the components and what each owns, the
   functions with their inputs and outputs, the layer each sits in (route → service → domain → repository; component →
   hook → store → API client), and the tests for each. If describing one function needs "and" twice, it is two.
-- **The limits** (`crissp/testsuite/lib/limits.py`): complexity at most 15 (aim for 10), cognitive complexity at most
-  15, at most 60 lines (aim for 40), nesting at most 4, at most 6 parameters (more: one typed object), a file at most
-  500 code lines, a React component one job and at most 150 lines.
+- **The limits** (`crissp/standards/thresholds.toml`, read by `crissp/testsuite/lib/limits.py`; D-08: the stricter of
+  the standard's and crissp's): complexity at most 10, cognitive complexity at most 10, at most 50 lines (aim for 40),
+  nesting at most 3, at most 4 parameters (more: one typed object), a file at most 400 code lines, a React component
+  one job and at most 150 lines.
 - **How**: guard clauses instead of nesting; a table instead of an if/else chain; one component or handler per kind;
   pure logic apart from I/O, so it tests without stand-ins; names from the domain; no clever compression.
 - **Touched means simpler**: a function over the limit that a change touches leaves simpler. Pin its behaviour with a

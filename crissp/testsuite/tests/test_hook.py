@@ -301,5 +301,5 @@ def test_a_staged_function_over_the_limits_stops_the_commit_with_how_to_split(sh
     git(shop, "add", "-A")
     assert hook.run(shop, env={"PATH": "/usr/bin:/bin"}) == 1
     out = capfd.readouterr().out
-    assert "app/shop.py::knot is new and over the limit: cyclomatic complexity 17 (limit 15)" in out
+    assert "app/shop.py::knot is new and over the limit: cyclomatic complexity 17 (limit 10)" in out
     assert "take one job out" in out and "lint-ran" not in out

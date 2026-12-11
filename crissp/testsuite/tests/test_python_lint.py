@@ -204,7 +204,7 @@ def test_the_step_is_clean_or_names_every_finding(tmp_path, monkeypatch, capsys)
     head = [sys.executable, "-m", "ruff", "check", "--no-cache", "--output-format", "json", "--extend-select"]
     assert calls[0][:8] == head and calls[0][-2:-1] == ["crissp/tool/server.py"]  # F-213: the tracked Python
     assert Path(calls[0][-1]).name == "crissp_canary_knot.py" and not Path(calls[0][-1]).exists()  # gone afterwards
-    assert "lint.mccabe.max-complexity = 15" in calls[0]  # E11-F1-02: crissp's limits, as for every product
+    assert "lint.mccabe.max-complexity = 10" in calls[0]  # E11-F1-02: crissp's limits, as for every product
     assert calls[1] == [sys.executable, "-m", "ruff", "format", "--check", "--no-cache", "crissp/tool/server.py"]
     (root / "crissp/tool/server.py").write_text("import requests\n")
     unused = [
@@ -272,7 +272,7 @@ def test_crissps_lint_is_red_on_a_new_knot_and_holds_the_ones_its_baseline_names
     (tmp_path / "crissp/tool/knot.py").write_text(knot(15))
     _git(tmp_path, "crissp")  # F-213: ruff reads the tracked Python
     assert pl.ruff(tmp_path) == [
-        "ruff: crissp/tool/knot.py:4:5: C901 `knot` is too complex (16 > 15) (new: the baseline holds no C901 in knot)",
+        "ruff: crissp/tool/knot.py:4:5: C901 `knot` is too complex (16 > 10) (new: the baseline holds no C901 in knot)",
         "ruff: crissp/tool/knot.py:4:5: PLR0912 Too many branches (15 > 12) (new: the baseline holds no PLR0912 in knot)",
     ]
     baseline = {"folders": {".": {"functions": {"crissp/tool/knot.py::knot": {"C901": 1, "PLR0912": 1}}}}}

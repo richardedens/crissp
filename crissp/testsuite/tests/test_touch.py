@@ -43,25 +43,28 @@ def judge(repo, changes, **kw):
 
 def test_a_new_function_within_the_limits_passes_and_one_over_them_is_refused(repo):
     assert judge(repo, [("app/shop.py", None, branchy("price", 3))]) == []
-    said = judge(repo, [("app/shop.py", None, branchy("price", 3) + "\n\n" + branchy("knot", 15))])
-    assert said[0] == "app/shop.py::knot is new and over the limit: cyclomatic complexity 16 (limit 15)."
+    assert judge(repo, [("app/shop.py", None, branchy("price", 9))]) == []  # complexity 10: at the limit
+    said = judge(repo, [("app/shop.py", None, branchy("price", 3) + "\n\n" + branchy("knot", 10))])
+    assert said[0] == "app/shop.py::knot is new and over the limit: cyclomatic complexity 11 (limit 10)."
     assert "Raising a limit or a disable comment is refused" in said[-1] and "take one job out" in said[-1]
 
 
 def test_a_clean_function_that_is_changed_must_stay_clean(repo):
     assert judge(repo, [("app/shop.py", branchy("price", 3), branchy("price", 5))]) == []
-    said = judge(repo, [("app/shop.py", branchy("price", 3), branchy("price", 15))])
-    assert said[0] == ("app/shop.py::price was within the limits and now is not: cyclomatic complexity 16 (limit 15).")
+    said = judge(repo, [("app/shop.py", branchy("price", 3), branchy("price", 10))])
+    assert said[0] == ("app/shop.py::price was within the limits and now is not: cyclomatic complexity 11 (limit 10).")
 
 
 def test_a_legacy_function_that_is_touched_must_leave_simpler(repo):
-    before = branchy("knot", 19)  # 20, over the limit already
-    assert judge(repo, [("app/shop.py", before, branchy("knot", 17))]) == []  # simpler: passes
-    same = branchy("knot", 19, extra="    a = a * 2\n")  # touched, not simpler, and longer
+    before = branchy("knot", 11)  # 12, over the limit already (E12-F1-04: held, it may only get simpler)
+    assert judge(repo, [("app/shop.py", before, branchy("knot", 10))]) == []  # simpler: passes
+    same = branchy("knot", 11, extra="    a = a * 2\n")  # touched, not simpler, and longer
     said = judge(repo, [("app/shop.py", before, same)])
-    assert said[0].startswith("app/shop.py::knot was changed and is still cyclomatic complexity 20 (limit 15)")
+    assert said[0].startswith("app/shop.py::knot was changed and is still cyclomatic complexity 12 (limit 10)")
     assert "Touched it, so leave it simpler" in said[0]
-    swapped = branchy("knot", 19).replace("a += 3", "a -= 3")  # touched, the same scores: not simpler
+    grown = judge(repo, [("app/shop.py", before, branchy("knot", 12))])
+    assert "Touched it, so leave it simpler" in grown[0]
+    swapped = branchy("knot", 11).replace("a += 3", "a -= 3")  # touched, the same scores: not simpler
     assert "Touched it, so leave it simpler" in judge(repo, [("app/shop.py", before, swapped)])[0]
 
 
@@ -82,28 +85,28 @@ def test_on_touch_strict_wants_a_touched_legacy_function_within_the_limits(repo)
     )
     said = judge(repo, [("app/shop.py", branchy("knot", 19), branchy("knot", 17))])
     assert said[0] == (
-        "app/shop.py::knot was changed and is still cyclomatic complexity 18 (limit 15), cognitive complexity 17 "
-        "(limit 15); on_touch is strict: a touched function must be within the limits."
+        "app/shop.py::knot was changed and is still cyclomatic complexity 18 (limit 10), cognitive complexity 17 "
+        "(limit 10); on_touch is strict: a touched function must be within the limits."
     )
 
 
 def test_cognitive_complexity_counts_for_python(repo):
     said = judge(repo, [("app/shop.py", None, nested("deep", 6))])  # 1+2+3+4+5+6 = 21
-    assert said[0] == "app/shop.py::deep is new and over the limit: cognitive complexity 21 (limit 15)."
+    assert said[0] == "app/shop.py::deep is new and over the limit: cognitive complexity 21 (limit 10)."
 
 
 def test_other_languages_are_judged_by_lizard_alone(repo):
     def js(files):
         return {
             p: [
-                {"name": "render", "line": 1, "end": 70, "ccn": 3, "nloc": 70, "params": 1},
+                {"name": "render", "line": 1, "end": 51, "ccn": 3, "nloc": 51, "params": 1},
                 {"name": "(anonymous)", "line": 2, "end": 2, "ccn": 1, "nloc": 1, "params": 0},
             ]
             for p in files
         }
 
     said = judge(repo, [("app/ui.js", None, "function render(a) {}\n")], lizard=planted(js))
-    assert said[0] == "app/ui.js::render is new and over the limit: lines 70 (limit 60)."
+    assert said[0] == "app/ui.js::render is new and over the limit: lines 51 (limit 50)."
 
 
 def test_a_split_that_only_games_the_counter_is_refused(repo):  # E11-F2-04

@@ -15,7 +15,7 @@
 
 Components that only grow are the frontend version of the shared-function problem.
 
-- **[FE-CMP-001] MUST** Component limits (thresholds.toml): ≤ 200 lines per file,
+- **[FE-CMP-001] MUST** Component limits (thresholds.toml): ≤ 150 lines per component,
   ≤ 8 props, ≤ 5 hooks, JSX depth ≤ 5. Above the limit the guard says "split", not
   "pass". guard: `fe.component-limits`
 - **[FE-CMP-002] MUST NOT** add boolean props that switch layout or behaviour modes

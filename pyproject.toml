@@ -130,15 +130,15 @@ explicit-preview-rules = true
 
 # lib/limits.py's hard limits (test_python_lint holds them equal; the step passes them too, so a lower one here holds)
 [tool.ruff.lint.mccabe]
-max-complexity = 15
+max-complexity = 10
 
 [tool.ruff.lint.pylint]
 max-branches = 12
 max-statements = 50
-max-args = 6
+max-args = 4
 max-positional-args = 4
 max-returns = 6
-max-nested-blocks = 4
+max-nested-blocks = 3
 max-public-methods = 20
 max-locals = 15
 

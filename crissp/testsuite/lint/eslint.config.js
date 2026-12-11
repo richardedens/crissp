@@ -8,7 +8,7 @@ import sonarjs from "eslint-plugin-sonarjs";
 // E11-F1-03: crissp's hard limits for readable code (crissp/testsuite/lib/limits.py; test_lint_limits.py holds these
 // equal to it, and planted.py proves each one with code planted one over it). What crissp's own code had when they came
 // is held by the lint ratchet (own_lint.py): it only goes down, and a new or changed file is clean.
-const LIMITS = { ccn: 15, cognitive: 15, nesting: 4, nloc: 60, file_lines: 500, statements: 50, params: 6, nested_callbacks: 3 };
+const LIMITS = { ccn: 10, cognitive: 10, nesting: 3, nloc: 50, file_lines: 400, statements: 50, params: 4, nested_callbacks: 3 };
 const TESTS = ["**/*.test.js"];
 
 export default [

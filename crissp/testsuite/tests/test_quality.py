@@ -140,7 +140,7 @@ def test_a_new_complex_function_more_complexity_or_more_copies_fail():
     verdict, kept = quality.judge(measured({"a.py::f": 22, "b.py::g": 16}, 13), base)
     assert verdict == [
         "a.py::f grew more complex: cyclomatic complexity 22, was 20",
-        "b.py::g is new and too complex: cyclomatic complexity 16 (at most 15)",
+        "b.py::g is new and too complex: cyclomatic complexity 16 (at most 10)",
         "more duplicated lines: 13, was 12",
     ]
     assert kept == base  # a red run never moves the baseline
@@ -167,7 +167,7 @@ def suites(repo, conf):
 
 
 def test_main_measures_writes_the_results_and_ratchets(repo, monkeypatch, capsys):
-    suites(repo, {"paths": ["app", "web"], "complexity": 15, "duplicate_lines": 10})
+    suites(repo, {"paths": ["app", "web"], "complexity": 10, "duplicate_lines": 10})
     monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 18)]))
     assert quality.main(["quality.py"], repo) == 0  # the first run: the baseline is set
     said = capsys.readouterr().out
@@ -208,14 +208,14 @@ def test_the_limit_is_crissps_or_the_projects_stricter_one_never_looser(repo, mo
     monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 14)]))
     suites(repo, {"paths": ["app"]})
     (repo / "crissp/testsuite/suites.json").write_text(
-        json.dumps({"steps": [], "audit": {"quality": {"paths": ["app"]}}, "complexity": {"limits": {"ccn": 12}}})
+        json.dumps({"steps": [], "audit": {"quality": {"paths": ["app"]}}, "complexity": {"limits": {"ccn": 8}}})
     )
     assert quality.main(["quality.py"], repo) == 0
     report = json.loads((repo / "crissp/testsuite/results/quality.json").read_text())
-    assert report["threshold"] == 12 and report["functions_over"] == 1
+    assert report["threshold"] == 8 and report["functions_over"] == 1
     suites(repo, {"paths": ["app"], "complexity": 30})
     assert quality.main(["quality.py"], repo) == 2
-    assert "looser than crissp's 15" in capsys.readouterr().err
+    assert "looser than crissp's 10" in capsys.readouterr().err
 
 
 KNOT = (  # cognitive complexity 16: five nested ifs (1 + 2 + 3 + 4 + 5) and one boolean run
@@ -240,7 +240,7 @@ def test_cognitive_complexity_and_long_files_are_held_by_the_ratchet_too(repo, m
     base = json.loads((repo / "crissp/testsuite/quality-baseline.json").read_text())
     assert base["cognitive"] == {"app/backend/knot.py::knot": 16} and base["long_files"] == {"app/backend/big.py": 501}
     report = json.loads((repo / "crissp/testsuite/results/quality.json").read_text())
-    assert report["limits"] == {"ccn": 15, "cognitive": 15, "file_lines": 500}
+    assert report["limits"] == {"ccn": 10, "cognitive": 10, "file_lines": 400}
 
     (repo / "app/backend/big.py").write_text(long_file(502))
     (repo / "app/backend/knot2.py").write_text(KNOT)
@@ -248,7 +248,7 @@ def test_cognitive_complexity_and_long_files_are_held_by_the_ratchet_too(repo, m
     said = capsys.readouterr().out
     assert "REGRESSION app/backend/big.py grew longer: code lines 502, was 501" in said
     assert (
-        "REGRESSION app/backend/knot2.py::knot is new and too hard to read: cognitive complexity 16 (at most 15)"
+        "REGRESSION app/backend/knot2.py::knot is new and too hard to read: cognitive complexity 16 (at most 10)"
         in said
     )
 

@@ -94,6 +94,7 @@ def product(tmp_path: Path) -> Path:
     ):
         shutil.copy(LIB / name, root / "crissp/testsuite/lib" / name)
     shutil.copytree(LIB.parent / "dashboard", root / "crissp/testsuite/dashboard")  # the sessions' look (tripwire)
+    shutil.copytree(LIB.parents[1] / "standards", root / "crissp/standards")  # E12-F1-04: the limits' one source
     (root / "crissp/testsuite/run.sh").write_text(STAND_IN)
     (root / "crissp/testsuite/setup.sh").write_text(
         '#!/usr/bin/env bash\n[ -z "${SETUP_FAILS:-}" ] || { echo "setup: uv is missing" >&2; exit 1; }\n'
@@ -518,7 +519,7 @@ def test_a_function_over_the_limits_since_the_last_green_state_keeps_check_sh_re
     commit(repo, "app/backend/knot.py", "def knot(a):\n    return a\n")
     r = sh(repo, "check.sh", "--plan")
     assert (
-        r.returncode == 1 and "✗ app/backend/knot.py::knot is new and over the limit: lines 70 (limit 60)" in r.stdout
+        r.returncode == 1 and "✗ app/backend/knot.py::knot is new and over the limit: lines 70 (limit 50)" in r.stdout
     )
     assert cert(repo)["commit"] == before
 

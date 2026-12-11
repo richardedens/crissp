@@ -41,13 +41,13 @@ def test_every_threshold_is_crissps_hard_limit():
     assert said == {
         "lint.preview": "true",
         "lint.explicit-preview-rules": "true",
-        "lint.mccabe.max-complexity": "15",
+        "lint.mccabe.max-complexity": "10",
         "lint.pylint.max-branches": "12",
         "lint.pylint.max-statements": "50",
-        "lint.pylint.max-args": "6",
+        "lint.pylint.max-args": "4",
         "lint.pylint.max-positional-args": "4",
         "lint.pylint.max-returns": "6",
-        "lint.pylint.max-nested-blocks": "4",
+        "lint.pylint.max-nested-blocks": "3",
         "lint.pylint.max-public-methods": "20",
         "lint.pylint.max-locals": "15",
     }
@@ -57,7 +57,7 @@ def test_every_threshold_is_crissps_hard_limit():
 def test_a_looser_ruff_configuration_does_not_loosen_a_threshold_and_a_stricter_one_holds():
     table = {"lint": {"mccabe": {"max-complexity": 30}, "pylint": {"max-args": 3, "max-returns": True}}}
     said = settings(ruff_limits.args(CRISSP, table))
-    assert said["lint.mccabe.max-complexity"] == "15" and said["lint.pylint.max-args"] == "3"
+    assert said["lint.mccabe.max-complexity"] == "10" and said["lint.pylint.max-args"] == "3"
     assert said["lint.pylint.max-returns"] == "6"  # not a number: crissp's
     legacy = {"mccabe": {"max-complexity": 9}, "lint": "not a table", "pylint": {"max-locals": 0}}  # ruff's older form
     said = settings(ruff_limits.args(CRISSP, legacy))
@@ -65,8 +65,8 @@ def test_a_looser_ruff_configuration_does_not_loosen_a_threshold_and_a_stricter_
 
 
 def test_a_stricter_suites_json_limit_holds():
-    said = settings(ruff_limits.args(limits.parse({"limits": {"ccn": 12, "positional": 3}}), {}))
-    assert said["lint.mccabe.max-complexity"] == "12" and said["lint.pylint.max-positional-args"] == "3"
+    said = settings(ruff_limits.args(limits.parse({"limits": {"ccn": 8, "positional": 3}}), {}))
+    assert said["lint.mccabe.max-complexity"] == "8" and said["lint.pylint.max-positional-args"] == "3"
 
 
 def write(path: Path, text: str) -> Path:
@@ -97,19 +97,19 @@ def project_at(tmp_path: Path, suites: dict | str) -> Path:
 
 
 def test_the_limits_are_the_projects_and_crissps_when_its_suites_json_cannot_be_read(tmp_path):
-    root = project_at(tmp_path, {"product": "Shop", "complexity": {"limits": {"ccn": 12}}})
-    assert limits.hard(ruff_limits.project_limits(root), "ccn") == 12
+    root = project_at(tmp_path, {"product": "Shop", "complexity": {"limits": {"ccn": 8}}})
+    assert limits.hard(ruff_limits.project_limits(root), "ccn") == 8
     project_at(tmp_path, "not json")
     assert ruff_limits.project_limits(root) == CRISSP
 
 
 def test_the_command_line_prints_one_argument_per_line_for_the_folder(tmp_path, capsys):
-    root = project_at(tmp_path, {"product": "Shop", "complexity": {"limits": {"ccn": 13}}})
+    root = project_at(tmp_path, {"product": "Shop", "complexity": {"limits": {"ccn": 9}}})
     backend = root / "app/backend"
     write(backend / "pyproject.toml", "[tool.ruff.lint.pylint]\nmax-branches = 9\n")
     assert ruff_limits.main([], {"CRISSP_ROOT": str(root)}, backend) == 0
     said = settings(capsys.readouterr().out.splitlines())
-    assert said["lint.mccabe.max-complexity"] == "13" and said["lint.pylint.max-branches"] == "9"
+    assert said["lint.mccabe.max-complexity"] == "9" and said["lint.pylint.max-branches"] == "9"
     assert ruff_limits.main([str(backend)], {}, root) == 0  # the folder named, the project from where it runs
     assert settings(capsys.readouterr().out.splitlines())["lint.pylint.max-branches"] == "9"
     assert ruff_limits.main(["a", "b"], {}, root) == 2
@@ -130,21 +130,21 @@ def backend(tmp_path) -> Path:
 
 
 def test_a_planted_function_over_the_complexity_limit_is_red_and_one_within_is_not(backend):
-    write(backend / "knot.py", knot(15))  # complexity 16
+    write(backend / "knot.py", knot(10))  # complexity 11
     assert "C901" in ruff(backend, ruff_limits.args(CRISSP, {}))
-    write(backend / "knot.py", knot(14))  # complexity 15: within
+    write(backend / "knot.py", knot(9))  # complexity 10: within
     assert "C901" not in ruff(backend, ruff_limits.args(CRISSP, {}))
     assert ruff(backend, []) == []  # without the arguments the project's own selection let it through
 
 
-def test_a_projects_max_complexity_of_30_does_not_loosen_it_and_suites_json_ccn_12_holds(backend):
+def test_a_projects_max_complexity_of_30_does_not_loosen_it_and_suites_json_ccn_8_holds(backend):
     write(backend / "pyproject.toml", "[tool.ruff.lint.mccabe]\nmax-complexity = 30\n")
-    write(backend / "knot.py", knot(15))
+    write(backend / "knot.py", knot(10))
     table = ruff_limits.configuration(backend, backend)
     assert "C901" in ruff(backend, ruff_limits.args(CRISSP, table))
-    write(backend / "knot.py", knot(12))  # complexity 13: within crissp's 15, over the project's 12
+    write(backend / "knot.py", knot(8))  # complexity 9: within crissp's 10, over the project's 8
     assert "C901" not in ruff(backend, ruff_limits.args(CRISSP, table))
-    assert "C901" in ruff(backend, ruff_limits.args(limits.parse({"limits": {"ccn": 12}}), table))
+    assert "C901" in ruff(backend, ruff_limits.args(limits.parse({"limits": {"ccn": 8}}), table))
 
 
 def test_the_preview_rules_judge_positional_arguments_and_nesting(backend):

@@ -235,7 +235,7 @@ def test_ruff_check_adds_the_bandit_rules_and_allows_asserts_and_made_up_passwor
     assert argv[:6] == ["-m", "ruff", "check", "--no-cache", "--ignore-noqa", "--output-format"] and argv[-2] == "."
     assert argv[6:9] == ["json", "--extend-select", "E9,F63,F7,F82,S"]  # F-176: crissp's own rules on top, and a
     assert argv[9:11] == ["--extend-select", "C90,PLR0,PLR1,PLR5,RET,PIE,ERA,PLR1702,PLR0904,PLR0914,PLR0917"]
-    assert "lint.mccabe.max-complexity = 15" in argv
+    assert "lint.mccabe.max-complexity = 10" in argv
     ignores = {argv[i + 1] for i, a in enumerate(argv) if a == "--extend-per-file-ignores"}
     assert {"**/tests/**:S101", "**/test_*.py:S105", "**/conftest.py:S106"} <= ignores
     assert not any(i.endswith(":S602") for i in ignores)  # a shell=True is never allowed, not even in a test
@@ -299,7 +299,7 @@ def test_ruff_check_is_red_on_a_new_knot_and_holds_the_knots_its_baseline_names(
         )
 
     red = lint()
-    assert red.returncode == 1 and "C901 `knot` is too complex (16 > 15)" in red.stdout, red.stdout + red.stderr
+    assert red.returncode == 1 and "C901 `knot` is too complex (16 > 10)" in red.stdout, red.stdout + red.stderr
     assert lint(CRISSP_LINT_BASELINE="1").returncode == 0
     held = lint()
     assert held.returncode == 0 and "finding(s) held by crissp/testsuite/lint-baseline.json" in held.stdout

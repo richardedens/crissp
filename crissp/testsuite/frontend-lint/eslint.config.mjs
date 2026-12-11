@@ -23,7 +23,7 @@ const hooks =
 
 // E11-F1-03: crissp's hard limits for readable code (crissp/testsuite/lib/limits.py; test_lint_limits.py holds these
 // equal to it, and crissp's lint/planted.py proves each one with code planted one over it)
-const LIMITS = { ccn: 15, cognitive: 15, nesting: 4, nloc: 60, file_lines: 500, statements: 50, params: 6, nested_callbacks: 3, component_lines: 150, jsx_depth: 6 };
+const LIMITS = { ccn: 10, cognitive: 10, nesting: 3, nloc: 50, file_lines: 400, statements: 50, params: 4, nested_callbacks: 3, component_lines: 150, jsx_depth: 5 };
 const TESTS = ["**/*.test.{js,jsx,ts,tsx}"];
 const functionLines = (max) => ["error", { max, skipBlankLines: true, skipComments: true, IIFEs: true }];
 

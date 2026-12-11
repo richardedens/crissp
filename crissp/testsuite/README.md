@@ -32,9 +32,9 @@ too). They lint the project's own files only (`lib/sources.py`): what git lists,
 never a build folder (`dist`, `build`, `node_modules`, `coverage`, `.next`, …). ESLint holds React hooks to
 `rules-of-hooks` and `exhaustive-deps` (`frontend_lint --react-compiler` adds the React Compiler's rules); stylelint
 uses its recommended rules, as crissp's own CSS: mistakes, not layout. Both hold crissp's limits for readable code
-(`lib/limits.py`, E11-F1-03/04): complexity and cognitive complexity 15 (eslint-plugin-sonarjs), nesting 4, 60 lines a
-function and 150 a `.tsx` component, 500 a file, 50 statements, 6 parameters, 3 nested callbacks, no nested ternary,
-no `else` after a `return`, JSX 6 deep, one class component a file; a `*.test.*` file may be long, never branchy;
+(`lib/limits.py`, from the standard's `thresholds.toml`, E11-F1-03/04, E12-F1-04): complexity and cognitive complexity 10
+(eslint-plugin-sonarjs), nesting 3, 50 lines a function and 150 a `.tsx` component, 400 a file, 50 statements, 4
+parameters, 3 nested callbacks, no nested ternary, no `else` after a `return`, JSX 5 deep, one class component a file; a `*.test.*` file may be long, never branchy;
 CSS at most 3 rules deep, 4 compound selectors, specificity 0,4,0 and no id. crissp's own JavaScript and CSS are held
 to the same (`lint/own_lint.py`, through the lint ratchet), and `lint/planted.py` proves both configurations with code
 planted one over each limit.
@@ -229,7 +229,7 @@ ruff configuration; in tests an `assert`, a made-up password and `random` are al
 for readable code (`lib/ruff_limits.py`, E11-F1-02): complexity (`C90`), pylint's refactoring rules (`PLR0`, `PLR1`,
 `PLR5`: branches, statements, arguments, returns), `RET`, `PIE` and commented-out code (`ERA`), with four preview rules
 (nesting, public methods, locals, positional arguments) and no other. The thresholds are `lib/limits.py`'s hard limits
-(complexity 15, branches 12, statements 50, arguments 6, positional 4, returns 6, nesting 4, public methods 20, locals
+(complexity 10, branches 12, statements 50, arguments 4, positional 4, returns 6, nesting 3, public methods 20, locals
 15), passed as `--config` overrides: the part's `pyproject.toml` or `ruff.toml` may set one lower, never higher, and
 suites.json `complexity.limits` may make one stricter. The findings are held per function (`lib/ruff_hold.py`): the
 folder's entry in `crissp/testsuite/lint-baseline.json` ("functions", written by `crissp init`, `crissp repair --yes`

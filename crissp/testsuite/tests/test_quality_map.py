@@ -128,5 +128,5 @@ def test_candidates_are_over_any_limit_with_every_score_the_worst_first(tmp_path
         {"file": "app/bad.py", "lines": 1, "worst": 16},
         {"file": "app/empty.py", "lines": 0, "worst": 0},
     ]
-    assert found["held"] == {"ccn": 15, "cognitive": 15, "nloc": 60, "nesting": 4, "params": 6}
+    assert found["held"] == {"ccn": 10, "cognitive": 10, "nloc": 50, "nesting": 3, "params": 4}
     assert [b["functions"] for b in found["distribution"]] == [3, 0, 1, 1, 0, 0]

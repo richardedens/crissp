@@ -101,6 +101,7 @@ def _copy_suite(tmp_path) -> Path:
         root / "crissp" / "testsuite" / "lib",  # the engine's shared module
         ignore=shutil.ignore_patterns("__pycache__"),
     )
+    shutil.copytree(REPO / "crissp" / "standards", root / "crissp" / "standards")  # E12-F1-04: the limits' source
     return root
 
 

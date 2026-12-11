@@ -53,6 +53,30 @@ function_lines = 50
 parameters = 4
 nesting_depth = 3
 file_lines = 400
+# D-08 (1): one source of limits, the stricter of the standard's and crissp's; crissp's further limits live here too
+# and crissp/testsuite/lib/limits.py reads every one of them from this file
+statements = 50
+positional_parameters = 4
+returns = 6
+branches = 12
+nested_callbacks = 3
+local_variables = 15
+public_methods = 20
+
+[complexity.target]            # what an agent aims for; never above the ceiling
+cognitive = 10
+cyclomatic = 10
+function_lines = 40
+parameters = 4
+nesting_depth = 3
+file_lines = 300
+statements = 30
+positional_parameters = 3
+returns = 4
+branches = 8
+nested_callbacks = 2
+local_variables = 10
+public_methods = 10
 
 [complexity.ratchet]           # touched existing functions
 allow_increase = false         # cognitive, cyclomatic, lines, parameters may not rise
@@ -63,10 +87,26 @@ shared_fan_in = 5              # callers above which a change is flagged for a p
 max_module_lines = 1500        # size limit of shared/common modules (ARC-006)
 
 [frontend.component]
-file_lines = 200
+lines = 150                    # D-08 (1): the stricter of the standard's 200 and crissp's 150
 props = 8
 hooks = 5
 jsx_depth = 5
+
+[frontend.component.target]
+lines = 120
+props = 6
+hooks = 5
+jsx_depth = 5
+
+[css.ceiling]                  # crissp's limits for CSS (stylelint)
+nesting = 3
+compound_selectors = 4
+specificity = 4                # classes, attributes and pseudo-classes in one selector; an id never
+
+[css.target]
+nesting = 2
+compound_selectors = 3
+specificity = 3
 
 [frontend.budgets]
 js_kb_per_route_gzip = 170

@@ -234,9 +234,9 @@ stricter, and the commit hook, the lint steps and the quality ratchet refuse wha
   functions with their inputs and outputs, the layer each sits in (route → service → domain → repository; component →
   hook → store → API client), and the tests for each. Keep the shape in the PBI's commit message. If describing one
   function needs "and" twice, it is two.
-- **The limits**: complexity at most 15 (aim for 10), cognitive complexity at most 15, at most 60 lines (aim for 40),
-  nesting at most 4, at most 6 parameters (past 4, one typed object; no boolean switch parameters), a file at most 500
-  code lines, a React component one job and at most 150 lines.
+- **The limits**: complexity at most 10, cognitive complexity at most 10, at most 50 lines (aim for 40), nesting at
+  most 3, at most 4 parameters (more: one typed object; no boolean switch parameters), a file at most 400 code lines, a
+  React component one job and at most 150 lines (the engineering standard's `thresholds.toml`, D-08).
 - **How**: guard clauses instead of nesting; a table instead of an if/else chain; one component or handler per kind (a
   keymap, a reducer); pure logic apart from I/O, so it tests without stand-ins; names from the domain; no clever
   compression.
@@ -303,7 +303,7 @@ page. A new capability is documented by a journey in the same piece of work.
   `package.json` and files stay as they are. A project with code switches it on with a baseline that only shrinks
   (`crissp repair --yes` writes it, `crissp lint --baseline` again; `crissp/testsuite/lint-baseline.json`), and switches a rule off only with a reason
   (`crissp/testsuite/lint-exceptions.json`), which the dashboard shows. The backend's lint (`ruff_check`) holds
-  crissp's limits for readable code (complexity 15, branches 12, arguments 6, nesting 4, …: `lib/limits.py`) whatever
+  crissp's limits for readable code (complexity 10, branches 12, arguments 4, nesting 3, …: `lib/limits.py`) whatever
   the backend's own ruff configuration says (it may only make one stricter); the knots a backend already has are held
   per function in the same baseline, so they do not block a one-line fix, and a new one is red.
 - **The lint runs before every commit**: `.githooks/pre-commit` runs the lint steps (`lint` and every `*-lint` step)

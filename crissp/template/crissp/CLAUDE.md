@@ -82,9 +82,9 @@ stricter, and the commit hook, the lint steps and the quality ratchet refuse wha
   functions with their inputs and outputs, the layer each sits in (route → service → domain → repository; component →
   hook → store → API client), and the tests for each. Keep the shape in the PBI's commit message. If describing one
   function needs "and" twice, it is two.
-- **The limits**: complexity at most 15 (aim for 10), cognitive complexity at most 15, at most 60 lines (aim for 40),
-  nesting at most 4, at most 6 parameters (past 4, one typed object; no boolean switch parameters), a file at most 500
-  code lines, a React component one job and at most 150 lines.
+- **The limits**: complexity at most 10, cognitive complexity at most 10, at most 50 lines (aim for 40), nesting at
+  most 3, at most 4 parameters (more: one typed object; no boolean switch parameters), a file at most 400 code lines, a
+  React component one job and at most 150 lines (the engineering standard's `thresholds.toml`, D-08).
 - **How**: guard clauses instead of nesting; a table instead of an if/else chain; one component or handler per kind (a
   keymap, a reducer); pure logic apart from I/O, so it tests without stand-ins; names from the domain; no clever
   compression.

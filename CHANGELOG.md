@@ -30,6 +30,12 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
   down next to `CRISSP.md`, and `uvx crissp@latest repair --yes` puts a removed chapter back and brings a newer
   standard over an older one. The agents' rules in a new project say to load an item's rules with the crissp tool
   `standards`, never by reading the folder.
+- **One source of limits, the stricter (E12-F1-04).** The limits for readable code now come from the engineering
+  standard's `crissp/standards/thresholds.toml`, at the stricter of the standard's and crissp's: complexity and
+  cognitive complexity 10, 50 lines a function, 4 parameters, nesting 3, 400 lines a file, a React component 150
+  lines (8 props, 5 hooks, JSX 5 deep). ruff, ESLint, stylelint, lizard and the commit hook hold them; a new function
+  at complexity 11 is refused, an existing one over them may only get simpler. A project's `suites.json` may still make
+  a limit stricter, never looser. Taking in a project's existing code over the new limits on upgrade is next (E12-F1-06).
 - The README and the website show readable code, enforced (E11), with the Complexity page.
 
 ## 0.2.8 — 2026-12-11

@@ -262,12 +262,12 @@ def test_every_agent_is_told_the_limits_of_readable_code_from_the_one_table(tmp_
     rule = guard_policy.rules(tmp_path)[-1]  # E11-F4-01: the limits are known before the code is written
     assert rule.startswith("Readable code:")
     for words in (
-        "complexity 15",
-        "cognitive complexity 15",
-        "60 lines",
-        "nesting 4",
-        "6 parameters",
-        "500 lines",
+        "complexity 10",
+        "cognitive complexity 10",
+        "50 lines",
+        "nesting 3",
+        "4 parameters",
+        "400 lines",
         "150 lines",
         "design",
         "test first",

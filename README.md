@@ -103,10 +103,10 @@ itself, to limits for readable code:
 
 | Limit | At most |
 |---|---|
-| Cyclomatic and cognitive complexity of a function | 15 (aim for 10) |
-| Length of a function | 60 lines (aim for 40) |
-| Nesting, parameters | 4 deep, 6 parameters (more: one typed object) |
-| A file, a React component | 500 code lines, 150 lines and one job |
+| Cyclomatic and cognitive complexity of a function | 10 |
+| Length of a function | 50 lines (aim for 40) |
+| Nesting, parameters | 3 deep, 4 parameters (more: one typed object) |
+| A file, a React component | 400 code lines, 150 lines and one job |
 
 - **The lint holds them**: ruff's complexity rules for a backend, ESLint's and stylelint's for a frontend, on top of
   the project's own configuration, with thresholds no configuration can loosen. Each rule proves itself on every run on

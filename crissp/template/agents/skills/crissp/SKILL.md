@@ -39,8 +39,8 @@ repository so you do not have to read files for them. Each answer is a few lines
 
 - Design before code: the components and what each owns, the functions with their inputs and outputs, the layer each
   sits in (route → service → domain → repository; component → hook → store → API client), the tests for each.
-- A function at most complexity 15, cognitive complexity 15, 60 lines, nesting 4, 6 parameters (past 4, one typed
-  object); a file at most 500 lines; a React component one job, at most 150 lines.
+- A function at most complexity 10, cognitive complexity 10, 50 lines, nesting 3, 4 parameters (more: one typed
+  object); a file at most 400 lines; a React component one job, at most 150 lines.
 - Guard clauses, a table instead of an if/else chain, one component or handler per kind, names from the domain.
 - A function you touch that is over a limit leaves simpler: pin it with a test, split it by responsibility, say the
   score in the commit message. Never a disable comment, noqa or raised limit.
