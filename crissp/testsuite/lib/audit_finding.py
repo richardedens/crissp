@@ -34,3 +34,14 @@ class Finding(NamedTuple):
             "title": self.title,
             "blocks": self.blocks,
         }
+
+
+class Found:
+    """What a scan found so far: what it scanned, its problems, its findings, and the places it names that are not
+    there (absent)."""
+
+    def __init__(self) -> None:
+        self.scanned: list[str] = []
+        self.problems: list[str] = []
+        self.findings: list[dict] = []
+        self.absent: list[str] = []

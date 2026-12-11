@@ -120,7 +120,8 @@ def dast(root, docker, conf, **kw):
     kw.setdefault("reach", up)
     kw.setdefault("platform", "linux")
     kw.setdefault("canary", canary)
-    return audit.dast_all(root, docker, TODAY, kw.pop("accepted", NONE), conf, **kw)
+    accepted = kw.pop("accepted", NONE)
+    return audit.dast_all(root, docker, TODAY, accepted=accepted, conf=conf, probes=audit.Probes(**kw))
 
 
 CONF = {"dast": {"targets": [APP]}}

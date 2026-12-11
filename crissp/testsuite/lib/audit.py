@@ -71,7 +71,9 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gatekeep  # F-176: an acceptance holds only as the product owner approved it
@@ -79,7 +81,7 @@ import guards  # F-171 to F-174: crissp's own files, the one Python, the image p
 import project
 import sources
 import tools
-from audit_finding import Finding  # one finding, as every scanner's is said
+from audit_finding import Finding, Found  # one finding, as every scanner's is said; what a scan found
 from audit_licences import licence_findings, npm_components, pip_components, pypi_lookup, sbom  # licences
 from audit_report import render  # the report as the person reads it
 
@@ -744,7 +746,17 @@ ZAP_SCANS = {"baseline": "zap-baseline.py", "api": "zap-api-scan.py"}
 STACK = "crissp-dast"  # the throwaway stack's compose project: containers, networks and volumes of its own
 
 
-def _zap(root: Path, run, scan: list[str], rules: Path | None, platform: str, auth=None) -> tuple[dict | None, str]:
+class Zap(NamedTuple):
+    """How a ZAP scan runs here: in the project, with the runner, the project's rules file (or None) and the platform
+    (on Linux ZAP shares the host's network)."""
+
+    root: Path
+    run: Callable
+    rules: Path | None
+    platform: str
+
+
+def _zap(zap: Zap, scan: list[str], auth=None) -> tuple[dict | None, str]:
     """One ZAP scan (["baseline", url] or ["api", definition, format]): its JSON report, or None and why."""
     kind, url, *more = scan
     with (
@@ -752,11 +764,11 @@ def _zap(root: Path, run, scan: list[str], rules: Path | None, platform: str, au
         tempfile.TemporaryDirectory(prefix="crissp-zap-auth-") as private,
     ):
         os.chmod(work, 0o777)  # noqa: S103 — a private temp folder that ZAP, its own user, writes into
-        network = ["--network", "host"] if platform.startswith("linux") else []
+        network = ["--network", "host"] if zap.platform.startswith("linux") else []
         seen = url if network else LOCAL.sub(r"\1host.docker.internal", url)
         args = ["-t", seen, *(["-f", *more] if more else []), "-J", "zap.json", "-I"]
-        if rules:
-            (Path(work) / "rules.tsv").write_text(rules.read_text())
+        if zap.rules:
+            (Path(work) / "rules.tsv").write_text(zap.rules.read_text())
             args += ["-c", "rules.tsv"]
         env = []
         if auth:  # the token in a private mode-600 file, never on a command line or in a log
@@ -767,8 +779,9 @@ def _zap(root: Path, run, scan: list[str], rules: Path | None, platform: str, au
                 f"ZAP_AUTH_HEADER={auth[0]}\nZAP_AUTH_HEADER_VALUE={auth[1]}\nZAP_AUTH_HEADER_SITE={site}\n"
             )
             env = ["--env-file", str(envfile)]
-        code, out, err = run(
-            ["docker", "run", "--rm", *network, *env, "-v", f"{work}:/zap/wrk:rw", ZAP, ZAP_SCANS[kind], *args], root
+        code, out, err = zap.run(
+            ["docker", "run", "--rm", *network, *env, "-v", f"{work}:/zap/wrk:rw", ZAP, ZAP_SCANS[kind], *args],
+            zap.root,
         )
         report = Path(work) / "zap.json"
         if not report.is_file():
@@ -799,10 +812,10 @@ def canary_server():
         server.server_close()
 
 
-def _canary(root: Path, run, platform: str, canary) -> str:
-    """Why the scan would prove nothing, or "" when ZAP found the canary's missing headers."""
+def _canary(zap: Zap, canary) -> str:
+    """Why the scan would prove nothing, or "" when ZAP found the canary's missing headers (without the rules file)."""
     with canary() as url:
-        report, why = _zap(root, run, ["baseline", url], None, platform)
+        report, why = _zap(zap._replace(rules=None), ["baseline", url])
     if report is None:
         return f"the canary: {why}"
     if not from_zap(report, url, set()):
@@ -843,14 +856,22 @@ def _signin(base: str, signin: dict, post) -> tuple[tuple[str, str] | None, str]
     return (signin.get("header", "Authorization"), f"{signin.get('scheme', 'Bearer')} {token}".strip()), ""
 
 
-def _compose(root: Path, run, compose: Path, *args: str) -> tuple[int, str]:
-    code, out, err = run(["docker", "compose", "-p", STACK, "-f", str(compose), *args], root)
+class Stack(NamedTuple):
+    """The throwaway stack: its compose file (None: none, the app that runs is scanned), run in the project."""
+
+    root: Path
+    run: Callable
+    compose: Path | None
+
+
+def _compose(stack: Stack, *args: str) -> tuple[int, str]:
+    code, out, err = stack.run(["docker", "compose", "-p", STACK, "-f", str(stack.compose), *args], stack.root)
     return code, (err or out).strip()[-300:]
 
 
-def _stack(root: Path, run, compose: Path | None, targets: list[str], reach, problems: list) -> bool:
+def _stack(stack: Stack, targets: list[str], reach, problems: list) -> bool:
     """The app to scan: a throwaway stack when there is a compose file (whether it was started), else the running app."""
-    if compose is None:
+    if stack.compose is None:
         down = [t for t in targets if not reach(t)]
         if down:
             problems.append(
@@ -865,7 +886,7 @@ def _stack(root: Path, run, compose: Path | None, targets: list[str], reach, pro
             "throwaway stack of its own"
         )
         return False
-    code, said = _compose(root, run, compose, "up", "-d", "--build", "--wait")
+    code, said = _compose(stack, "up", "-d", "--build", "--wait")
     if code:
         problems.append(f"docker compose up could not start the throwaway stack (exit {code}): {said}")
     elif not all(reach(t) for t in targets):
@@ -873,81 +894,86 @@ def _stack(root: Path, run, compose: Path | None, targets: list[str], reach, pro
     return True
 
 
-def _place(root: Path, name: str | None, conf: dict, absent: list, problems: list) -> Path | None:
-    """A file audit.dast names, when it names one and it is there."""
+def _place(root: Path, name: str | None, conf: dict, found: Found) -> Path | None:
+    """A file audit.dast names, when it names one and it is there; else absent (missing: skip) or a problem."""
     if not name:
         return None
     if (root / name).is_file():
         return root / name
-    (absent if conf.get("missing") == "skip" else problems).append(name)
+    (found.absent if conf.get("missing") == "skip" else found.problems).append(name)
     return None
 
 
-def _setup(root: Path, dast: dict, conf: dict) -> tuple[list[str], list, list, Path | None, Path | None]:
-    """The targets, what is absent, the problems before anything runs, the rules file and the compose file."""
-    targets, absent, problems = dast.get("targets", []), [], []
+def _setup(root: Path, dast: dict, conf: dict, found: Found) -> tuple[list[str], Path | None, Path | None]:
+    """The targets, the rules file and the compose file; what is absent and the problems before anything runs."""
+    targets = dast.get("targets", [])
     if not targets:
-        absent.append("audit.dast.targets")
-    problems += [f"not an http(s) URL: {t}" for t in targets if not t.startswith(("http://", "https://"))]
-    rules = _place(root, dast.get("rules"), conf, absent, problems)
-    compose = _place(root, dast.get("compose"), conf, absent, problems)
+        found.absent.append("audit.dast.targets")
+    found.problems += [f"not an http(s) URL: {t}" for t in targets if not t.startswith(("http://", "https://"))]
+    rules = _place(root, dast.get("rules"), conf, found)
+    compose = _place(root, dast.get("compose"), conf, found)
     if (dast.get("api") or dast.get("signin")) and compose is None and targets:
-        problems.append(
+        found.problems.append(
             "the API scan and the sign-in run only against a throwaway stack: name its compose file in "
             "audit.dast.compose"
         )
-    return targets, absent, problems, rules, compose
+    return targets, rules, compose
 
 
-def _scans(root: Path, run, dast: dict, targets: list[str], rules, platform: str, post, findings, scanned) -> list:
-    """The baseline of every target and, on the throwaway stack, the sign-in and the API scan; the problems."""
-    auth = None
+def _scans(zap: Zap, dast: dict, post, found: Found) -> None:
+    """The baseline of every target and, on the throwaway stack, the sign-in and the API scan."""
+    targets, auth = dast["targets"], None
     if dast.get("signin"):
         origin = urllib.parse.urlsplit(targets[0])
         auth, why = _signin(f"{origin.scheme}://{origin.netloc}", dast["signin"], post)
         if auth is None:
-            return [why]
-    fail = zap_rules(rules.read_text()) if rules else set()
+            found.problems.append(why)
+            return
+    fail = zap_rules(zap.rules.read_text()) if zap.rules else set()
     scans = [["baseline", t] for t in targets]
     if dast.get("api"):
         scans.append(["api", dast["api"]["definition"], dast["api"].get("format", "openapi")])
-    problems = []
     for scan in scans:
-        report, why = _zap(root, run, scan, rules, platform, auth)
+        report, why = _zap(zap, scan, auth)
         if report is None:
-            problems.append(why)
+            found.problems.append(why)
             continue
-        findings.extend(from_zap(report, scan[1], fail))
-        scanned.append(f"zap {scan[0]} {scan[1]}" + (" (signed in)" if auth else ""))
-    return problems
+        found.findings.extend(from_zap(report, scan[1], fail))
+        found.scanned.append(f"zap {scan[0]} {scan[1]}" + (" (signed in)" if auth else ""))
 
 
-def dast_all(
-    root: Path,
-    run,
-    on: datetime.date,
-    accepted: dict,
-    conf: dict,
-    reach=None,
-    platform: str = sys.platform,
-    post=None,
-    canary=None,
-) -> dict:
+def _take_down(stack: Stack, found: Found) -> None:
+    """The throwaway stack removed with its volumes; a problem when docker could not."""
+    code, said = _compose(stack, "down", "-v", "--remove-orphans")
+    if code:
+        found.problems.append(f"docker compose down could not remove the throwaway stack (exit {code}): {said}")
+
+
+class Probes(NamedTuple):
+    """What the DAST scan asks of the world outside, each stood in by the tests (None: the real one): whether a URL
+    answers (reach), the platform, how to POST to the app (post), and the canary's page (canary)."""
+
+    reach: Callable | None = None
+    platform: str = sys.platform
+    post: Callable | None = None
+    canary: Callable | None = None
+
+
+def dast_all(root: Path, run, on: datetime.date, *, accepted: dict, conf: dict, probes: Probes | None = None) -> dict:
     """OWASP ZAP (pinned image) against the app: a canary first, then the baseline of every target and, on a
     throwaway compose stack (removed afterwards with its volumes), the sign-in and the API scan."""
-    dast = conf.get("dast") or {}
-    targets, absent, problems, rules, compose = _setup(root, dast, conf)
-    findings, scanned = [], []
-    if targets and not problems:
-        why = _canary(root, run, platform, canary or canary_server)
-        problems += [why] if why else []
-    started = bool(targets) and not problems and _stack(root, run, compose, targets, reach or reachable, problems)
-    if targets and not problems:
-        problems += _scans(root, run, dast, targets, rules, platform, post or post_json, findings, scanned)
+    dast, probes, found = conf.get("dast") or {}, probes or Probes(), Found()
+    targets, rules, compose = _setup(root, dast, conf, found)
+    zap, stack = Zap(root, run, rules, probes.platform), Stack(root, run, compose)
+    if targets and not found.problems:
+        why = _canary(zap, probes.canary or canary_server)
+        found.problems += [why] if why else []
+    started = bool(targets) and not found.problems and _stack(stack, targets, probes.reach or reachable, found.problems)
+    if targets and not found.problems:
+        _scans(zap, dast, probes.post or post_json, found)
     if started:
-        code, said = _compose(root, run, compose, "down", "-v", "--remove-orphans")
-        problems += [f"docker compose down could not remove the throwaway stack (exit {code}): {said}"] if code else []
-    return {**_report("dast", on, scanned, problems, findings, accepted), "absent": absent}
+        _take_down(stack, found)
+    return {**_report("dast", on, found.scanned, found.problems, found.findings, accepted), "absent": found.absent}
 
 
 def npm_licences(audit: Audit) -> list[dict]:
@@ -1112,7 +1138,7 @@ def scan_sast(root: Path, conf: dict, accepted: dict) -> tuple[dict, dict]:
 
 def scan_dast(root: Path, conf: dict, accepted: dict) -> tuple[dict, dict]:
     """audit.py dast: ZAP against the app; no other file."""
-    return dast_all(root, runner, today(), accepted, conf), {}
+    return dast_all(root, runner, today(), accepted=accepted, conf=conf), {}
 
 
 def scan_licenses(root: Path, conf: dict, accepted: dict) -> tuple[dict, dict]:
