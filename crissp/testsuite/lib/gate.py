@@ -245,13 +245,61 @@ def diff_coverage(base: str | None, suites: list[str] | None = None) -> dict:
     return result
 
 
-def check(accept_reason: str | None = None, suites: list[str] | None = None) -> int:
-    every = suites is None or set(suites) >= set(SOURCES)
-    suites = list(SOURCES) if suites is None else [k for k in SOURCES if k in suites]
-    baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {"suites": {}}
+METRICS = ("line", "branch")
+
+
+def dropped(where: str, before: dict, now: dict) -> list[str]:
+    """The line and branch coverage that went down from before to now, said for `where`."""
+    return [
+        f"{where} {metric} coverage dropped {before[metric]:.1f}% → {now[metric]:.1f}%"
+        for metric in METRICS
+        if now[metric] + EPSILON < before[metric]
+    ]
+
+
+def short_of_full(key: str, name: str, cov: dict) -> list[str]:
+    """A new file below 100% lines or branches (new code is fully tested)."""
+    if cov["line"] >= 100 and cov["branch"] >= 100:
+        return []
+    return [f"{key}: new file {name} is at {cov['line']:.1f}% lines / {cov['branch']:.1f}% branches (new code: 100%)"]
+
+
+def went_up(old: dict, cov: dict) -> bool:
+    return any(cov[metric] > old[metric] + EPSILON for metric in METRICS)
+
+
+def judge_files(key: str, before: dict, now: dict) -> tuple[dict, list[str], list[str]]:
+    """A suite's files (name → coverage) against their baseline: their next baseline, what dropped, what went up."""
+    files, problems, raised = dict(before), [], []
+    for name, cov in now.items():
+        old = before.get(name)
+        if old is None:
+            problems += short_of_full(key, name, cov)
+            files[name] = cov
+            continue
+        problems += dropped(f"{key}: {name}", old, cov)
+        if went_up(old, cov):
+            raised.append(
+                f"{key}: {name} {old['line']:.1f}/{old['branch']:.1f} → {cov['line']:.1f}/{cov['branch']:.1f}"
+            )
+        files[name] = {metric: max(cov[metric], old[metric]) for metric in METRICS}
+    for name in set(before) - set(now):
+        files.pop(name, None)  # a removed file leaves the baseline
+    return files, problems, raised
+
+
+def judge_suite(key: str, now: dict, before: dict) -> tuple[dict, list[str], list[str]]:
+    """One suite's coverage against its baseline: its next baseline (the ratchet), what dropped, what went up."""
+    files, problems, raised = judge_files(key, before["files"], now["files"])
+    entry = {metric: max(now[metric], before[metric]) for metric in METRICS} | {"files": files}
+    return entry, dropped(f"{key}: total", before, now) + problems, raised
+
+
+def judge_suites(suites: list[str], baseline: dict, accept_reason: str | None) -> tuple[dict, list[str], list[str]]:
+    """Every suite that ran against the baseline: the suites' next baseline, the problems, what went up."""
+    new_suites = dict(baseline.get("suites", {}))  # a suite that did not run keeps its baseline
     problems: list[str] = []
     raised: list[str] = []
-    new_suites = dict(baseline.get("suites", {}))  # a suite that did not run keeps its baseline
     for key in suites:
         now = measure(key)
         if now is None:
@@ -261,93 +309,99 @@ def check(accept_reason: str | None = None, suites: list[str] | None = None) -> 
         if before is None or accept_reason:
             new_suites[key] = now
             continue
-        for metric in ("line", "branch"):
-            if now[metric] + EPSILON < before[metric]:
-                problems.append(f"{key}: total {metric} coverage dropped {before[metric]:.1f}% → {now[metric]:.1f}%")
-        files = dict(before["files"])
-        for name, cov in now["files"].items():
-            old = before["files"].get(name)
-            if old is None:
-                if cov["line"] < 100 or cov["branch"] < 100:
-                    problems.append(
-                        f"{key}: new file {name} is at {cov['line']:.1f}% lines / {cov['branch']:.1f}% branches "
-                        "(new code: 100%)"
-                    )
-                files[name] = cov
-                continue
-            for metric in ("line", "branch"):
-                if cov[metric] + EPSILON < old[metric]:
-                    problems.append(f"{key}: {name} {metric} coverage dropped {old[metric]:.1f}% → {cov[metric]:.1f}%")
-            if cov["line"] > old["line"] + EPSILON or cov["branch"] > old["branch"] + EPSILON:
-                raised.append(
-                    f"{key}: {name} {old['line']:.1f}/{old['branch']:.1f} → {cov['line']:.1f}/{cov['branch']:.1f}"
-                )
-            files[name] = {m: max(cov[m], old[m]) for m in ("line", "branch")}
-        for name in set(before["files"]) - set(now["files"]):
-            files.pop(name, None)  # a removed file leaves the baseline
-        new_suites[key] = {
-            "line": max(now["line"], before["line"]),
-            "branch": max(now["branch"], before["branch"]),
-            "files": files,
-        }
-    exceptions, bare = pragmas(suites)
-    problems += [
-        f"{b['file']}:{b['line']}: '# pragma: no {b['kind']}' without a reason (write: # pragma: no {b['kind']} — why)"
-        for b in bare
-    ]
-    diff = diff_coverage(baseline.get("commit"), suites)
-    problems += [
-        f"{u['file']}:{u['line']}: {u['what']} (new and changed code is fully covered)" for u in diff["uncovered"]
-    ]
-    ok = not problems
-    if ok or accept_reason:  # only a green run (or an explicit acceptance) moves the baseline
-        history = baseline.get("accepted", [])
-        if accept_reason:
-            history.append({"at": time.strftime("%Y-%m-%d %H:%M"), "reason": accept_reason})
-        moved = {"suites": new_suites, "accepted": history}
-        commit = (head_commit() if every else None) or baseline.get("commit")
-        if commit:
-            moved["commit"] = commit  # the diff rule of the next run starts here
-        # Only what moves is written: no baseline yet, an acceptance, a number that changed, or a commit the diff rule
-        # needs (none recorded yet, or one this checkout no longer knows). A run that moves no number keeps the file as
-        # it is (its older commit makes the next diff rule look back further: stricter, never laxer), so a green run
-        # never asks for a commit that only records a hash.
-        if (
-            not BASELINE.exists()
-            or accept_reason
-            or new_suites != baseline.get("suites", {})
-            or (commit and diff["skipped"] and commit != baseline.get("commit"))
-        ):  # none recorded, or one git lost
-            BASELINE.write_text(json.dumps(moved, indent=1, sort_keys=True) + "\n")
-    out: list[str] = [f"✗ {p}" for p in problems]
+        new_suites[key], wrong, up = judge_suite(key, now, before)
+        problems += wrong
+        raised += up
+    return new_suites, problems, raised
+
+
+def moved_baseline(baseline: dict, new_suites: dict, accept_reason: str | None, every: bool) -> dict:
+    """The baseline a green run (or an acceptance) leaves: the new numbers, the acceptances, the commit."""
+    history = baseline.get("accepted", [])
+    if accept_reason:
+        history.append({"at": time.strftime("%Y-%m-%d %H:%M"), "reason": accept_reason})
+    moved = {"suites": new_suites, "accepted": history}
+    commit = (head_commit() if every else None) or baseline.get("commit")
+    if commit:
+        moved["commit"] = commit  # the diff rule of the next run starts here
+    return moved
+
+
+def moves(baseline: dict, moved: dict, accept_reason: str | None, skipped: str | None) -> bool:
+    """Whether the moved baseline is written.
+
+    Only what moves is written: no baseline yet, an acceptance, a number that changed, or a commit the diff rule needs
+    (none recorded yet, or one this checkout no longer knows). A run that moves no number keeps the file as it is (its
+    older commit makes the next diff rule look back further: stricter, never laxer), so a green run never asks for a
+    commit that only records a hash.
+    """
+    commit = moved.get("commit")
+    lost = bool(commit and skipped and commit != baseline.get("commit"))  # none recorded, or one git lost
+    numbers = moved["suites"] != baseline.get("suites", {})
+    return not BASELINE.exists() or bool(accept_reason) or numbers or lost
+
+
+def diff_said(diff: dict) -> str:
+    """The diff coverage rule in one line."""
+    if diff["skipped"]:
+        return f"diff coverage: skipped: {diff['skipped']}"
+    return (
+        f"diff coverage since {diff['base'][:10]}: {diff['covered_lines']}/{diff['lines']} changed lines and "
+        f"{diff['covered_branches']}/{diff['branches']} branches covered ({diff['percent']:.1f}%)"
+    )
+
+
+def summary(problems: list[str], raised: list[str], diff: dict, accept_reason: str | None) -> list[str]:
+    """What the gate prints: the problems, what went up, the diff rule and the verdict."""
+    out = [f"✗ {p}" for p in problems]
     if raised:
         out.append(f"↑ coverage went up in {len(raised)} file(s); baseline raised")
-    if diff["skipped"]:
-        out.append(f"diff coverage: skipped: {diff['skipped']}")
-    else:
-        out.append(
-            f"diff coverage since {diff['base'][:10]}: {diff['covered_lines']}/{diff['lines']} changed lines and "
-            f"{diff['covered_branches']}/{diff['branches']} branches covered ({diff['percent']:.1f}%)"
-        )
-    out.append("coverage gate: " + ("accepted: " + accept_reason if accept_reason else ("green" if ok else "RED")))
+    out.append(diff_said(diff))
+    verdict = "RED" if problems else "green"
+    out.append("coverage gate: " + ("accepted: " + accept_reason if accept_reason else verdict))
+    return out
+
+
+def code_problems(bare: list[dict], diff: dict) -> list[str]:
+    """Coverage exceptions without a reason, and changed code that is not covered."""
+    return [
+        f"{b['file']}:{b['line']}: '# pragma: no {b['kind']}' without a reason (write: # pragma: no {b['kind']} — why)"
+        for b in bare
+    ] + [f"{u['file']}:{u['line']}: {u['what']} (new and changed code is fully covered)" for u in diff["uncovered"]]
+
+
+def write_results(record: dict, out: list[str]) -> None:
+    """results/gate.json (everything, for whoever reads it), results/gate.log and the screen (what it said)."""
     RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / "gate.json").write_text(
-        json.dumps(
-            {
-                "ok": ok or bool(accept_reason),
-                "suites": suites,
-                "problems": problems,
-                "raised": raised,
-                "exceptions": exceptions,
-                "accepted": baseline.get("accepted", []),
-                "diff": diff,
-            },
-            indent=1,
-        )
-    )
+    (RESULTS / "gate.json").write_text(json.dumps(record, indent=1))
     (RESULTS / "gate.log").write_text("\n".join(out) + "\n")
     print("\n".join(out))
-    return 0 if ok or accept_reason else 1
+
+
+def check(accept_reason: str | None = None, suites: list[str] | None = None) -> int:
+    every = suites is None or set(suites) >= set(SOURCES)
+    suites = list(SOURCES) if suites is None else [k for k in SOURCES if k in suites]
+    baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {"suites": {}}
+    new_suites, problems, raised = judge_suites(suites, baseline, accept_reason)
+    exceptions, bare = pragmas(suites)
+    diff = diff_coverage(baseline.get("commit"), suites)
+    problems += code_problems(bare, diff)
+    ok = not problems
+    if ok or accept_reason:  # only a green run (or an explicit acceptance) moves the baseline
+        moved = moved_baseline(baseline, new_suites, accept_reason, every)
+        if moves(baseline, moved, accept_reason, diff["skipped"]):
+            BASELINE.write_text(json.dumps(moved, indent=1, sort_keys=True) + "\n")
+    record = {
+        "ok": ok or bool(accept_reason),
+        "suites": suites,
+        "problems": problems,
+        "raised": raised,
+        "exceptions": exceptions,
+        "accepted": baseline.get("accepted", []),
+        "diff": diff,
+    }
+    write_results(record, summary(problems, raised, diff, accept_reason))
+    return 0 if record["ok"] else 1
 
 
 def main(argv: list[str], root: Path | None = None) -> int:
