@@ -475,7 +475,7 @@ def engine_module(name: str) -> types.ModuleType | None:
 
 
 pin = engine_module("pin")
-guards = engine_module("guards")  # F-171 to F-175: the rules every agent gets, and the images tool
+guard_policy = engine_module("guard_policy")  # F-172, F-173: the rules every agent gets, and the images tool
 rewrite = engine_module("rewrite")  # E11-F6-01: the complexity tool
 
 
@@ -494,19 +494,19 @@ def version() -> str:
 def rules(root: Path) -> list[str]:
     """F-171 to F-175: the project's rules, said with every brief (instructions alone do not hold an agent: the git
     hook, the agents' guard and the full run refuse what they say)."""
-    return guards.rules(root) if guards else []
+    return guard_policy.rules(root) if guard_policy else []
 
 
 def images(root: Path, args: dict, reachable=None) -> str:
     """F-172: every image the project names (or the one asked), whether it keeps the image policy, and the one to use
     instead: Docker Hardened Images (dhi.io) when that registry answers here, else the official image, by digest."""
-    if guards is None:
-        raise LookupError("this crissp has no image policy (lib/guards.py)")
-    conf = guards.load(root).get("audit") or {}
-    policy = guards.policy(conf)
+    if guard_policy is None:
+        raise LookupError("this crissp has no image policy (lib/guard_policy.py)")
+    conf = guard_policy.load(root).get("audit") or {}
+    policy = guard_policy.policy(conf)
     asked = str(args.get("image") or "").strip()
-    names = [asked] if asked else guards.found(root, conf)[0]
-    dhi = (reachable or guards.reachable)() if guards.DHI in policy["registries"] else None
+    names = [asked] if asked else guard_policy.found(root, conf)[0]
+    dhi = (reachable or guard_policy.reachable)() if guard_policy.DHI in policy["registries"] else None
     lines = [
         f"Registries, in order: {', '.join(policy['registries'])}; every image pinned by digest."
         + (
@@ -520,7 +520,7 @@ def images(root: Path, args: dict, reachable=None) -> str:
     if not names:
         lines.append("No images named yet (Dockerfiles, docker-compose.yml, the chart's values).")
     for image in names:
-        why = guards.image_problems(root, {"image_policy": policy}, [image], set(), dhi=dhi)
+        why = guard_policy.image_problems(root, {"image_policy": policy}, [image], set(), dhi=dhi)
         lines.append(why[0] if why else f"image {image}: keeps the policy")
     return "\n".join(lines)
 

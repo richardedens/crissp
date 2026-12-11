@@ -13,6 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
+import guard_policy
 import guards
 
 ENGINE = Path(__file__).resolve().parents[2]  # this checkout's crissp/: the engine
@@ -35,7 +36,7 @@ def project(root: Path, python: str | None = "3.15", policy: dict | None = None,
         data["python"] = python
     if policy is not None:
         data["audit"]["image_policy"] = policy
-    write(root / guards.SUITES, json.dumps(data))
+    write(root / guard_policy.SUITES, json.dumps(data))
     return root
 
 
@@ -80,14 +81,14 @@ def test_a_project_without_the_chart_and_the_engine_itself_have_nothing_to_drift
 
 
 def test_the_project_names_its_python(tmp_path):
-    assert guards.python(tmp_path) is None and guards.load(tmp_path) == {}
-    write(tmp_path / guards.SUITES, "[1]")
-    assert guards.load(tmp_path) == {}
+    assert guard_policy.python(tmp_path) is None and guard_policy.load(tmp_path) == {}
+    write(tmp_path / guard_policy.SUITES, "[1]")
+    assert guard_policy.load(tmp_path) == {}
     project(tmp_path, "{{PYTHON}}")
-    assert guards.python(tmp_path) is None  # a template not filled in
+    assert guard_policy.python(tmp_path) is None  # a template not filled in
     project(tmp_path, "3.15")
-    assert guards.python(tmp_path) == "3.15"
-    assert guards.python_problems(tmp_path / "none", {}, ["python:3.12"]) == []
+    assert guard_policy.python(tmp_path) == "3.15"
+    assert guard_policy.python_problems(tmp_path / "none", {}, ["python:3.12"]) == []
 
 
 def test_every_place_that_names_another_python_is_said(tmp_path):
@@ -107,7 +108,7 @@ def test_every_place_that_names_another_python_is_said(tmp_path):
     write(root / "app/other/.python-version", "3.15\n")
     write(root / "node_modules/y/.python-version", "3.8\n")
     write(root / "empty/.python-version", "\n")
-    said = guards.python_problems(
+    said = guard_policy.python_problems(
         root, {"python": "3.14"}, ["python:3.14-slim", "python:3.15" + DIGEST, "python", "node:24"]
     )
     assert [s.split(" (crissp/testsuite/suites.json")[0] for s in said] == [
@@ -134,20 +135,24 @@ def test_every_place_that_names_another_python_is_said(tmp_path):
     ],
 )
 def test_an_image_is_read_as_docker_reads_it(image, parts):
-    assert guards.split(image) == parts
+    assert guard_policy.split(image) == parts
 
 
 def test_the_policy_says_where_images_come_from(tmp_path):
-    default = {"registries": guards.DEFAULT_REGISTRIES, "digest": True}
-    assert guards.policy({}) == default and guards.policy({"image_policy": "no"}) == default  # F-181: never off
-    assert guards.policy({"image_policy": {}}) == {"registries": guards.DEFAULT_REGISTRIES, "digest": True}
-    assert guards.policy({"image_policy": {"registries": ["ghcr.io/me"], "digest": False}}) == {
+    default = {"registries": guard_policy.DEFAULT_REGISTRIES, "digest": True}
+    assert (
+        guard_policy.policy({}) == default and guard_policy.policy({"image_policy": "no"}) == default
+    )  # F-181: never off
+    assert guard_policy.policy({"image_policy": {}}) == {"registries": guard_policy.DEFAULT_REGISTRIES, "digest": True}
+    assert guard_policy.policy({"image_policy": {"registries": ["ghcr.io/me"], "digest": False}}) == {
         "registries": ["ghcr.io/me"],
         "digest": False,
     }
-    assert guards.allowed("python:3.15", ["docker.io/library"]) and guards.allowed("dhi.io/python:3", ["dhi.io"])
-    assert not guards.allowed("bitnami/redis:7", ["dhi.io", "docker.io/library"])
-    assert guards.allowed("ghcr.io/me/app:1", ["ghcr.io/*"])
+    assert guard_policy.allowed("python:3.15", ["docker.io/library"]) and guard_policy.allowed(
+        "dhi.io/python:3", ["dhi.io"]
+    )
+    assert not guard_policy.allowed("bitnami/redis:7", ["dhi.io", "docker.io/library"])
+    assert guard_policy.allowed("ghcr.io/me/app:1", ["ghcr.io/*"])
 
 
 def test_a_floating_tag_or_another_registry_is_refused_with_the_one_to_use(tmp_path):
@@ -161,7 +166,7 @@ def test_a_floating_tag_or_another_registry_is_refused_with_the_one_to_use(tmp_p
         "shop-backend:dev",
         "scratch",
     ]
-    said = guards.image_problems(tmp_path, conf, images, {"shop-backend:dev"})
+    said = guard_policy.image_problems(tmp_path, conf, images, {"shop-backend:dev"})
     assert said[0] == (
         "image python:3.15-slim: not pinned by digest: use dhi.io/python:3.15-slim@sha256:<digest> (after `docker login "
         "dhi.io` (a free Docker account), `docker buildx imagetools inspect dhi.io/python:3.15-slim` prints it)"
@@ -170,10 +175,14 @@ def test_a_floating_tag_or_another_registry_is_refused_with_the_one_to_use(tmp_p
     assert "use dhi.io/nginx:<version>@sha256" in said[2]  # never latest
     assert said[3].startswith("image bitnami/redis:7" + DIGEST + ": not from dhi.io, docker.io/library: use ")
     assert len(said) == 4  # pinned from dhi.io, the compose file's own image and scratch pass
-    assert guards.image_problems(tmp_path, {}, images, {"shop-backend:dev"}) == said  # F-181: no policy is the default
-    official = guards.advice("python:3.15-slim", ["dhi.io", "docker.io/library"], dhi=False)
+    assert (
+        guard_policy.image_problems(tmp_path, {}, images, {"shop-backend:dev"}) == said
+    )  # F-181: no policy is the default
+    official = guard_policy.advice("python:3.15-slim", ["dhi.io", "docker.io/library"], dhi=False)
     assert official.startswith("use python:3.15-slim@sha256:<digest> (dhi.io does not answer here, so the official")
-    assert guards.advice("ghcr.io/me/app:1", ["ghcr.io/me"]).startswith("use ghcr.io/me/app:1@sha256:<digest> (`docker")
+    assert guard_policy.advice("ghcr.io/me/app:1", ["ghcr.io/me"]).startswith(
+        "use ghcr.io/me/app:1@sha256:<digest> (`docker"
+    )
 
 
 def test_the_images_are_the_audits_reading_and_a_compose_files_own_are_left_out(tmp_path):
@@ -183,7 +192,7 @@ def test_the_images_are_the_audits_reading_and_a_compose_files_own_are_left_out(
         "services:\n  api:\n    image: shop-api:dev\n    build: app/backend\n  db:\n    image: postgres:18\n",
     )
     conf = {"dockerfiles": ["app/*/Dockerfile"], "images": ["docker-compose.yml", "missing.yml"]}
-    images, built = guards.found(tmp_path, conf)
+    images, built = guard_policy.found(tmp_path, conf)
     assert set(images) == {"python:3.15-slim", "dhi.io/python:3.15", "shop-api:dev", "postgres:18"}
     assert built == {"shop-api:dev"}
 
@@ -197,16 +206,18 @@ def test_dhi_io_answers_when_it_asks_for_a_login(tmp_path, monkeypatch):
             return False
 
     def login(timeout):
-        raise urllib.error.HTTPError(guards.DHI_PROBE, 401, "login", {}, None)
+        raise urllib.error.HTTPError(guard_policy.DHI_PROBE, 401, "login", {}, None)
 
     def down(timeout):
         raise OSError("no route")
 
-    assert guards.reachable(opener=lambda timeout: Answer())
-    assert guards.reachable(opener=login) and not guards.reachable(opener=down)
+    assert guard_policy.reachable(opener=lambda timeout: Answer())
+    assert guard_policy.reachable(opener=login) and not guard_policy.reachable(opener=down)
     asked = []  # the default opener: dhi.io's fixed https address, never the network in a test
-    monkeypatch.setattr(guards.urllib.request, "urlopen", lambda url, timeout: asked.append((url, timeout)) or Answer())
-    assert guards.reachable() and asked == [("https://dhi.io/v2/", 5)]
+    monkeypatch.setattr(
+        guard_policy.urllib.request, "urlopen", lambda url, timeout: asked.append((url, timeout)) or Answer()
+    )
+    assert guard_policy.reachable() and asked == [("https://dhi.io/v2/", 5)]
 
 
 def test_what_stops_a_commit_is_all_three(tmp_path):
@@ -223,13 +234,13 @@ def test_what_stops_a_commit_is_all_three(tmp_path):
 
 
 def test_the_rules_every_agent_is_told(tmp_path):
-    assert guards.rules(project(tmp_path))[0].startswith("Python 3.15 everywhere")
-    assert guards.rules(tmp_path / "none")[0].startswith("Python: the project names none yet")
-    assert len(guards.rules(tmp_path)) == 5
+    assert guard_policy.rules(project(tmp_path))[0].startswith("Python 3.15 everywhere")
+    assert guard_policy.rules(tmp_path / "none")[0].startswith("Python: the project names none yet")
+    assert len(guard_policy.rules(tmp_path)) == 5
 
 
 def test_every_agent_is_told_the_limits_of_readable_code_from_the_one_table(tmp_path):
-    rule = guards.rules(tmp_path)[-1]  # E11-F4-01: the limits are known before the code is written
+    rule = guard_policy.rules(tmp_path)[-1]  # E11-F4-01: the limits are known before the code is written
     assert rule.startswith("Readable code:")
     for words in (
         "complexity 15",

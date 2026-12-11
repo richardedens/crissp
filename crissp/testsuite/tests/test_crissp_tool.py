@@ -1041,7 +1041,7 @@ def test_the_images_tool_says_which_image_to_use_and_whether_dhi_answers(tmp_pat
         "Registries, in order: ghcr.io/me; every image pinned by digest.",
         "No images named yet (Dockerfiles, docker-compose.yml, the chart's values).",
     ]
-    monkeypatch.setattr(srv, "guards", None)
+    monkeypatch.setattr(srv, "guard_policy", None)
     answer = srv.call(tmp_path, "images", {})
     assert answer["isError"] and "no image policy" in answer["content"][0]["text"]
 
