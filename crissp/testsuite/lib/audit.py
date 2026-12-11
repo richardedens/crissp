@@ -357,36 +357,39 @@ def images(root: Path, conf: dict) -> list[str]:
 
 def built_here(text: str) -> dict[str, str]:
     """F-164: the images a compose file builds itself (a service with both image: and build:), by service name."""
-    out: dict[str, str] = {}
-    service, image, build, inner = None, None, False, None
-    services = outer = None
+    built = {service: built_image(keys) for service, keys in compose_services(text)}
+    return {service: image for service, image in built.items() if service and image}
 
-    def done() -> None:
-        if service and image and build:
-            out[service] = image
 
+def compose_services(text: str) -> list[tuple[str, list[tuple[int, str]]]]:
+    """Each service of a compose file's services: with its lines below it ((indent, text), no blank or comment line);
+    read by indent, not as YAML, so it needs no parser."""
+    services, inside, outer = [], False, None
     for line in text.splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         indent = len(line) - len(line.lstrip())
         if indent == 0:
-            done()
-            services, service = line.rstrip() == "services:", None
-            outer = None
+            inside, outer = line.rstrip() == "services:", None
+        elif inside and outer in (None, indent):
+            outer = indent
+            services.append((line.strip().rstrip(":"), []))
+        elif inside:
+            services[-1][1].append((indent, line.strip()))
+    return services
+
+
+def built_image(keys: list[tuple[int, str]]) -> str | None:
+    """The image a service builds itself: its image: when it has a build: too, both at its own keys' indent."""
+    image, build, inner = None, False, None
+    for indent, line in keys:
+        if inner not in (None, indent):
             continue
-        if not services:
-            continue
-        if outer is None or indent == outer:
-            done()
-            outer, service, image, build, inner = indent, line.strip().rstrip(":"), None, False, None
-        elif inner is None or indent == inner:
-            inner = indent
-            name, _, value = line.strip().partition(":")
-            if name == "image":
-                image = value.strip().strip("\"'") or None
-            build = build or name == "build"
-    done()
-    return out
+        inner = indent
+        name, _, value = line.partition(":")
+        image = (value.strip().strip("\"'") or None) if name == "image" else image
+        build = build or name == "build"
+    return image if build else None
 
 
 def local_images(root: Path, conf: dict, run, problems: list) -> dict[str, dict]:

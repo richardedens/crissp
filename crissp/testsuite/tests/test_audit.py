@@ -741,6 +741,8 @@ volumes:
 def test_the_images_a_compose_file_builds_itself_are_known():
     assert audit.built_here(COMPOSE) == {"db": "shop-db:16-pgvector"}
     assert audit.built_here("x: 1\n  y: 2\nservices:\n  a:\n    image: a:1\n    build: .\n") == {"a": "a:1"}
+    either_order = "services:\n  a:\n    build: .\n\n    image: 'a:2'\n  b:\n    image:\n    build: .\n  c:\n"
+    assert audit.built_here(either_order) == {"a": "a:2"}  # build before image counts; an empty image: names none
 
 
 def test_a_local_image_is_labelled_with_its_build_date_and_how_to_scan_it_fresh(tmp_path):
