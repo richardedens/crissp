@@ -151,23 +151,23 @@
      "PLR0913": 1
     },
     "crissp/testsuite/package_tests/test_cli.py::test_a_guards_options_pass_through": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/testsuite/package_tests/test_package.py::test_init_makes_a_crissp_project_that_is_green": {
      "PLR0915": 1
     },
     "crissp/testsuite/tests/test_activity.py::use": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/testsuite/tests/test_approvers.py::run": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/testsuite/tests/test_asked.py::vibe_session": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/testsuite/tests/test_collect.py::_journey": {
      "PLR0913": 1,
@@ -180,8 +180,8 @@
      "PLR0915": 1
     },
     "crissp/testsuite/tests/test_dast.py::Docker.__init__": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/testsuite/tests/test_measure.py::_r": {
      "PLR0913": 1
@@ -196,8 +196,8 @@
      "PLR0913": 1
     },
     "crissp/testsuite/tests/test_setup_plan.py::test_what_cannot_be_installed_stops_with_how_to_fix_it": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/testsuite/tests/test_stages.py::repo": {
      "PLR0913": 1,
@@ -207,54 +207,54 @@
      "PLR0913": 1
     },
     "crissp/testsuite/tests/test_vibesessions.py::session": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/testsuite/tests/test_workers.py::ran": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/testsuite/tests/test_workers.py::test_a_steps_workers_are_the_tightest_limit": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/api.py::_send": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/cli.py::ask": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/tests/page_kit.py::run": {
      "PLR0913": 1
     },
     "crissp/uxsuite/tests/test_ux_api.py::post": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/tests/test_ux_api.py::test_a_wrong_write_is_a_clear_400": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/tests/ux_kit.py::finish": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/ux_backlog.py::file_pbi": {
      "PLR0913": 1
     },
     "crissp/uxsuite/ux_config.py::_whole": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/ux_map.py::_open": {
      "PLR0913": 1
     },
     "crissp/uxsuite/ux_review.py::_next": {
      "PLR0911": 1,
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/ux_review.py::_reached": {
      "PLR0913": 1
@@ -266,31 +266,31 @@
      "PLR0913": 1
     },
     "crissp/uxsuite/ux_team.py::_next": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/ux_team.py::enqueue": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/ux_team.py::request": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/ux_team.py::start": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/ux_verdicts.py::_built": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "crissp/uxsuite/ux_verdicts.py::after": {
      "PLR0911": 1
     },
     "src/crissp/cli.py::init": {
-     "PLR0917": 1,
-     "PLR0913": 1
+     "PLR0913": 1,
+     "PLR0917": 1
     },
     "src/crissp/cli.py::main": {
      "PLR0911": 1
@@ -393,6 +393,66 @@
      "rules": {
       "max-lines-per-function": 1
      }
+    }
+   },
+   "rules": [
+    "max-depth",
+    "max-lines",
+    "max-nested-callbacks",
+    "max-nesting-depth",
+    "max-statements",
+    "no-else-return",
+    "no-nested-ternary",
+    "react/jsx-max-depth",
+    "react/no-multi-comp",
+    "selector-max-compound-selectors",
+    "selector-max-id",
+    "selector-max-specificity"
+   ],
+   "limits": {
+    "functions": {
+     "branches": 12,
+     "ccn": 10,
+     "cognitive": 10,
+     "component_lines": 150,
+     "css_compound": 4,
+     "css_nesting": 3,
+     "css_specificity": 4,
+     "file_lines": 400,
+     "hooks": 5,
+     "jsx_depth": 5,
+     "locals": 15,
+     "nested_callbacks": 3,
+     "nesting": 3,
+     "nloc": 50,
+     "params": 4,
+     "positional": 4,
+     "props": 8,
+     "public_methods": 20,
+     "returns": 6,
+     "statements": 50
+    },
+    "files": {
+     "branches": 12,
+     "ccn": 10,
+     "cognitive": 10,
+     "component_lines": 150,
+     "css_compound": 4,
+     "css_nesting": 3,
+     "css_specificity": 4,
+     "file_lines": 400,
+     "hooks": 5,
+     "jsx_depth": 5,
+     "locals": 15,
+     "nested_callbacks": 3,
+     "nesting": 3,
+     "nloc": 50,
+     "params": 4,
+     "positional": 4,
+     "props": 8,
+     "public_methods": 20,
+     "returns": 6,
+     "statements": 50
     }
    }
   }

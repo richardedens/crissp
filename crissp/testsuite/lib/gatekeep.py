@@ -45,6 +45,7 @@ from typing import TextIO
 
 import approvers  # F-203: the product owner's yes, signed by a platform the project trusts
 import asked  # F-187: the product owner's yes in their agent's own question
+import baseline_moves  # E12-F1-06: how each baseline may move without an approval
 import limits  # E11-F6-02: the deadlines of complexity.steps, and when they only got stricter
 import signed  # F-203: a baseline a trusted platform signed (Ed25519, standard library)
 
@@ -88,13 +89,13 @@ GATES = (
     (".github/CODEOWNERS", "who reviews the gates"),
     ("CODEOWNERS", "who reviews the gates"),
 )
-# baselines: tighter passes without an approval. "down": a number per entry that may only go down (findings,
-# complexity); "up": one that may only go up (coverage); "grows": a list of parts that may only grow (clean parts)
+# baselines: tighter passes without an approval, each judged by how it may move (lib/baseline_moves.py): findings and
+# complexity only down, coverage only up, the clean parts only grow (E11-F2-02); once, a take-in at stricter limits
 BASELINES = {
-    "crissp/testsuite/lint-baseline.json": "down",
-    "crissp/testsuite/quality-baseline.json": "down",
-    "crissp/testsuite/coverage-baseline.json": "up",
-    "crissp/testsuite/clean-paths.json": "grows",  # E11-F2-02: a clean part stays clean
+    "crissp/testsuite/lint-baseline.json": baseline_moves.lint,
+    "crissp/testsuite/quality-baseline.json": baseline_moves.quality,
+    "crissp/testsuite/coverage-baseline.json": baseline_moves.up,
+    "crissp/testsuite/clean-paths.json": baseline_moves.clean,
 }
 SUPPRESS = re.compile(
     r"#\s*noqa\b|#\s*nosec\b|\bnosemgrep\b|gitleaks:allow|#\s*type:\s*ignore|pragma:\s*no\s*(?:cover|branch)|"
@@ -157,44 +158,6 @@ def approved(root: Path, rel: str, content: bytes | None) -> dict | None:
     )
 
 
-def numbers(data, path: str = "") -> dict[str, float]:
-    """Every number in a JSON value, by its path (a baseline's entries)."""
-    if isinstance(data, bool):
-        return {}
-    if isinstance(data, (int, float)):
-        return {path: float(data)}
-    if isinstance(data, dict):
-        return {k: v for key, value in data.items() for k, v in numbers(value, f"{path}/{key}").items()}
-    if isinstance(data, list):
-        return {k: v for i, value in enumerate(data) for k, v in numbers(value, f"{path}/{i}").items()}
-    return {}
-
-
-def _no_new_reason(before: dict, after: dict) -> bool:
-    return len(after.get("accepted") or []) <= len(before.get("accepted") or [])
-
-
-def _down(before: dict, after: dict) -> bool:
-    """No number went up and none appeared (a new entry is a new finding)."""
-    was, now = numbers(before), numbers(after)
-    return _no_new_reason(before, after) and all(k in was and v <= was[k] for k, v in now.items())
-
-
-def _up(before: dict, after: dict) -> bool:
-    """No number went down and none disappeared (a file's coverage left out)."""
-    was, now = numbers(before), numbers(after)
-    return _no_new_reason(before, after) and all(k in now and now[k] >= v for k, v in was.items())
-
-
-def _grows(before: dict, after: dict) -> bool:
-    """Every part that was clean still is: there itself, or under a wider part now."""
-    now = after.get("clean")
-    if not isinstance(now, list):
-        return False
-    return all(any(p == q or p.startswith(f"{q}/") for q in now) for p in before.get("clean") or [])
-
-
-STRICTER = {"down": _down, "up": _up, "grows": _grows}
 SUITES = "crissp/testsuite/suites.json"
 
 
@@ -220,7 +183,7 @@ def _deadlines(before: dict, after: dict) -> bool:
 
 # what may get stricter without an approval, and how that is judged: the baselines by their kind, and suites.json's
 # deadlines
-JUDGED = {**{rel: STRICTER[kind] for rel, kind in BASELINES.items()}, SUITES: _deadlines}
+JUDGED = {**BASELINES, SUITES: _deadlines}
 
 
 def stricter(rel: str, old: bytes | None, new: bytes | None) -> bool:

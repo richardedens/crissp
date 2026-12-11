@@ -126,9 +126,9 @@ def test_crissp_says_its_version(crissp, tmp_path):
     assert report.startswith(f"crissp {VERSION} (running: ") and "project pin: crissp==0.0.1" in report
 
 
-def test_init_makes_a_crissp_project_that_is_green(crissp, tmp_path):
-    project = tmp_path / "example"
-    project.mkdir()
+def project_env(crissp, tmp_path) -> dict:
+    """The environment a project's commands run in: a git identity, the pinned crissp first on PATH, no Vibe, the
+    scanners as stand-ins in crissp's cache."""
     env = {
         **os.environ,
         "GIT_AUTHOR_NAME": "Example",
@@ -141,6 +141,13 @@ def test_init_makes_a_crissp_project_that_is_green(crissp, tmp_path):
     env["VIBE_HOME"] = str(tmp_path / "vibe-home")  # F-24: no Vibe here, init writes the config and skips the trust
     env["CRISSP_CACHE"] = str(tmp_path / "cache")
     stand_in_scanners(tmp_path / "cache")
+    return env
+
+
+def test_init_makes_a_crissp_project_that_is_green(crissp, tmp_path):
+    project = tmp_path / "example"
+    project.mkdir()
+    env = project_env(crissp, tmp_path)
     said = run(
         [str(crissp), "init", "--yes", "--product", "Example", "--owner", "the product owner"], project, env
     ).stdout
@@ -248,6 +255,94 @@ def assert_a_knot_is_refused(project, env) -> None:
     knot = run(["git", "commit", "-q", "-m", "A knot"], project, env, check=False)
     said = knot.stdout + knot.stderr
     assert knot.returncode != 0 and "knot.py::knot is new and over the limit: cyclomatic complexity 16" in said, said
+
+
+# E12-F1-06: a product upgrades to stricter limits without going red on old code
+
+CONDITIONS = ["a", "b", "c", "d", "e", "f"] + [f"total > {n}" for n in range(1, 6)]
+
+
+def route(conditions: list[str]) -> str:
+    """A function of six parameters, one branch per condition: complexity 12 with eleven, within 15 and 6 before."""
+    body = "".join(f"    if {c}:\n        total += 1\n" for c in conditions)
+    return f"def route(a, b, c, d, e, f):\n    total = 0\n{body}    return total\n"
+
+
+EARLIER = {  # the baselines an earlier crissp wrote, at its limits (complexity 15, 6 parameters, files 500): no record
+    "crissp/testsuite/lint-baseline.json": {"folders": {"app/backend": {"functions": {}}}},
+    "crissp/testsuite/quality-baseline.json": {"complex": {}, "cognitive": {}, "long_files": {}, "duplicated_lines": 0},
+    "crissp/testsuite/clean-paths.json": {"clean": ["app"]},
+}
+
+
+def a_product_from_before_the_stricter_limits(project, env) -> None:
+    """Its history: the code and the baselines, committed when nothing in them was over crissp's limits."""
+    backend = project / "app" / "backend"
+    (backend / "tests").mkdir(parents=True)
+    (backend / "routes.py").write_text(route(CONDITIONS))
+    (backend / "big.py").write_text("".join(f"def size_{n}(x):\n    return x + {n}\n\n\n" for n in range(225)))
+    (backend / "tests" / "conftest.py").write_text('import sys\n\nsys.path.insert(0, ".")\n')
+    (backend / "tests" / "test_routes.py").write_text(
+        "from big import size_1\nfrom routes import route\n\n\ndef test_route():\n"
+        "    assert route(1, 1, 1, 1, 1, 1) == 11 and size_1(1) == 2\n"
+    )
+    for rel, data in EARLIER.items():
+        (project / rel).parent.mkdir(parents=True, exist_ok=True)
+        (project / rel).write_text(json.dumps(data, indent=1) + "\n")
+    run(["git", "init", "-q"], project, env)
+    run(["git", "add", "-A"], project, env)
+    run(["git", "commit", "-q", "-m", "The product, its baselines from an earlier crissp"], project, env)
+
+
+def refused(project, env, message: str) -> str:
+    """Commit what is staged; it must be refused. What the hook said."""
+    done = run(["git", "commit", "-q", "-m", message], project, env, check=False)
+    run(["git", "reset", "-q", "--hard"], project, env)
+    assert done.returncode != 0, done.stdout + done.stderr
+    return done.stdout + done.stderr
+
+
+def test_a_product_upgrades_to_stricter_limits_and_stays_green(crissp, tmp_path):
+    project = tmp_path / "upgraded"
+    project.mkdir()
+    env = project_env(crissp, tmp_path)
+    a_product_from_before_the_stricter_limits(project, env)
+    run([str(crissp), "init", "--yes", "--product", "Upgraded", "--owner", "the product owner"], project, env)
+    run(["git", "add", "-A"], project, env)
+    run(["git", "commit", "-q", "-m", "CRISSP: adopt C.R.I.S.S.P."], project, env)
+
+    repaired = run([str(crissp), "repair", "--yes"], project, env).stdout
+    assert "was taken at looser limits" in repaired, repaired
+    lint = json.loads((project / "crissp/testsuite/lint-baseline.json").read_text())["folders"]["app/backend"]
+    assert lint["functions"]["routes.py::route"] == {"C901": 1, "PLR0913": 1, "PLR0917": 1}, lint
+    assert lint["limits"]["functions"]["ccn"] == 10 and lint["limits"]["functions"]["params"] == 4
+    run(["git", "add", "-A"], project, env)
+    run(["git", "commit", "-q", "-m", "crissp repair --yes: the lint baseline at the stricter limits"], project, env)
+    full = run([str(crissp), "check-all"], project, env, check=False)
+    said = full.stdout + full.stderr
+    assert full.returncode == 0, said
+    quality = json.loads((project / "crissp/testsuite/quality-baseline.json").read_text())
+    assert quality["complex"] == {"app/backend/routes.py::route": 12} and quality["limits"]["ccn"] == 10
+    assert quality["long_files"] == {"app/backend/big.py": 450}
+    assert json.loads((project / "crissp/testsuite/clean-paths.json").read_text())["clean"] == []
+    run(["git", "add", "-A"], project, env)
+    upgraded = run(["git", "commit", "-q", "-m", "Upgraded: what is over the stricter limits, held"], project, env)
+    assert upgraded.returncode == 0  # the gate takes the take-in as stricter: its limits came down
+
+    (project / "app/backend/routes.py").write_text(route([*CONDITIONS, "total > 6"]))
+    run(["git", "add", "-A"], project, env)
+    assert "Touched it, so leave it simpler" in refused(project, env, "The route grew")
+    branches = "".join(f"    if x > {n}:\n        y += 1\n" for n in range(10))
+    (project / "app/backend/tax.py").write_text(f"def tax(x):\n    y = 0\n{branches}    return y\n")
+    run(["git", "add", "-A"], project, env)
+    assert "tax.py::tax is new and over the limit: cyclomatic complexity 11" in refused(project, env, "A new knot")
+    baseline = project / "crissp/testsuite/quality-baseline.json"
+    raised = json.loads(baseline.read_text())
+    raised["limits"]["ccn"] = 20
+    baseline.write_text(json.dumps(raised, indent=1) + "\n")
+    run(["git", "add", "-A"], project, env)
+    said = refused(project, env, "Raised by hand")
+    assert "crissp/testsuite/quality-baseline.json changed (a baseline (it may only get stricter))" in said, said
 
 
 def test_mcp_answers_for_the_project_it_is_started_in(crissp, tmp_path):

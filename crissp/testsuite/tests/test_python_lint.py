@@ -282,9 +282,8 @@ def test_crissps_lint_is_red_on_a_new_knot_and_holds_the_ones_its_baseline_names
     assert "python-lint: ruff: 2 finding(s) held by crissp/testsuite/lint-baseline.json" in capsys.readouterr().out
     (tmp_path / "crissp/tool/knot.py").write_text(knot(3))
     assert pl.ruff(tmp_path) == []
-    assert json.loads((tmp_path / "crissp/testsuite/lint-baseline.json").read_text())["folders"]["."] == {
-        "functions": {}
-    }
+    entry = json.loads((tmp_path / "crissp/testsuite/lint-baseline.json").read_text())["folders"]["."]
+    assert entry["functions"] == {} and entry["limits"]["functions"]["ccn"] == 10  # E12-F1-06: and its limits
 
 
 def test_a_change_to_the_lint_tools_runs_their_tests_and_the_python_lint():

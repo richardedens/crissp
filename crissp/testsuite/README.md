@@ -254,7 +254,12 @@ The baseline is `crissp/testsuite/quality-baseline.json`, written by the step: t
 complexity, and the number of duplicated lines. A complex function that is new, a complex function that got more
 complex, or more duplicated lines, fail the step; old code does not. A green run lowers the baseline where the code
 got better, so it only goes down. For an honest reason, `python3 crissp/testsuite/lib/quality.py --accept "why"` takes
-the numbers as they are, with why. The dashboard's Code quality tile says whether it holds, how many functions are
+the numbers as they are, with why. The baseline, `clean-paths.json` and each folder of `lint-baseline.json` record the
+limits they were taken at (E12-F1-06, `lib/baseline_limits.py`; none recorded: the limits before E12-F1-04). When
+crissp's limits are stricter than the record, `crissp repair --yes` (the lint baselines) and the first complete run
+take in what is over them, once and as it is: the limit rules' findings, the functions and files that were within the
+recorded limits; the clean parts narrow to what is still clean. On any other change a baseline only shrinks, and a
+recorded limit that went up is a loosened gate (`lib/baseline_moves.py`). The dashboard's Code quality tile says whether it holds, how many functions are
 complex and how much is duplicated. crissp's own Python also gets pylint's duplicate-code check in its lint (six lines,
 blocking); this step measures every language and holds the totals. It also writes what the Complexity page shows
 (`lib/quality_map.py`: the distribution, every function over a limit with all its scores, every file's size and worst

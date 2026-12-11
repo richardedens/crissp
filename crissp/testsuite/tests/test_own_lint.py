@@ -12,6 +12,7 @@ TESTSUITE = Path(__file__).resolve().parents[1]
 REPO = TESTSUITE.parents[1]
 sys.path.insert(0, str(TESTSUITE / "lint"))
 sys.path.insert(0, str(TESTSUITE / "lib"))
+import baseline_limits
 import lint_ratchet
 import own_lint
 
@@ -89,3 +90,19 @@ def test_it_lints_the_files_lint_sh_lists_in_this_repository():
 def test_it_says_how_to_use_it(capsys):
     assert own_lint.main(["--nonsense"], {}) == 2
     assert "usage" in capsys.readouterr().out
+
+
+def test_crissp_s_own_files_take_in_its_stricter_limits_once_on_a_complete_run(tmp_path, capsys):  # E12-F1-06
+    root = project(tmp_path)
+    assert lint(root, HELD, ["--baseline"]) == 0
+    lint_ratchet.put(root, own_lint.KEY, "limits", None)  # taken at the limits before E12-F1-04
+    stricter = HELD | {"look/look.js": ["complexity", "complexity", "no-nested-ternary"]}
+    staged = {"CRISSP_STAGED": str(root / "staged")}
+    assert lint(root, stricter, env=staged) == 1  # before a commit nothing is taken in
+    assert lint(root, stricter) == 0
+    assert "took in 1 finding(s)" in capsys.readouterr().out  # one more complexity; the rest was held
+    entry = lint_ratchet.load(root)[own_lint.KEY]
+    assert entry["limits"] == {"files": baseline_limits.held(root)}
+    assert entry["files"]["look/look.js"]["rules"] == {"complexity": 2, "no-nested-ternary": 1}  # as it is
+    assert lint(root, stricter) == 0  # held now, and only once
+    assert lint(root, HELD | {"look/look.js": ["complexity"] * 3}) == 1

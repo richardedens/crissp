@@ -4,6 +4,13 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
+- **Upgrading to stricter limits stays green (E12-F1-06).** 0.2.9's limits are stricter (complexity 10, 50 lines,
+  4 parameters, nesting 3, files 400), and a product's old functions over them would have turned its lint and quality
+  step red on code nobody touched. Now every baseline records the limits it was taken at. `uvx crissp@latest repair
+  --yes` and the first full run take in what is over the stricter limits, once and as it is, and narrow
+  `clean-paths.json` to the parts still clean; from then on a baseline only shrinks. A new function over the limits is
+  still refused, a touched old one must still get simpler, and a recorded limit raised by hand is a loosened gate,
+  refused at the commit until you approve it.
 - **You close the tripwire hits you have seen (F-212).** `crissp check` read every session the project ever had, so an
   old hit came back on every check and a fresh trick drowned in old ones. `crissp tripwire --seen` closes the open
   hits with your own yes, the same as `crissp approve` (your Approve in the agent's own question, at a terminal, or

@@ -17,7 +17,8 @@ def fix_lint_baseline(root: Path) -> Repair | None:
         return None
     found = {  # E11-F1-06: a baseline from before the rules a newer crissp brings takes them in, once
         "no lint baseline for {} → written from what the lint finds now": lint_start.pending(root),
-        "the rules a newer crissp brings are not in the lint baseline of {} → taken in once": lint_start.untaken(root),
+        "the lint baseline of {} was taken at looser limits or before the rules a newer crissp brings → what is over "
+        "them taken in once": lint_start.untaken(root),  # E12-F1-06
     }
     said = "; ".join(text.format(", ".join(keys)) for text, keys in found.items() if keys)
     if not said:

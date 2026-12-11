@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import baseline_limits  # E12-F1-06: the limits a baseline was taken at
 import gatekeep  # F-176: an exception holds only as the product owner approved it
 import guards
 
@@ -90,6 +91,25 @@ def put(root: Path, key: str, name: str, value: dict | None) -> None:
     entry |= {} if value is None else {name: value}
     folders = {k: v for k, v in folders.items() if k != key} | ({key: entry} if entry else {})
     save(root, folders)
+
+
+def recorded_limits(folders: dict, key: str, name: str) -> dict | None:
+    """E12-F1-06: the limits a folder's part was taken at; None: no record (the limits before E12-F1-04)."""
+    return (part(folders, key, "limits") or {}).get(name)
+
+
+def limits_untaken(folders: dict, key: str, name: str, hard: dict[str, int]) -> bool:
+    """E12-F1-06: the folder's part was taken at looser limits than these (a part not there yet is written whole)."""
+    if part(folders, key, name) is None:
+        return False
+    return bool(baseline_limits.tightened(hard, baseline_limits.recorded(recorded_limits(folders, key, name))))
+
+
+def record_limits(root: Path, key: str, name: str, hard: dict[str, int] | None) -> None:
+    """E12-F1-06: record the limits a folder's part holds at now (None: take its record out), the other part's record
+    as it is."""
+    held = {k: v for k, v in (part(load(root), key, "limits") or {}).items() if k != name}
+    put(root, key, "limits", (held | {name: hard} if hard else held) or None)
 
 
 def counts(findings: list[dict]) -> dict[str, dict[str, int]]:
@@ -216,7 +236,7 @@ def take_in(folder: Path, findings: list[dict], files: dict) -> dict:
         if was is not None and was.get("sha256") != sha:
             continue
         held = dict((was or {}).get("rules", {}))
-        held |= {rule: held.get(rule, 0) + n for rule, n in rules.items()}
+        held |= {rule: max(held.get(rule, 0), n) for rule, n in rules.items()}  # as it is now
         out[file] = {"sha256": sha, "rules": dict(sorted(held.items()))}
     return dict(sorted(out.items()))
 

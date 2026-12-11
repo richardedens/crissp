@@ -187,6 +187,7 @@ def test_main_measures_writes_the_results_and_ratchets(repo, monkeypatch, capsys
         "cognitive": {},
         "long_files": {},
         "duplicated_lines": 0,
+        "limits": NOW,  # E12-F1-06: the limits it was taken at
     }
 
     monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 19)]))
@@ -201,7 +202,13 @@ def test_main_measures_writes_the_results_and_ratchets(repo, monkeypatch, capsys
 
     monkeypatch.setattr(quality, "runner", Lizard([]))
     assert quality.main(["quality.py"], repo) == 0  # better: the baseline goes down
-    assert json.loads(base.read_text()) == {"complex": {}, "cognitive": {}, "long_files": {}, "duplicated_lines": 0}
+    assert json.loads(base.read_text()) == {
+        "complex": {},
+        "cognitive": {},
+        "long_files": {},
+        "duplicated_lines": 0,
+        "limits": NOW,
+    }
 
 
 def test_the_limit_is_crissps_or_the_projects_stricter_one_never_looser(repo, monkeypatch, capsys):  # E11-F1-01
@@ -283,7 +290,7 @@ def test_a_clean_part_is_recorded_and_stays_clean_even_against_accept(repo, monk
     clean = repo / "crissp/testsuite/clean-paths.json"
     monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 18)]))
     assert quality.main(["quality.py"], repo) == 0
-    assert json.loads(clean.read_text()) == {"clean": ["app/frontend"]}
+    assert json.loads(clean.read_text()) == {"clean": ["app/frontend"], "limits": NOW}
     assert "clean parts: app/frontend" in capsys.readouterr().out
 
     knot = Lizard([row("app/backend/shop.py", "price", 18), row("app/frontend/src/cart.js", "cart", 16)])
@@ -298,7 +305,7 @@ def test_a_clean_part_is_recorded_and_stays_clean_even_against_accept(repo, monk
 
     monkeypatch.setattr(quality, "runner", Lizard([]))
     assert quality.main(["quality.py"], repo) == 0
-    assert json.loads(clean.read_text()) == {"clean": ["app"]}  # all clean: the widest part holds the rest
+    assert json.loads(clean.read_text())["clean"] == ["app"]  # all clean: the widest part holds the rest
 
 
 def test_without_a_clean_part_nothing_is_written(repo, monkeypatch):  # E11-F2-02
@@ -385,3 +392,64 @@ def test_cognitive_complexity_counts_against_a_deadline_too(repo, monkeypatch, c
     monkeypatch.setattr(quality, "runner", Lizard([]))
     assert quality.main(["quality.py"], repo) == 1
     assert "OVERDUE  app/backend/knot.py::knot is at 21, above 20" in capsys.readouterr().out  # 1+2+…+6
+
+
+# E12-F1-06: a product upgrades to stricter limits without going red on old code
+
+NOW = {name: limit.hard for name, limit in sorted(quality.limits.CRISSP.items())}
+
+
+def before_the_stricter_limits(repo):
+    """The baselines a project's quality step wrote before E12-F1-04: no record of the limits (complexity 15, files
+    500), nothing over them; app was clean."""
+    (repo / "crissp/testsuite").mkdir(parents=True, exist_ok=True)
+    base = {"complex": {}, "cognitive": {}, "long_files": {}, "duplicated_lines": 0}
+    (repo / "crissp/testsuite/quality-baseline.json").write_text(json.dumps(base))
+    (repo / "crissp/testsuite/clean-paths.json").write_text(json.dumps({"clean": ["app"]}))
+    (repo / "app/backend/big.py").write_text(long_file(450))
+
+
+def test_an_upgrade_to_stricter_limits_takes_in_what_was_within_the_old_ones_once(repo, monkeypatch, capsys):
+    suites(repo, {"paths": ["app"]})
+    before_the_stricter_limits(repo)
+    monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 12)]))
+    assert quality.main(["quality.py"], repo) == 0
+    assert "took in what is over crissp's stricter limits, once" in capsys.readouterr().out
+    base = json.loads((repo / "crissp/testsuite/quality-baseline.json").read_text())
+    assert base["complex"] == {"app/backend/shop.py::price": 12} and base["long_files"] == {"app/backend/big.py": 450}
+    assert base["limits"] == NOW
+    clean = json.loads((repo / "crissp/testsuite/clean-paths.json").read_text())
+    assert clean == {"clean": ["app/frontend"], "limits": NOW}  # narrowed to the part still clean, once
+
+    assert quality.main(["quality.py"], repo) == 0  # held, and nothing more to take in
+    assert "baseline: held" not in capsys.readouterr().out
+    monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 13)]))
+    assert quality.main(["quality.py"], repo) == 1
+    assert "REGRESSION app/backend/shop.py::price grew more complex: cyclomatic complexity 13, was 12" in (
+        capsys.readouterr().out
+    )
+    newer = Lizard([row("app/backend/shop.py", "price", 12), row("app/backend/shop.py", "tax", 11)])
+    monkeypatch.setattr(quality, "runner", newer)
+    assert quality.main(["quality.py"], repo) == 1
+    assert "app/backend/shop.py::tax is new and too complex: cyclomatic complexity 11 (at most 10)" in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_take_in_never_holds_what_was_over_the_old_limits_and_a_red_run_writes_nothing(repo, monkeypatch, capsys):
+    suites(repo, {"paths": ["app"]})
+    before_the_stricter_limits(repo)
+    monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 16)]))
+    assert quality.main(["quality.py"], repo) == 1
+    assert "app/backend/shop.py::price is new and too complex: cyclomatic complexity 16" in capsys.readouterr().out
+    assert "limits" not in json.loads((repo / "crissp/testsuite/quality-baseline.json").read_text())
+
+
+def test_every_baseline_the_step_writes_records_its_limits(repo, monkeypatch):
+    suites(repo, {"paths": ["app"]})
+    monkeypatch.setattr(quality, "runner", Lizard([]))
+    assert quality.main(["quality.py"], repo) == 0
+    assert json.loads((repo / "crissp/testsuite/quality-baseline.json").read_text())["limits"] == NOW
+    assert json.loads((repo / "crissp/testsuite/clean-paths.json").read_text()) == {"clean": ["app"], "limits": NOW}
+    assert quality.main(["quality.py", "--accept", "a reason"], repo) == 0
+    assert json.loads((repo / "crissp/testsuite/quality-baseline.json").read_text())["limits"] == NOW

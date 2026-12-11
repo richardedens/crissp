@@ -81,7 +81,7 @@ Done when  uvx crissp init in an empty repository has crissp/standards; repair r
 Tests      test_package.py, test_repair.py, test_init (test_cli.py)
 Depends    E12-F1-01
 
-### E12-F1-06 · A product upgrades to stricter limits without going red on old code      [todo] [M]
+### E12-F1-06 · A product upgrades to stricter limits without going red on old code      [doing] [M]
 Why        E12-F1-04 made the limits the stricter of the standard's and crissp's (complexity 10, 50 lines, 4 parameters,
            nesting 3, files 400). crissp's own code over them was taken in by hand (D-08, the product owner chose B); a
            product that upgrades to 0.2.9 finds its old functions newly over the limits in its backend lint (ruff_hold),

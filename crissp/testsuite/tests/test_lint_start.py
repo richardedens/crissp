@@ -11,11 +11,14 @@ from test_frontend_lint import Npm
 
 LIB = Path(__file__).resolve().parents[1] / "lib"
 sys.path.insert(0, str(LIB))
+import baseline_limits
 import lint_ratchet
 import lint_start
 import repair
 import repair_baselines
 import ruff_hold
+
+NOW = baseline_limits.held(Path("/nowhere"))  # crissp's limits: what a baseline written now records
 
 STEPS = [
     {
@@ -73,7 +76,7 @@ def test_redo_writes_every_baseline_again_from_what_is_found_now(shop):
     assert lint_start.start(shop, env(shop), run=Npm(found={"src/old.js": ["no-undef"]}), which=lambda n: n) == 0
     assert lint_start.start(shop, env(shop), redo=True, run=Npm(), which=lambda n: n) == 0
     folders = json.loads((shop / lint_ratchet.BASELINE).read_text())["folders"]
-    written = {"files": {}, "rules": sorted(lint_ratchet.TAKEN_IN)}  # E11-F1-06: the rules it was written with
+    written = {"files": {}, "rules": sorted(lint_ratchet.TAKEN_IN), "limits": {"files": NOW}}  # E11-F1-06, E12-F1-06
     assert folders == {"app/frontend": written, "app/admin": written}
 
 
@@ -132,7 +135,7 @@ def test_a_ruff_check_step_whose_folder_is_there_gets_its_baseline_as_its_step_r
     assert used["TOOLS"].endswith("testsuite/requirements.txt") and used["CRISSP_PYTHON"] == sys.executable
     assert "CRISSP_STAGED" not in used and "Backend lint: the lint baseline of app/backend" in capsys.readouterr().out
     assert lint_start.pending(shop) == []
-    assert lint_ratchet.load(shop)["app/backend"] == {"functions": {}}
+    assert lint_ratchet.load(shop)["app/backend"] == {"functions": {}, "limits": {"functions": NOW}}
     assert lint_start.start(shop, env(shop), redo=True, run=Npm(), which=lambda n: n, shell=Shell(1)) == 1
     assert lint_start.pending(shop) == ["app/backend"]  # a lint that could not run wrote none
 
@@ -152,12 +155,14 @@ def test_a_folder_both_lints_hold_gets_each_part_of_its_baseline_on_its_own(shop
     lint_ratchet.put(shop, "app/frontend", "rules", sorted(lint_ratchet.TAKEN_IN))
     assert lint_start.pending(shop) == ["app/admin", "app/frontend"]
     assert lint_start.start(shop, env(shop), run=Npm(), which=lambda n: n, shell=Shell()) == 0
-    assert lint_ratchet.load(shop)["app/frontend"].keys() == {"files", "functions", "rules"}
+    assert lint_ratchet.load(shop)["app/frontend"].keys() == {"files", "functions", "rules", "limits"}
     assert lint_start.start(shop, env(shop), redo=True, run=Npm(), which=lambda n: n, shell=Shell(1)) == 1
     assert lint_start.pending(shop) == ["app/frontend"] and lint_ratchet.load(shop)["app/frontend"].keys() == {
         "files",
         "rules",
+        "limits",
     }
+    assert lint_ratchet.load(shop)["app/frontend"]["limits"] == {"files": NOW}  # a redo takes the part's record too
 
 
 def test_an_upgrade_takes_the_new_rules_into_a_baseline_from_before_them_once(shop, capsys, monkeypatch):
@@ -169,14 +174,40 @@ def test_an_upgrade_takes_the_new_rules_into_a_baseline_from_before_them_once(sh
         lint_ratchet.put(shop, key, "rules", None)  # written by a crissp from before readable code
     assert lint_start.untaken(shop) == ["app/frontend", "app/admin"]
     monkeypatch.setattr(repair_baselines, "brought_in", lambda root: True)
-    assert "the rules a newer crissp brings are not in the lint baseline of app/frontend, app/admin" in (
+    assert "the lint baseline of app/frontend, app/admin was taken at looser limits or before the rules" in (
         repair_baselines.fix_lint_baseline(shop).what
     )
     upgraded = Npm(found={"src/old.js": ["no-undef", "no-nested-ternary"]})
     assert lint_start.start(shop, env(shop), run=upgraded, which=lambda n: n) == 0
-    assert "Frontend lint: the rules crissp brings, into the lint baseline of app/frontend" in capsys.readouterr().out
+    assert (
+        "Frontend lint: what a newer crissp brings, into the lint baseline of app/frontend" in capsys.readouterr().out
+    )
     held = lint_ratchet.load(shop)["app/frontend"]["files"]["src/old.js"]["rules"]
     assert held == {"no-nested-ternary": 1, "no-undef": 1} and lint_start.untaken(shop) == []
     again = Npm()
     assert lint_start.start(shop, env(shop), run=again, which=lambda n: n) == 0 and again.calls == []
     assert repair_baselines.fix_lint_baseline(shop) is None
+
+
+def test_an_upgrade_to_stricter_limits_takes_each_part_in_once_and_stays_green(shop, capsys, monkeypatch):
+    """E12-F1-06: crissp repair --yes after an upgrade to stricter limits takes the findings over them into each part
+    taken at looser ones (a baseline without a record: the limits before E12-F1-04), once, and records the new limits."""
+    (shop / "app/backend").mkdir(parents=True)
+    assert lint_start.start(shop, env(shop), run=Npm(), which=lambda n: n, shell=Shell()) == 0
+    for key in ("app/frontend", "app/admin", "app/backend"):
+        lint_ratchet.put(shop, key, "limits", None)  # written before E12-F1-04
+    assert lint_start.untaken(shop) == ["app/frontend", "app/admin", "app/backend"]
+    monkeypatch.setattr(repair_baselines, "brought_in", lambda root: True)
+    assert "the lint baseline of app/frontend, app/admin, app/backend was taken at looser limits" in (
+        repair_baselines.fix_lint_baseline(shop).what
+    )
+    upgraded = Npm(found={"src/old.js": ["max-depth"]})
+    assert lint_start.start(shop, env(shop), run=upgraded, which=lambda n: n, shell=Shell()) == 0
+    said = capsys.readouterr().out
+    assert "Backend lint: what a newer crissp brings, into the lint baseline of app/backend" in said
+    folders = lint_ratchet.load(shop)
+    assert folders["app/backend"]["limits"] == {"functions": NOW} and folders["app/admin"]["limits"] == {"files": NOW}
+    assert folders["app/frontend"]["files"]["src/old.js"]["rules"] == {"max-depth": 1}
+    assert lint_start.untaken(shop) == [] and repair_baselines.fix_lint_baseline(shop) is None
+    again = Shell()
+    assert lint_start.start(shop, env(shop), run=Npm(), which=lambda n: n, shell=again) == 0 and again.calls == []

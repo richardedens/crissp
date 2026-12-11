@@ -115,6 +115,9 @@ itself, to limits for readable code:
   `crissp/testsuite/lint-baseline.json`. A new function must be within the limits; an old one a change touches must get
   simpler, and a split that only moves the knot is refused (the git hook, judged per function). The baseline only
   shrinks. A part with nothing over the limits is written into `crissp/testsuite/clean-paths.json` and stays clean.
+  Each baseline records the limits it was taken at: when a newer crissp brings stricter ones, `crissp repair --yes`
+  and the first full run take in what is over them, once and as it is, so the upgrade stays green; a recorded limit
+  raised by hand is a loosened gate.
 - **Never silenced**: a disable comment, a `noqa` or a raised limit is refused like any loosened gate.
 - **Right the first time**: before an agent picks up work and before its first edit, crissp gives it the practices
   (design the shape first, small layered units, a test for each); at the end of every turn a function that grew over

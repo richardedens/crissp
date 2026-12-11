@@ -11,7 +11,6 @@
   "crissp/testsuite/lib/cluster_plan.py::main": 13,
   "crissp/testsuite/lib/collect.py::locate": 14,
   "crissp/testsuite/lib/complexity_parts.py::ratings": 11,
-  "crissp/testsuite/lib/frontend_lint.py::take_in": 11,
   "crissp/testsuite/lib/gate.py::changed_lines": 11,
   "crissp/testsuite/lib/gate.py::check": 11,
   "crissp/testsuite/lib/gate.py::main": 15,
@@ -47,7 +46,6 @@
   "crissp/testsuite/lib/repair.py::main": 14,
   "crissp/testsuite/lib/repair_agents.py::fix_pin": 11,
   "crissp/testsuite/lib/repair_agents.py::fix_vibe_pin": 15,
-  "crissp/testsuite/lib/ruff_hold.py::judge": 11,
   "crissp/testsuite/lib/run.py::main": 15,
   "crissp/testsuite/lib/serve.py::do_GET": 11,
   "crissp/testsuite/lib/sessionview.py::column": 14,
@@ -144,18 +142,36 @@
  "long_files": {
   "crissp/testsuite/lib/audit.py": 469,
   "crissp/testsuite/lib/collect.py": 482,
-  "crissp/testsuite/lib/gatekeep.py": 481,
+  "crissp/testsuite/lib/gatekeep.py": 454,
   "crissp/testsuite/lib/guards.py": 435,
   "crissp/testsuite/lib/measure.py": 472,
-  "crissp/testsuite/lib/quality.py": 417,
+  "crissp/testsuite/lib/quality.py": 402,
   "crissp/testsuite/lib/repair.py": 488,
   "crissp/testsuite/lib/sessionview.py": 473,
   "crissp/tool/server.py": 499,
   "src/crissp/cli.py": 448
  },
  "duplicated_lines": 0,
- "accepted": {
-  "reason": "E12-F1-04 (D-08 (1)): the limits became the stricter of the standard's and crissp's (complexity and cognitive 10, files 400); crissp's own code over them is held as it is and may only get simpler",
-  "on": "2026-12-11"
+ "limits": {
+  "branches": 12,
+  "ccn": 10,
+  "cognitive": 10,
+  "component_lines": 150,
+  "css_compound": 4,
+  "css_nesting": 3,
+  "css_specificity": 4,
+  "file_lines": 400,
+  "hooks": 5,
+  "jsx_depth": 5,
+  "locals": 15,
+  "nested_callbacks": 3,
+  "nesting": 3,
+  "nloc": 50,
+  "params": 4,
+  "positional": 4,
+  "props": 8,
+  "public_methods": 20,
+  "returns": 6,
+  "statements": 50
  }
 }

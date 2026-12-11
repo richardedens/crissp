@@ -18,7 +18,9 @@ ceiling (its cyclomatic or cognitive complexity) is red, named, whatever the bas
 The ratchet (crissp/testsuite/quality-baseline.json, written by this step, never by hand): a complex function that is
 new, or a complex function that got more complex, or more duplicated lines than the baseline, is a regression. Old code
 does not block: the baseline holds what was there. A green run lowers the baseline where the code got better, so the
-numbers only go down. The first run sets it.
+numbers only go down. The first run sets it. It records the limits it holds at (E12-F1-06): when crissp's are stricter,
+the first run takes in what is over them and was within the recorded ones, once, as it is (lib/quality_clean.py), and
+narrows the clean parts.
 
 Writes results/quality.json (for the dashboard's Code quality tile and the Complexity page, lib/quality_map.py), adds
 the run to the page's trend (results/quality-history.jsonl, lib/quality_trend.py) and prints what it found.
@@ -36,12 +38,14 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import baseline_limits  # E12-F1-06: the limits a baseline was taken at
 import canary
 import cognitive
 import limits
 import project
 import quality_map
 import quality_trend
+from quality_clean import TAKEN, keep_clean, taken_in  # E11-F2-02, E12-F1-06
 
 LIZARD = "lizard==1.26.1"  # complexity per function, many languages (MIT); pinned, run through uv
 COMPLEXITY = limits.CRISSP["ccn"].hard  # crissp's limit for one function (lib/limits.py)
@@ -396,47 +400,6 @@ def overdue(steps: list[dict], today: str, scores: dict[str, int]) -> list[str]:
     ]
 
 
-CLEAN = "crissp/testsuite/clean-paths.json"  # E11-F2-02: the parts with nothing over the limits; the list only grows
-
-
-def widest(paths) -> list[str]:
-    """The parts that are not inside another one of them."""
-    return sorted(p for p in set(paths) if not any(p.startswith(f"{q}/") for q in paths))
-
-
-def _over(measured: dict) -> list[tuple[str, str]]:
-    """Each function or file over the limits: (how it is named, its file)."""
-    return [(key, entry["file"]) for kind in RATCHETED for key, entry in measured.get(kind, {}).items()]
-
-
-def clean_parts(code: list[str], measured: dict) -> list[str]:
-    """The widest folders whose code has nothing over the limits."""
-    dirty = {file for _, file in _over(measured)}
-    folders = {str(p) for f in code for p in Path(f).parents if str(p) != "."}
-    return widest(d for d in folders if not any(f.startswith(f"{d}/") for f in dirty))
-
-
-def _not_clean(recorded: list[str], measured: dict) -> list[str]:
-    return [
-        f"{key} is in {part}, a clean part, and a clean part stays clean (an accepted reason does not take it): "
-        "simplify it"
-        for key, file in _over(measured)
-        for part in recorded
-        if file.startswith(f"{part}/")
-    ]
-
-
-def keep_clean(root: Path, code: list[str], measured: dict) -> tuple[list[str], list[str]]:
-    """What spoils a clean part, and the clean parts now (written when they grew)."""
-    path = root / CLEAN
-    recorded = json.loads(path.read_text())["clean"] if path.is_file() else []
-    spoiled = _not_clean(recorded, measured)
-    now = widest([*recorded, *clean_parts(code, measured)]) if not spoiled else recorded
-    if now != recorded:
-        path.write_text(json.dumps({"clean": now}, indent=1) + "\n")
-    return spoiled, now
-
-
 def _said(baseline: dict | None, keep: dict, new: list[str]) -> str:
     """What happened to the baseline, in words."""
     if baseline is None:
@@ -446,18 +409,29 @@ def _said(baseline: dict | None, keep: dict, new: list[str]) -> str:
     return "held" if keep == baseline else "the baseline went down"
 
 
+def _judged(measured: dict, baseline: dict | None, held: dict) -> tuple[list[str], dict | None, str]:
+    """The regressions, the baseline to keep (with the limits it holds at) and what happened to it, in words; at
+    stricter limits than the baseline's, what was within its own is taken in first (E12-F1-06)."""
+    hard = baseline_limits.hard_of(held)
+    taken = taken_in(baseline, _now(measured), hard)
+    regressions, keep = judge(measured, taken, held)
+    if regressions:
+        return regressions, baseline, "held"  # a red run never moves the baseline
+    said = TAKEN if taken != baseline else _said(baseline, keep, unheld(baseline, measured))
+    return [], {**keep, "limits": hard}, said
+
+
 def _ratchet(path: Path, measured: dict, held: dict, reason: str | None) -> tuple[list[str], str]:
     """Compare with the baseline (or take the numbers, with --accept) and write it when it moved."""
     baseline = json.loads(path.read_text()) if path.is_file() else None
     if reason:
-        keep, said, regressions = (
-            accepted(measured, reason, datetime.date.today().isoformat()),
-            f"accepted ({reason})",
-            [],
-        )
+        keep = {
+            **accepted(measured, reason, datetime.date.today().isoformat()),
+            "limits": baseline_limits.hard_of(held),
+        }
+        regressions, said = [], f"accepted ({reason})"
     else:
-        regressions, keep = judge(measured, baseline, held)
-        said = _said(baseline, keep, unheld(baseline, measured) if not regressions else [])
+        regressions, keep, said = _judged(measured, baseline, held)
     if keep != baseline:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(keep, indent=1) + "\n")

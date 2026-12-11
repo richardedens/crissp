@@ -4,7 +4,9 @@
         <folder>            the step's own (app/frontend), else here
         --react-compiler    the project uses the React Compiler, so the compiler's rules apply too (F-151)
         --baseline          write the folder's lint baseline from what is found now (lib/lint_ratchet.py, F-152)
-        --take-in           take the findings of the rules a newer crissp brings into the baseline, once (E11-F1-06)
+        --take-in           take the findings of the rules a newer crissp brings into the baseline, once (E11-F1-06),
+                            and of its limit rules when its limits are stricter than the baseline's record (E12-F1-06;
+                            a complete run does that too)
 
 The tools are crissp's, not the project's: frontend-lint/ (next to this lib) pins ESLint 9 and stylelint with their
 plugins at exact versions and holds their lockfile and configs. They are installed once per toolkit into crissp's cache
@@ -34,6 +36,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import baseline_limits  # E12-F1-06: the limit rules a take-in at stricter limits takes
 import lint_ratchet
 import sources
 
@@ -226,19 +229,8 @@ def main(
     linted = _linted(folder, env, "--react-compiler" in flags, run=run, which=which)
     if isinstance(linted, int):
         return linted
-    findings, problems, only = linted
     root = lint_ratchet.root_of(folder, env)
-    key = lint_ratchet.key_of(folder, root)
-    findings, wrong = without_exceptions(root, findings)
-    findings = judged_per_function(root, folder, findings)
-    folders = lint_ratchet.load(root)
-    target = Target(root, folder, key)
-    if "--baseline" in flags:
-        return write_baseline(target, folders, findings, problems + wrong)
-    if "--take-in" in flags:
-        return take_in(target, findings, problems + wrong)
-    verdict = Verdict(*lint_ratchet.judge(folder, findings, folders.get(key), complete=only is None))
-    return report(target, folders, verdict, problems + wrong)
+    return decided(Target(root, folder, lint_ratchet.key_of(folder, root)), flags, linted)
 
 
 def _linted(folder: Path, env: dict, compiler: bool, *, run, which) -> tuple[list[dict], list[str], set | None] | int:
@@ -293,34 +285,90 @@ class Verdict(NamedTuple):
     shrunk: dict | None
 
 
-def take_in(target: Target, findings: list[dict], problems: list[str]) -> int:
-    """E11-F1-06 (F-207): the findings of the rules a newer crissp brings, taken into the folder's baseline once, as
-    the files are now; every other finding must already be held."""
-    folders = lint_ratchet.load(target.root)
-    known = folders.get(target.key)
-    for p in problems:
-        print(f"frontend-lint: {p}")
+def decided(target: Target, flags: set[str], linted: tuple[list[dict], list[str], set | None]) -> int:
+    """What the lint found (its findings, problems and the staged files linted), written as the folder's baseline,
+    taken in (E11-F1-06; E12-F1-06: a complete run at stricter limits too), or judged by the ratchet."""
+    found, problems, only = linted
+    found, wrong = without_exceptions(target.root, found)
+    found = judged_per_function(target.root, target.folder, found)
+    folders, problems = lint_ratchet.load(target.root), problems + wrong
+    if "--baseline" in flags:
+        return write_baseline(target, folders, found, problems)
+    if "--take-in" in flags or (only is None and stricter_now(target, folders)):
+        return take_in(target, found, problems)
+    verdict = Verdict(*lint_ratchet.judge(target.folder, found, folders.get(target.key), complete=only is None))
+    return report(target, folders, verdict, problems)
+
+
+def stricter_now(target: Target, folders: dict) -> bool:
+    """E12-F1-06: the folder's files part was taken at looser limits than crissp's now."""
+    return lint_ratchet.limits_untaken(folders, target.key, "files", baseline_limits.held(target.root))
+
+
+def takeable(folders: dict, key: str, hard: dict[str, int]) -> Callable[[str], bool] | None:
+    """What a take-in takes: the rules a newer crissp brings that the baseline was written before (E11-F1-06), and the
+    limit rules when its limits are stricter than the record (E12-F1-06); None: nothing to take in."""
+    rules = set(lint_ratchet.untaken(folders, key))
+    limits = lint_ratchet.limits_untaken(folders, key, "files", hard)
+    if not rules and not limits:
+        return None
+    return lambda rule: rule in rules or (limits and baseline_limits.limit_rule(rule))
+
+
+def _cannot_take_in(target: Target, folders: dict, problems: list[str]) -> list[str]:
+    """Why nothing can be taken in now: the lint did not run whole, or there is no baseline to take into."""
     if problems:
-        print("frontend-lint: nothing taken in: the lint must run first")
-        return 1
+        return [*problems, "nothing taken in: the lint must run first"]
     if lint_ratchet.part(folders, target.key, "files") is None:
-        print(f"frontend-lint: {target.key} has no baseline yet: crissp lint --baseline writes it whole")
+        return [f"{target.key} has no baseline yet: crissp lint --baseline writes it whole"]
+    return []
+
+
+def take_in(target: Target, findings: list[dict], problems: list[str]) -> int:
+    """E11-F1-06 (F-207), E12-F1-06: the findings of the rules a newer crissp brings and of its stricter limits, taken
+    into the folder's baseline once, as the files are now; every other finding must already be held."""
+    folders = lint_ratchet.load(target.root)
+    refused = _cannot_take_in(target, folders, problems)
+    for line in refused:
+        print(f"frontend-lint: {line}")
+    if refused:
         return 1
-    new = [f for f in findings if f["rule"] in lint_ratchet.TAKEN_IN]
-    others, _, _ = lint_ratchet.judge(target.folder, [f for f in findings if f not in new], known, complete=False)
-    for f in others:
-        print(f"{f['file']}: {f['rule']} is no rule a newer crissp brings: fix it, it is not taken in ({f['why']})")
-    if others or not lint_ratchet.untaken(folders, target.key):
+    hard = baseline_limits.held(target.root)
+    takes = takeable(folders, target.key, hard)
+    new, others = _sorted_out(target, folders, findings, takes)
+    if others or takes is None:
         print(f"frontend-lint: nothing taken in for {target.key}")
         return 1
-    files = lint_ratchet.take_in(target.folder, new, known["files"])
-    lint_ratchet.put(target.root, target.key, "files", files)
-    lint_ratchet.put(target.root, target.key, "rules", sorted(lint_ratchet.TAKEN_IN))
+    added = _taken(target, folders[target.key]["files"], new, hard)
     print(
-        f"frontend-lint: {target.key} took in {len(new)} findings of the rules crissp brings, once; from now on they "
-        f"only go down (commit {lint_ratchet.BASELINE})"
+        f"frontend-lint: {target.key} took in {added} finding(s) of the rules crissp brings and its stricter limits, "
+        f"once; from now on they only go down (commit {lint_ratchet.BASELINE})"
     )
     return 0
+
+
+def _sorted_out(target: Target, folders: dict, findings: list[dict], takes) -> tuple[list[dict], list[dict]]:
+    """The findings a take-in takes, and the others that are not held (each said: they are fixed, never taken in)."""
+    new = [f for f in findings if takes and takes(f["rule"])]
+    rest = [f for f in findings if f not in new]
+    others, _, _ = lint_ratchet.judge(target.folder, rest, folders.get(target.key), False)
+    for f in others:
+        print(f"{f['file']}: {f['rule']} is no rule a newer crissp brings: fix it, it is not taken in ({f['why']})")
+    return new, others
+
+
+def _held(files: dict) -> int:
+    return sum(n for entry in files.values() for n in entry.get("rules", {}).values())
+
+
+def _taken(target: Target, files: dict, new: list[dict], hard: dict[str, int]) -> int:
+    """Write the take-in: the files part with the findings added, the rules and the limits it now holds at; how many
+    findings it holds more."""
+    taken = lint_ratchet.take_in(target.folder, new, files)
+    lint_ratchet.put(target.root, target.key, "files", taken)
+    lint_ratchet.put(target.root, target.key, "rules", sorted(lint_ratchet.TAKEN_IN))
+    lint_ratchet.record_limits(target.root, target.key, "files", hard)
+    return _held(taken) - _held(files)
 
 
 def write_baseline(target: Target, folders: dict, findings: list[dict], problems: list[str]) -> int:
@@ -339,6 +387,7 @@ def write_baseline(target: Target, folders: dict, findings: list[dict], problems
     files = lint_ratchet.baseline_of(folder, findings)["files"]
     lint_ratchet.put(root, key, "files", files)
     lint_ratchet.put(root, key, "rules", sorted(lint_ratchet.TAKEN_IN))  # E11-F1-06: what it was written with
+    lint_ratchet.record_limits(root, key, "files", baseline_limits.held(root))  # E12-F1-06: and at
     print(
         f"frontend-lint: baseline written for {key}: {len(findings)} findings in {len(files)} files. "
         f"Commit {lint_ratchet.BASELINE}; from now on they only go down, and a new or changed file is clean."

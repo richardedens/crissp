@@ -9,7 +9,12 @@ there are lib/lint_ratchet.py's, per file). judge: a function the baseline names
 more, or a function it does not name (a new one, a renamed one), is red. A file may change without its old knots
 blocking: lizard's ratchet (lib/quality.py) holds them from growing. A --complete run (every file, not the hook's staged
 ones) that is green with fewer shrinks the baseline; it never grows. Without a baseline every finding is red. start:
-the folder's baseline from what ruff finds now, once (refused when it has one: it only shrinks). Standard library only.
+the folder's baseline from what ruff finds now, once (refused when it has one: it only shrinks).
+
+E12-F1-06: the part records the limits it was taken at ("limits": {"functions": ...}; none: the limits before E12-F1-04). When
+crissp's limits are stricter (lib/baseline_limits.py), start (crissp repair --yes) and the first green --complete run
+take in the findings of the limit rules as they are, once, and record the new limits; the hook holds them until then.
+Standard library only.
 """
 
 import ast
@@ -17,8 +22,10 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import baseline_limits
 import canary
 import lint_ratchet
 
@@ -124,44 +131,125 @@ def function(found: list[dict], name: str, rules: dict[str, int], was: dict) -> 
     return blocking, kept
 
 
+def taking(known: dict | None, hard: dict[str, int]) -> bool:
+    """E12-F1-06: the folder's functions part was taken at looser limits than these: its limit rules' findings are
+    taken in, once. A folder without the part has none to take in (start writes it whole)."""
+    return lint_ratchet.limits_untaken({"": known or {}}, "", "functions", hard)
+
+
+def allowance(rules: dict[str, int], was: dict[str, int]) -> dict[str, int]:
+    """What a function holds after a take-in: the baseline's counts, and its limit rules' findings as they are now."""
+    return was | {r: max(n, was.get(r, 0)) for r, n in rules.items() if baseline_limits.limit_rule(r)}
+
+
+def with_taken(known: dict, found: list[dict]) -> dict:
+    """E12-F1-06: the folder's baseline with every function's limit rules' findings taken in, as they are now."""
+    held = known.get("functions") or {}
+    taken = {name: allowance(rules, held.get(name, {})) for name, rules in counts(found).items()}
+    return {**known, "functions": dict(sorted((held | {k: v for k, v in taken.items() if v}).items()))}
+
+
+def hold(found: list[dict], held: dict) -> tuple[list[dict], dict]:
+    """Every function's counts against what the baseline holds of it: what blocks, and what each keeps."""
+    blocking, kept = [], {}
+    for name, rules in counts(found).items():
+        more, mine = function(found, name, rules, held.get(name, {}))
+        blocking += more
+        if mine:
+            kept[name] = dict(sorted(mine.items()))
+    return blocking, kept
+
+
+def total(functions: dict[str, dict[str, int]]) -> int:
+    """How many findings the functions hold, every rule counted."""
+    return sum(n for rules in functions.values() for n in rules.values())
+
+
 def judge(found: list[dict], known: dict | None, complete: bool) -> tuple[list[dict], int, dict | None]:
     """What blocks (each with why), how many findings the baseline holds, and the shrunk baseline (None: as it is)."""
     held = (known or {}).get("functions")  # None: no baseline of functions yet, every finding blocks
-    blocking, kept = [], {}
-    for name, rules in counts(found).items():
-        more, mine = function(found, name, rules, (held or {}).get(name, {}))
-        blocking += more
-        kept |= {name: dict(sorted(mine.items()))} if mine else {}
-    allowed = sum(n for rules in kept.values() for n in rules.values())
+    blocking, kept = hold(found, held or {})
+    allowed = total(kept)
     if blocking or not complete or held is None:
         return blocking, allowed, None
     tighter = {"functions": dict(sorted(kept.items()))}
     return [], allowed, (tighter if tighter["functions"] != held else None)
 
 
+class Place(NamedTuple):
+    """The project, the folder's name in the lint baseline, and the limits that hold for it now."""
+
+    root: Path
+    name: str
+    hard: dict[str, int]
+
+
+def place(folder: Path, root: Path) -> Place:
+    return Place(root, lint_ratchet.key_of(folder, root), baseline_limits.held(root))
+
+
+UNTAKEN = "the findings over crissp's stricter limits are held until crissp repair --yes takes them in"
+
+
+def written(at: Place, functions: dict, take: bool) -> str:
+    """Write the functions part (and, after a take-in, the limits it holds at now); what to say."""
+    lint_ratchet.put(at.root, at.name, "functions", functions)
+    if not take:
+        return f"the baseline shrank ({lint_ratchet.BASELINE}: commit it)"
+    lint_ratchet.record_limits(at.root, at.name, "functions", at.hard)
+    return f"took in the findings over crissp's stricter limits, once ({lint_ratchet.BASELINE}: commit it)"
+
+
 def verdict(report: list[dict], folder: Path, root: Path, complete: bool) -> tuple[list[str], list[str]]:
-    """What blocks, as lines, and what to say besides; a shrunk baseline is written."""
-    folders = lint_ratchet.load(root)
-    name = lint_ratchet.key_of(folder, root)
-    blocking, allowed, tighter = judge(findings(report, folder), folders.get(name), complete)
+    """What blocks, as lines, and what to say besides; a shrunk or taken-in baseline is written. At stricter limits
+    than the folder's record, its limit rules' findings are held as they are (E12-F1-06), and a complete green run
+    writes them in."""
+    at, found = place(folder, root), findings(report, folder)
+    known = lint_ratchet.load(root).get(at.name)
+    take = taking(known, at.hard)
+    against = with_taken(known, found) if take else known
+    blocking, allowed, tighter = judge(found, against, complete)
+    write = tighter or (against if take and complete and not blocking else None)
     notes = [f"{allowed} finding(s) held by {lint_ratchet.BASELINE}"] if allowed else []
-    if tighter is not None:
-        lint_ratchet.put(root, name, "functions", tighter["functions"])
-        notes.append(f"the baseline shrank ({lint_ratchet.BASELINE}: commit it)")
     lines = [f"{b['file']}:{b['line']}:{b['col']}: {b['rule']} {b['message']} ({b['why']})" for b in blocking]
-    return lines, notes
+    return lines, notes + settled(at, write, take)
+
+
+def settled(at: Place, write: dict | None, take: bool) -> list[str]:
+    """What happened to the baseline: written (shrunk or taken in), held until the take-in, or nothing."""
+    if write is not None:
+        return [written(at, write["functions"], take)]
+    return [UNTAKEN] if take else []
+
+
+def whole(at: Place, found: list[dict]) -> int:
+    """The folder's baseline from what ruff finds now, at the limits that hold."""
+    functions = baseline_of(found)["functions"]
+    lint_ratchet.put(at.root, at.name, "functions", functions)
+    lint_ratchet.record_limits(at.root, at.name, "functions", at.hard)
+    print(
+        f"ruff: the lint baseline of {at.name} holds {total(functions)} finding(s) ({lint_ratchet.BASELINE}: commit it)"
+    )
+    return 0
 
 
 def start(report: list[dict], folder: Path, root: Path) -> int:
-    folders = lint_ratchet.load(root)
-    name = lint_ratchet.key_of(folder, root)
-    if lint_ratchet.part(folders, name, "functions") is not None:
-        print(f"ruff: {name} has its baseline already ({lint_ratchet.BASELINE}): it only shrinks")
+    """Write the folder's baseline once, or take in the limit rules' findings once at stricter limits."""
+    at, found = place(folder, root), findings(report, folder)
+    known = lint_ratchet.load(root).get(at.name)
+    if (known or {}).get("functions") is None:
+        return whole(at, found)
+    if not taking(known, at.hard):
+        print(f"ruff: {at.name} has its baseline already ({lint_ratchet.BASELINE}): it only shrinks")
         return 1
-    functions = baseline_of(findings(report, folder))["functions"]
-    lint_ratchet.put(root, name, "functions", functions)
-    held = sum(n for rules in functions.values() for n in rules.values())
-    print(f"ruff: the lint baseline of {name} holds {held} finding(s) ({lint_ratchet.BASELINE}: commit it)")
+    against = with_taken(known, found)
+    blocking, _, tighter = judge(found, against, complete=True)
+    for b in blocking:
+        print(f"{b['file']}:{b['line']}:{b['col']}: {b['rule']} is no limit rule: fix it ({b['why']})")
+    if blocking:
+        print(f"ruff: nothing taken in for {at.name}")
+        return 1
+    print(f"ruff: {at.name}: {written(at, (tighter or against)['functions'], take=True)}")
     return 0
 
 

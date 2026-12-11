@@ -12,6 +12,7 @@ from gitrepo import git
 from test_frontend_lint import Npm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import baseline_limits
 import frontend_lint
 import lint_ratchet
 
@@ -192,7 +193,7 @@ def test_the_rules_a_newer_crissp_brings_are_taken_into_a_baseline_once(shop, ca
     assert lint(shop, {**now, "src/clean.js": ["no-undef"]}, "--take-in") == 1  # only the new rules are taken in
     assert "no-undef is no rule a newer crissp brings" in capsys.readouterr().out
     assert lint(shop, now, "--take-in") == 0
-    assert "took in 2 findings of the rules crissp brings" in capsys.readouterr().out
+    assert "took in 2 finding(s) of the rules crissp brings" in capsys.readouterr().out
     assert lint_ratchet.untaken(lint_ratchet.load(shop), "app/frontend") == []
     assert lint(shop, now) == 0
     assert lint(shop, now, "--take-in") == 1  # once
@@ -229,3 +230,37 @@ def test_a_file_changed_since_its_entry_takes_nothing_in(shop):
         "src/a.css": {"sha256": lint_ratchet.digest(front / "src/a.css"), "rules": {"selector-max-id": 1}},
         "src/old.js": files["src/old.js"],
     }
+
+
+# E12-F1-06: a product upgrades to stricter limits without going red on old code
+
+NOW = baseline_limits.held(Path("/nowhere"))  # crissp's own: no suites.json there
+
+
+def test_a_fresh_baseline_records_the_limits_it_was_taken_at(shop):
+    assert lint(shop, OLD, "--baseline") == 0
+    assert lint_ratchet.load(shop)["app/frontend"]["limits"] == {"files": NOW}
+    assert lint_ratchet.limits_untaken(lint_ratchet.load(shop), "app/frontend", "files", NOW) is False
+
+
+def test_the_first_complete_run_at_stricter_limits_takes_in_the_limit_rules_findings_once(shop, capsys):
+    assert lint(shop, OLD, "--baseline") == 0
+    lint_ratchet.put(shop, "app/frontend", "limits", None)  # taken at the limits before E12-F1-04
+    now = {**OLD, "src/old.js": [*OLD["src/old.js"], "max-depth"], "src/a.css": ["block-no-empty", "max-nesting-depth"]}
+    assert lint(shop, {**now, "src/clean.js": ["no-undef"]}) == 1  # another rule is never taken in
+    assert "no-undef is no rule a newer crissp brings" in capsys.readouterr().out
+    assert "limits" not in lint_ratchet.load(shop)["app/frontend"]
+    assert lint(shop, now) == 0
+    assert "took in 2 finding(s) of the rules crissp brings and its stricter limits, once" in capsys.readouterr().out
+    entry = lint_ratchet.load(shop)["app/frontend"]
+    assert entry["limits"] == {"files": NOW} and entry["files"]["src/old.js"]["rules"]["max-depth"] == 1
+    more = {**now, "src/old.js": [*now["src/old.js"], "max-depth"]}
+    assert lint(shop, more) == 1  # taken in once: one more is red
+    assert "(2 of max-depth, the baseline allows 1)" in capsys.readouterr().out
+
+
+def test_the_record_of_one_part_leaves_the_other_parts_record_as_it_is(tmp_path):
+    lint_ratchet.record_limits(tmp_path, ".", "functions", {"ccn": 10})
+    lint_ratchet.record_limits(tmp_path, ".", "files", {"ccn": 12})
+    assert lint_ratchet.load(tmp_path)["."]["limits"] == {"functions": {"ccn": 10}, "files": {"ccn": 12}}
+    assert lint_ratchet.recorded_limits(lint_ratchet.load(tmp_path), "app", "files") is None

@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import baseline_limits
 import frontend_lint
 import lint_ratchet
 import project
@@ -74,7 +75,7 @@ class Writer(NamedTuple):
 
 def writers(root: Path, env: dict, tools: dict) -> list[Writer]:
     """Each lint step's writer: frontend_lint ("files"; tools run and which), or the ruff_check step itself
-    ("functions"; tools shell; it holds per function, so it has nothing to take in)."""
+    ("functions"; tools shell: its step with CRISSP_LINT_BASELINE writes or takes in, lib/ruff_hold.py start)."""
 
     def frontend(step: dict, args: list[str]) -> Callable[[str], int]:
         lint = partial(frontend_lint.main, env=env, run=tools["run"], which=tools["which"], cwd=root / step["dir"])
@@ -99,10 +100,18 @@ def pending(root: Path) -> list[str]:
 
 
 def untaken(root: Path) -> list[str]:
-    """E11-F1-06: the frontend folders whose baseline was written before the rules this crissp brings."""
-    have = lint_ratchet.load(root)
-    keys = [lint_ratchet.key_of(f, root) for _, _, f in lint_steps(root)]
-    return [key for key in keys if lint_ratchet.untaken(have, key)]
+    """E11-F1-06: the frontend folders whose baseline was written before the rules this crissp brings; E12-F1-06: and
+    the folders with a part taken at looser limits than crissp's now."""
+    have, hard = lint_ratchet.load(root), baseline_limits.held(root)
+    parts = [(f, "files") for _, _, f in lint_steps(root)] + [(f, "functions") for _, f in ruff_steps(root)]
+    keys = [(lint_ratchet.key_of(f, root), name) for f, name in parts]
+    return list(dict.fromkeys(key for key, name in keys if _takes_in(have, key, name, hard)))
+
+
+def _takes_in(folders: dict, key: str, part: str, hard: dict[str, int]) -> bool:
+    """A part a newer crissp brings something to: its rules (the files part), or stricter limits (either part)."""
+    rules = part == "files" and bool(lint_ratchet.untaken(folders, key))
+    return rules or lint_ratchet.limits_untaken(folders, key, part, hard)
 
 
 def shell(argv: list[str], cwd: Path, env: dict) -> int:
@@ -120,7 +129,7 @@ SAID = {
         "no baseline for {key} yet; crissp lint --baseline writes it once the lint can run",
     ),
     "--take-in": (
-        "the rules crissp brings, into the lint baseline of {key}",
+        "what a newer crissp brings, into the lint baseline of {key}",
         "nothing taken into {key} yet; crissp "
         "repair --yes takes the rules in once the lint can run and the rest is held",
     ),
@@ -128,15 +137,16 @@ SAID = {
 
 
 def action(root: Path, key: str, part: str, redo: bool) -> str | None:
-    """What a writer does now: --baseline (none yet, or redo), --take-in (written before the rules crissp brings),
-    or None. A redo takes the part out first."""
+    """What a writer does now: --baseline (none yet, or redo), --take-in (written before the rules crissp brings, or
+    taken at looser limits than crissp's now), or None. A redo takes the part and its record of the limits out first."""
     folders = lint_ratchet.load(root)
     if lint_ratchet.part(folders, key, part) is None:
         return "--baseline"
     if redo:
         lint_ratchet.put(root, key, part, None)
+        lint_ratchet.record_limits(root, key, part, None)
         return "--baseline"
-    return "--take-in" if part == "files" and lint_ratchet.untaken(folders, key) else None
+    return "--take-in" if _takes_in(folders, key, part, baseline_limits.held(root)) else None
 
 
 def start(root: Path, env: dict, redo: bool = False, **tools) -> int:

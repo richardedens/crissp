@@ -59,9 +59,10 @@ def main(argv: list[str], env: dict, run=frontend_lint.call, files=listed) -> in
     target = frontend_lint.Target(root, root, KEY)
     if argv:
         return frontend_lint.write_baseline(target, folders, findings, problems)
-    verdict = frontend_lint.Verdict(
-        *lint_ratchet.judge(root, findings, folders.get(KEY), complete=not env.get("CRISSP_STAGED"))
-    )
+    complete = not env.get("CRISSP_STAGED")
+    if complete and frontend_lint.stricter_now(target, folders):  # E12-F1-06: crissp's limits came down: take in once
+        return frontend_lint.take_in(target, findings, problems)
+    verdict = frontend_lint.Verdict(*lint_ratchet.judge(root, findings, folders.get(KEY), complete=complete))
     return frontend_lint.report(target, folders, verdict, problems)
 
 

@@ -174,7 +174,6 @@ def test_a_baseline_may_get_stricter_but_never_looser(tmp_path):
         and gatekeep.check(tmp_path, [(cover, up, None)]) != []
     )
     assert gatekeep.check(tmp_path, [(cover, b"[1]", higher)]) != []
-    assert gatekeep.numbers(["a", 1, [2.5]]) == {"/1": 1.0, "/2/0": 2.5}
     assert gatekeep.check(tmp_path, [(lint, old, old)]) == []  # nothing changed
 
 

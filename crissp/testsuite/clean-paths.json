@@ -6,5 +6,27 @@
   "crissp/testsuite/lib/pytest_plugin",
   "crissp/testsuite/lint",
   "crissp/uxsuite/web"
- ]
+ ],
+ "limits": {
+  "branches": 12,
+  "ccn": 10,
+  "cognitive": 10,
+  "component_lines": 150,
+  "css_compound": 4,
+  "css_nesting": 3,
+  "css_specificity": 4,
+  "file_lines": 400,
+  "hooks": 5,
+  "jsx_depth": 5,
+  "locals": 15,
+  "nested_callbacks": 3,
+  "nesting": 3,
+  "nloc": 50,
+  "params": 4,
+  "positional": 4,
+  "props": 8,
+  "public_methods": 20,
+  "returns": 6,
+  "statements": 50
+ }
 }

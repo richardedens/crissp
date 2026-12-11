@@ -4690,6 +4690,50 @@
     "test_python_lint.py",
     "test_quality.py"
    ]
+  },
+  {
+   "id": "E12-F1-06",
+   "title": "A product upgrades to stricter limits without going red on old code",
+   "problem": "E12-F1-04 made the limits stricter (complexity 10, 50 lines, 4 parameters, nesting 3, files 400). A product's baselines did not say which limits they were taken at, so after an upgrade its old functions were newly over the limits in its backend lint (ruff_hold), its quality ratchet (lizard, clean-paths.json) and its frontend lint, and it went red on code it did not touch (against E11-F1-06). crissp's own code had been taken in by hand.",
+   "fix": "Every baseline records the limits it was taken at (lib/baseline_limits.py: quality-baseline.json and clean-paths.json \"limits\", each lint-baseline.json folder per part; none recorded: the limits before E12-F1-04). When crissp's limits are stricter, crissp repair --yes (lint_start: a take-in for either part, the ruff_check step's start) and the first complete run (ruff_hold judge --complete, frontend_lint and own_lint, lib/quality.py with lib/quality_clean.py) take in what is over them once, as it is: the limit rules' findings, the functions and files within the recorded limits; the clean parts narrow; then the new limits are recorded. The hook holds the limit rules' findings until then (touch.py still judges each changed function). lib/baseline_moves.py (the baselines' judges, moved out of gatekeep.py) lets the commit gate pass a take-in only when the recorded limits came down; a recorded limit raised or dropped is a loosened gate. The frontend take-in now holds a rule's count as it is, not added to what was held. crissp's own three baselines record their limits; frontend_lint.py::main and ::take_in and ruff_hold.py::judge are under 10 now (12 and 11 before), gatekeep.py 481 -> 454 and quality.py 417 -> 402 code lines.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/baseline_limits.py",
+     "symbol": "def tightened("
+    },
+    {
+     "file": "crissp/testsuite/lib/baseline_moves.py",
+     "symbol": "def quality("
+    },
+    {
+     "file": "crissp/testsuite/lib/quality_clean.py",
+     "symbol": "def taken_in("
+    },
+    {
+     "file": "crissp/testsuite/lib/ruff_hold.py",
+     "symbol": "def taking("
+    },
+    {
+     "file": "crissp/testsuite/lib/frontend_lint.py",
+     "symbol": "def takeable("
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_start.py",
+     "symbol": "def _takes_in("
+    }
+   ],
+   "tests": [
+    "test_baseline_limits.py",
+    "test_baseline_moves.py",
+    "test_ruff_hold.py::test_the_first_complete_run_at_stricter_limits_takes_in_the_limit_rules_findings_once",
+    "test_ruff_hold.py::test_start_takes_in_once_at_stricter_limits_and_refuses_after",
+    "test_lint_ratchet.py::test_the_first_complete_run_at_stricter_limits_takes_in_the_limit_rules_findings_once",
+    "test_own_lint.py::test_crissp_s_own_files_take_in_its_stricter_limits_once_on_a_complete_run",
+    "test_lint_start.py::test_an_upgrade_to_stricter_limits_takes_each_part_in_once_and_stays_green",
+    "test_quality.py::test_an_upgrade_to_stricter_limits_takes_in_what_was_within_the_old_ones_once",
+    "test_quality.py::test_a_take_in_never_holds_what_was_over_the_old_limits_and_a_red_run_writes_nothing",
+    "test_package.py::test_a_product_upgrades_to_stricter_limits_and_stays_green"
+   ]
   }
  ],
  "gaps": [

@@ -76,6 +76,9 @@ def product(tmp_path: Path) -> Path:
         "canary.py",
         "workers.py",
         "gatekeep.py",
+        "baseline_moves.py",  # how each baseline may move, read by gatekeep.py (E12-F1-06)
+        "baseline_limits.py",
+        "quality_clean.py",  # quality.py's clean parts and take-in (E12-F1-06)
         "asked.py",
         "signed.py",
         "approvers.py",

@@ -10,8 +10,12 @@ from pathlib import Path
 
 LIB = Path(__file__).resolve().parents[1] / "lib"
 sys.path.insert(0, str(LIB))
+import baseline_limits
+import limits
 import lint_ratchet
 import ruff_hold
+
+NOW = baseline_limits.hard_of(limits.CRISSP)  # the limits a baseline written now records (E12-F1-06)
 
 SOURCE = '''"""A module."""
 
@@ -126,14 +130,15 @@ def test_start_writes_the_folders_baseline_once_and_judge_holds_it(tmp_path, mon
     assert run(["start", str(folder)], found, monkeypatch, tmp_path) == 0
     assert "ruff: the lint baseline of app/backend holds 1 finding(s)" in capsys.readouterr().out
     folders = lint_ratchet.load(tmp_path)
-    assert folders["app/backend"] == {"functions": {"shop.py::Shop.open": {"C901": 1}}}
+    assert folders["app/backend"] == {"functions": {"shop.py::Shop.open": {"C901": 1}}, "limits": {"functions": NOW}}
     assert run(["start", str(folder)], found, monkeypatch, tmp_path) == 1  # it only shrinks
     assert "has its baseline already" in capsys.readouterr().out
     assert run(["judge", str(folder), "--complete"], found, monkeypatch, tmp_path) == 0
     assert "ruff: clean; 1 finding(s) held by crissp/testsuite/lint-baseline.json" in capsys.readouterr().out
     assert run(["judge", str(folder), "--complete"], "[]", monkeypatch, tmp_path) == 0
     assert "the baseline shrank" in capsys.readouterr().out and lint_ratchet.load(tmp_path)["app/backend"] == {
-        "functions": {}
+        "functions": {},
+        "limits": {"functions": NOW},
     }
     assert run(["judge", str(folder)], found, monkeypatch, tmp_path) == 1
     said = capsys.readouterr().out.splitlines()
@@ -151,7 +156,7 @@ def test_the_functions_part_is_written_and_shrunk_next_to_the_files_part(tmp_pat
     found = json.dumps(report(folder, ("shop.py", "C901", 7)))
     assert run(["start", str(folder)], found, monkeypatch, tmp_path) == 0  # the files part is no functions baseline
     assert run(["judge", str(folder), "--complete"], "[]", monkeypatch, tmp_path) == 0
-    assert lint_ratchet.load(tmp_path)["app/backend"] == {"files": files, "functions": {}}
+    assert lint_ratchet.load(tmp_path)["app/backend"] == {"files": files, "functions": {}, "limits": {"functions": NOW}}
 
 
 def test_a_ruff_that_wrote_no_report_is_red_and_wrong_arguments_say_how(tmp_path, monkeypatch, capsys):
@@ -189,3 +194,68 @@ def test_a_missed_knot_turns_the_judgement_red(tmp_path, monkeypatch, capsys):
 def test_the_planted_knot_is_written_for_the_shell(capsys):
     assert ruff_hold.main(["knot"], {}) == 0
     assert capsys.readouterr().out == ruff_hold.canary.KNOTS["crissp-canary/knot.py"]
+
+
+# E12-F1-06: a product upgrades to stricter limits without going red on old code
+
+
+def upgraded(tmp_path: Path) -> Path:
+    """A folder whose baseline was written at the limits before E12-F1-04 (no record): route() was within them."""
+    folder = shop(tmp_path / "app/backend")
+    lint_ratchet.put(tmp_path, "app/backend", "functions", {"shop.py::Shop.open": {"PLR2004": 1}})
+    return folder
+
+
+OVER = (("shop.py", "PLR2004", 7), ("shop.py", "C901", 7), ("shop.py", "PLR0913", 7), ("shop.py", "PLR0917", 7))
+
+
+def test_the_first_complete_run_at_stricter_limits_takes_in_the_limit_rules_findings_once(
+    tmp_path, monkeypatch, capsys
+):
+    folder = upgraded(tmp_path)
+    assert run(["judge", str(folder), "--complete"], json.dumps(report(folder, *OVER)), monkeypatch, tmp_path) == 0
+    assert "took in the findings over crissp's stricter limits, once" in capsys.readouterr().out
+    entry = lint_ratchet.load(tmp_path)["app/backend"]
+    assert entry["functions"] == {"shop.py::Shop.open": {"C901": 1, "PLR0913": 1, "PLR0917": 1, "PLR2004": 1}}
+    assert entry["limits"] == {"functions": NOW}
+    grown = json.dumps(report(folder, *OVER, ("shop.py", "C901", 15)))  # now a new knot in tidy() is red
+    assert run(["judge", str(folder), "--complete"], grown, monkeypatch, tmp_path) == 1
+    assert "new: the baseline holds no C901 in tidy" in capsys.readouterr().out
+
+
+def test_a_take_in_never_takes_another_rule_and_writes_nothing_then(tmp_path, monkeypatch, capsys):
+    folder = upgraded(tmp_path)
+    other = json.dumps(report(folder, *OVER, ("shop.py", "PLR2004", 11)))
+    assert run(["judge", str(folder), "--complete"], other, monkeypatch, tmp_path) == 1
+    assert "2 of PLR2004 in Shop.open, the baseline holds 1" in capsys.readouterr().out
+    assert lint_ratchet.load(tmp_path)["app/backend"] == {"functions": {"shop.py::Shop.open": {"PLR2004": 1}}}
+
+
+def test_the_hook_holds_the_limit_rules_findings_until_the_take_in_and_writes_nothing(tmp_path, monkeypatch, capsys):
+    folder = upgraded(tmp_path)
+    assert run(["judge", str(folder)], json.dumps(report(folder, *OVER)), monkeypatch, tmp_path) == 0
+    assert "crissp repair --yes takes them in" in capsys.readouterr().out
+    assert lint_ratchet.load(tmp_path)["app/backend"] == {"functions": {"shop.py::Shop.open": {"PLR2004": 1}}}
+
+
+def test_start_takes_in_once_at_stricter_limits_and_refuses_after(tmp_path, monkeypatch, capsys):
+    folder = upgraded(tmp_path)
+    found = json.dumps(report(folder, *OVER))
+    assert run(["start", str(folder)], found, monkeypatch, tmp_path) == 0
+    assert "took in the findings over crissp's stricter limits, once" in capsys.readouterr().out
+    assert lint_ratchet.load(tmp_path)["app/backend"]["limits"] == {"functions": NOW}
+    assert run(["start", str(folder)], found, monkeypatch, tmp_path) == 1  # taken in: from now on it only shrinks
+    assert "has its baseline already" in capsys.readouterr().out
+    other = json.dumps(report(folder, *OVER, ("shop.py", "E501", 15)))
+    lint_ratchet.put(tmp_path, "app/backend", "limits", None)
+    assert run(["start", str(folder)], other, monkeypatch, tmp_path) == 1  # E501 is no limit rule: fix it first
+    assert "nothing taken in" in capsys.readouterr().out
+
+
+def test_a_baseline_at_the_limits_takes_nothing_in(tmp_path):
+    folder = shop(tmp_path)
+    known = {"functions": {}, "limits": {"functions": NOW}}
+    found = ruff_hold.findings(report(folder, ("shop.py", "C901", 7)), folder)
+    assert ruff_hold.taking(known, NOW) is False and ruff_hold.taking({"functions": {}}, NOW) is True
+    assert ruff_hold.taking(None, NOW) is False  # no baseline: it is written whole
+    assert len(ruff_hold.judge(found, known, complete=True)[0]) == 1
