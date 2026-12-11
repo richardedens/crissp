@@ -4245,6 +4245,157 @@
    "tests": [
     "test_audit.py::test_each_finding_is_said_with_what_to_do_about_it"
    ]
+  },
+  {
+   "id": "E11-F6-01",
+   "title": "The crissp tool complexity proposes the rewrite as an epic, features and PBIs",
+   "problem": "The quality step and the architecture map knew every function over crissp's limits and where it sits, but turning that into backlog work was left to whoever read them: no order, no target shape, no pinned behaviour asked for.",
+   "fix": "lib/rewrite.py reads results/quality.json (else quality.scores, nothing written) and results/architecture.json (else architecture.build); one epic Readable code, a feature per area (a route's screen or the folder), a PBI per function at 50, else 30, else 16, with its target shape by layer, the characterization tests first, the score before and after, and its callers and tests; features by endpoints and screens served, then debt; PBIs by score. Without write: true it only shows the proposal; with it, it writes through the backlog's own writers, reusing the open epic and its features, and skips a function a backlog item already names. The backlog's files and tools moved out of server.py into crissp/tool/backlog_files.py (server.py under 500 code lines; server.py::backlog 28 to under 10).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/rewrite.py",
+     "symbol": "tool"
+    },
+    {
+     "file": "crissp/testsuite/lib/rewrite.py",
+     "symbol": "propose"
+    },
+    {
+     "file": "crissp/testsuite/lib/rewrite.py",
+     "symbol": "write"
+    },
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "scores"
+    },
+    {
+     "file": "crissp/tool/server.py",
+     "symbol": "complexity"
+    },
+    {
+     "file": "crissp/tool/backlog_files.py",
+     "symbol": "TOOLS"
+    }
+   ],
+   "tests": [
+    "test_rewrite.py",
+    "test_crissp_tool.py::test_complexity_proposes_the_rewrite_and_writes_it_only_when_asked",
+    "test_crissp_tool.py::test_the_backlog_files_are_read_and_written_by_their_own_module_the_tool_answers_with"
+   ]
+  },
+  {
+   "id": "E11-F6-02",
+   "title": "Deadlines for the old knots that only move forward",
+   "problem": "The quality ratchet held the old knots from growing, but nothing made them go: no date by which a function had to be under a ceiling, and nothing kept such a date from slipping.",
+   "fix": "suites.json complexity.steps [{ceiling, by}] parsed by limits.steps (a ceiling at least the limits, a real date); quality.overdue names each function above the ceiling of the strictest step whose date has passed, and the step is red. gatekeep lets suites.json through without an approval only when nothing but complexity.steps changed and every step is still held by one as low and as early (limits.tightened); anything else is the product owner's. rewrite.deadlines names the passed and the next step in the tool.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/limits.py",
+     "symbol": "steps"
+    },
+    {
+     "file": "crissp/testsuite/lib/limits.py",
+     "symbol": "tightened"
+    },
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "overdue"
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "_deadlines"
+    },
+    {
+     "file": "crissp/testsuite/lib/rewrite.py",
+     "symbol": "deadlines"
+    }
+   ],
+   "tests": [
+    "test_limits.py::test_deadlines_are_steps_down_each_a_ceiling_by_a_date_in_their_order",
+    "test_limits.py::test_a_wrong_step_says_what",
+    "test_limits.py::test_a_step_may_only_come_down_or_forward",
+    "test_quality.py::test_a_deadline_past_its_date_is_red_while_a_function_is_above_its_ceiling",
+    "test_quality.py::test_cognitive_complexity_counts_against_a_deadline_too",
+    "test_gatekeep.py::test_a_deadline_may_come_down_or_forward_but_never_go_up_or_later",
+    "test_rewrite.py::test_the_tool_names_the_next_deadline_and_one_that_has_passed"
+   ]
+  },
+  {
+   "id": "E11-F5-02",
+   "title": "stage Build offers the next rewrite, and Plan the complexity tool",
+   "problem": "stage said nothing about the code over the limits: Build named neither the debt, its trend, the next rewrite nor the next deadline; Plan did not offer the complexity tool for functions no PBI covers.",
+   "fix": "rewrite.stage_lines reads the quality baseline (never measures): the debt, its trend from the baseline's git history, the next open PBI of the Readable code epic, the deadlines, and the candidates no item names yet. stages.state asks it once; build and plan add the lines; the Plan prompt says to call complexity and write only after the product owner's yes. stages.py imports it plainly (no importlib, its old noqa gone).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/rewrite.py",
+     "symbol": "stage_lines"
+    },
+    {
+     "file": "crissp/testsuite/lib/stages.py",
+     "symbol": "build"
+    },
+    {
+     "file": "crissp/testsuite/lib/stages.py",
+     "symbol": "plan"
+    }
+   ],
+   "tests": [
+    "test_stages.py::test_build_names_the_debt_its_trend_the_next_rewrite_and_the_next_deadline",
+    "test_stages.py::test_without_debt_or_history_build_says_no_more_than_it_knows",
+    "test_stages.py::test_plan_offers_the_complexity_tool_for_the_knots_with_no_pbi_yet"
+   ]
+  },
+  {
+   "id": "E11-F8-02",
+   "title": "The testsuite's Python below the limits",
+   "problem": "crissp's own testsuite had 26 functions above complexity 15 (activity.py::session 48, workers.py::step_state 47, gate.py::check 44, collect.py::main 43 ...) and more above cognitive 15: the code an agent finds hardest to change safely.",
+   "fix": "One commit per function, biggest first, each pinned by tests before the split, split by responsibility (reading, deciding, writing apart; tables instead of if/else chains), the score in the commit message. Where a file would have grown, the parts that do one job moved out: lib/advice.py (measure's recommendations) and lib/audit_report.py (a scan's report as it is read). The quality baseline went from 30 to 6 complex functions; ruff's held findings from 113 to 95.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/activity.py",
+     "symbol": "session"
+    },
+    {
+     "file": "crissp/testsuite/lib/workers.py",
+     "symbol": "step_state"
+    },
+    {
+     "file": "crissp/testsuite/lib/gate.py",
+     "symbol": "check"
+    },
+    {
+     "file": "crissp/testsuite/lib/collect.py",
+     "symbol": "main"
+    },
+    {
+     "file": "crissp/testsuite/lib/check.py",
+     "symbol": "changed"
+    },
+    {
+     "file": "crissp/testsuite/lib/advice.py",
+     "symbol": "recommendations"
+    },
+    {
+     "file": "crissp/testsuite/lib/audit_report.py",
+     "symbol": "render"
+    }
+   ],
+   "tests": [
+    "test_activity.py",
+    "test_workers.py",
+    "test_vibesessions.py",
+    "test_sessionview.py",
+    "test_gate.py",
+    "test_collect.py",
+    "test_check_scripts.py",
+    "test_project.py",
+    "test_measure.py",
+    "test_audit.py",
+    "test_cluster_plan.py",
+    "test_run.py",
+    "test_impact.py",
+    "test_repair.py"
+   ]
   }
  ],
  "gaps": [
