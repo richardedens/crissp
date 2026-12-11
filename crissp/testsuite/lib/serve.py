@@ -208,7 +208,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 def server(
-    port: int, root: Path | None = None, suite: Path = SUITE, rebuild=None, ux=None, look: Path = LOOK
+    port: int, root: Path | None = None, *, suite: Path = SUITE, rebuild=None, ux=None, look: Path = LOOK
 ) -> http.server.ThreadingHTTPServer:
     """The server, not started yet, for the project at root (default: CRISSP_ROOT or the current directory). suite: where
     the dashboard page is (the engine's); ux: the UX suite's handler (by default the project's own, when it has one)."""

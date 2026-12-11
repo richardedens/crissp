@@ -183,7 +183,7 @@ class FakeUx:
 def _serve(world, ux):
     root, engine, look = world
     calls = []
-    httpd = sv.server(0, root, engine, _builder(root, calls), ux=ux, look=look)
+    httpd = sv.server(0, root, suite=engine, rebuild=_builder(root, calls), ux=ux, look=look)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd, f"http://127.0.0.1:{httpd.server_address[1]}", calls
 
