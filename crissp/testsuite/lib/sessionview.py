@@ -456,21 +456,22 @@ def page(title: str, body: str) -> str:
     )
 
 
+LEAD = {"auto": ["loaded at start"], "never": ["never read"]}  # what a way-of-working file's line starts with
+
+
+def _way_line(f: str, read: int, written: int) -> str:
+    """One way-of-working file: loaded at start, read or never, and how often it was read and written."""
+    state = "auto" if f in AUTO else ("read" if read else "never")
+    parts = LEAD.get(state, []) + ([f"read {read}×"] if read else []) + ([f"written {written}×"] if written else [])
+    return f'<li class="{state}"><code>{html.escape(f)}</code><span>{", ".join(parts)}</span></li>'
+
+
 def way_of_working(s: dict, repo: Path) -> str:
     out = []
     for f in WAY_OF_WORKING:
         if not (repo / f).is_file():
             continue
-        read, written = s["read"][f], s["changed"][f]
-        parts = (
-            (["loaded at start"] if f in AUTO else [])
-            + ([f"read {read}×"] if read else [])
-            + ([f"written {written}×"] if written else [])
-        )
-        state = "auto" if f in AUTO else ("read" if read else "never")
-        if state == "never":
-            parts.insert(0, "never read")
-        out.append(f'<li class="{state}"><code>{html.escape(f)}</code><span>{", ".join(parts)}</span></li>')
+        out.append(_way_line(f, s["read"][f], s["changed"][f]))
     return "".join(out)
 
 
