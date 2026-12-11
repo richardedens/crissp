@@ -291,3 +291,21 @@ def test_packed_turns_then_the_journal_in_order(tmp_path):
     (folder / "journal" / "0000000000000001.jsonl").write_text("")
     seen = vs.read(folder, vs.sv.Repo(repo))
     assert seen["history"] == 9 and seen["main"] == {"tool": "bash", "kind": "run", "text": "", "since": None}
+
+
+def test_a_subagent_that_did_nothing_yet_is_listed_without_a_step(tmp_path):
+    repo, home = tmp_path / "repo", tmp_path / "vibe-home"
+    repo.mkdir()
+    session(home, "p", repo, [said("go", 1)], NOW - 5)
+    session(home, "c", repo, [], NOW - 5, parent_session_id="p", end_time="2026-11-28T10:05:00+00:00")
+    session(home, "c2", repo, [], NOW - 5, parent_session_id="someone-else")
+    (agent,) = vs.sessions(repo, home, NOW)[0]["agents"]
+    assert agent == {
+        "name": "agent",
+        "type": "subagent",
+        "running": False,
+        "tool": "",
+        "kind": "",
+        "text": "",
+        "since": None,
+    }

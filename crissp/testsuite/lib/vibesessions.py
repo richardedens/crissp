@@ -232,47 +232,59 @@ def _json_args(text: str | None) -> dict:
     return given if isinstance(given, dict) else {}
 
 
+def _metas(base: Path) -> dict[Path, dict]:
+    """Every session folder with a meta.json that can be read, by its folder."""
+    folders = sorted(base.iterdir()) if base.is_dir() else []
+    return {d: m for d in folders if isinstance(m := _json(d / "meta.json"), dict)}
+
+
+def _agents(parent: dict, metas: dict[Path, dict], repo: sv.Repo) -> list[dict]:
+    """The subagents of a session (their meta.json names it as parent), running first, each with its latest step."""
+    idle = {"tool": "", "kind": "", "text": "", "since": None}
+    agents = [
+        {
+            "name": cm.get("title") or "agent",
+            "type": cm.get("agent") or "subagent",
+            "running": not cm.get("end_time"),
+            **(read(child, repo)["main"] or idle),
+        }
+        for child, cm in metas.items()
+        if cm.get("parent_session_id") == parent.get("session_id")
+    ]
+    return sorted(agents, key=lambda a: not a["running"])
+
+
+def _recent_main(d: Path, meta: dict, root: Path, now: float) -> bool:
+    """A main session (no subagent) of this repository, written in the last half hour."""
+    return not meta.get("parent_session_id") and belongs(meta, root) and now - updated(d) <= WINDOW_S
+
+
+def _listed(d: Path, meta: dict, *, agents: list[dict], seen: dict, now: float) -> dict:
+    """One session in the Activity page's shape."""
+    last = updated(d)
+    return {
+        "id": meta.get("session_id") or d.name,
+        "source": "vibe",
+        "title": sv.mask(meta.get("title") or ""),
+        "history": seen["history"],
+        "long": seen["history"] > measure.LONG,
+        "prompt": sv.mask(seen["prompts"][-1][:300]) if seen["prompts"] else "",
+        "busy": now - last < QUIET_S,
+        "updated": last,
+        "main": seen["main"],
+        "agents": agents,
+        "earlier": 0,
+        "images": seen["images"],
+        "whole": seen["whole"],
+        "budget": measure.budget(seen["images"], seen["whole"]),
+    }
+
+
 def sessions(root: Path, home: Path, now: float) -> list[dict]:
     """This repository's Vibe sessions written in the last half hour, in the Activity page's shape."""
-    base = folder(home)
-    metas = {
-        d: m for d in (sorted(base.iterdir()) if base.is_dir() else []) if isinstance(m := _json(d / "meta.json"), dict)
-    }
-    repo = sv.Repo(root)
-    out = []
-    for d, meta in metas.items():
-        if meta.get("parent_session_id") or not belongs(meta, root) or now - updated(d) > WINDOW_S:
-            continue
-        seen = read(d, repo)
-        agents = []
-        for child, cm in metas.items():
-            if cm.get("parent_session_id") == meta.get("session_id"):
-                agents.append(
-                    {
-                        "name": cm.get("title") or "agent",
-                        "type": cm.get("agent") or "subagent",
-                        "running": not cm.get("end_time"),
-                        **(read(child, repo)["main"] or {"tool": "", "kind": "", "text": "", "since": None}),
-                    }
-                )
-        agents.sort(key=lambda a: not a["running"])
-        last = updated(d)
-        out.append(
-            {
-                "id": meta.get("session_id") or d.name,
-                "source": "vibe",
-                "title": sv.mask(meta.get("title") or ""),
-                "history": seen["history"],
-                "long": seen["history"] > measure.LONG,
-                "prompt": sv.mask(seen["prompts"][-1][:300]) if seen["prompts"] else "",
-                "busy": now - last < QUIET_S,
-                "updated": last,
-                "main": seen["main"],
-                "agents": agents,
-                "earlier": 0,
-                "images": seen["images"],
-                "whole": seen["whole"],
-                "budget": measure.budget(seen["images"], seen["whole"]),
-            }
-        )
-    return out
+    metas, repo = _metas(folder(home)), sv.Repo(root)
+    return [
+        _listed(d, meta, agents=_agents(meta, metas, repo), seen=read(d, repo), now=now)
+        for d, meta in metas.items()
+        if _recent_main(d, meta, root, now)
+    ]
