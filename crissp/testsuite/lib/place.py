@@ -46,6 +46,24 @@ def answer(port: int) -> tuple[str | None, str]:
     return str(stamp.get("root") or "?"), str(stamp.get("crissp") or "")
 
 
+def _own(p: int, by: str, running: str | None, note: str) -> tuple[int, str, str]:
+    """This project's dashboard on port p: `same`, reuse it (with the note of the ports passed on the way); F-170:
+    `older` when another crissp than the running one started it."""
+    if running and by != running:
+        return (
+            p,
+            "older",
+            f"This project's dashboard on port {p} runs crissp {by or 'from before 0.2.3'}, not {running}",
+        )
+    return p, "same", note
+
+
+def _held_by(p: int, found: str) -> str:
+    """The note for a port another project's dashboard holds (only the asked port can set it: a program that is no
+    dashboard there is `taken`, and past it the note is set already)."""
+    return f"Port {p} serves the dashboard of {found if found != '?' else 'a project that does not say which'}"
+
+
 def place(root: Path, port: int, running: str | None = None) -> tuple[int, str, str]:
     """(port, state, note) for this project's dashboard, starting at the asked port. F-170: running is the crissp that
     asks (CRISSP_VERSION); this project's dashboard started by another crissp is `older`, to be restarted."""
@@ -54,18 +72,11 @@ def place(root: Path, port: int, running: str | None = None) -> tuple[int, str, 
         found, by = answer(p)
         if found is None:
             return p, "free", note
-        if found == mine and running and by != running:
-            return (
-                p,
-                "older",
-                f"This project's dashboard on port {p} runs crissp {by or 'from before 0.2.3'}, not {running}",
-            )
         if found == mine:
-            return p, "same", note
+            return _own(p, by, running, note)
         if found == "" and p == port:
             return p, "taken", ""
-        if found and not note:
-            note = f"Port {p} serves the dashboard of {found if found != '?' else 'a project that does not say which'}"
+        note = note or _held_by(p, found)
     return port, "taken", note
 
 

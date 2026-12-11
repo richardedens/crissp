@@ -108,6 +108,8 @@ def test_further_on_other_programs_and_dashboards_are_passed_by_and_the_first_no
     assert place.place(tmp_path, 9000) == (9003, "free", "Port 9000 serves the dashboard of /a")
     answers[9003] = str(tmp_path.resolve())  # this project's own dashboard further on: reused
     assert place.place(tmp_path, 9000) == (9003, "same", "Port 9000 serves the dashboard of /a")
+    answers[9000] = "?"  # E11-F8-02: a dashboard that does not say whose it is, named so
+    assert place.place(tmp_path, 9000)[2] == "Port 9000 serves the dashboard of a project that does not say which"
 
 
 def test_this_projects_dashboard_started_by_another_crissp_is_restarted(tmp_path):
