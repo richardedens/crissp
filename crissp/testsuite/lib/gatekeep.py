@@ -268,6 +268,20 @@ def since(root: Path, base: str) -> list[tuple[str, bytes | None, bytes | None]]
     return [(n, _blob(root, f"{base}:{n}"), _blob(root, f"HEAD:{n}")) for n in names]
 
 
+def working(root: Path) -> list[tuple[str, bytes | None, bytes | None]]:
+    """E11-F4-05: every change not committed yet, untracked files too: (file, in HEAD, now)."""
+    listed = (
+        _git(root, "diff", "HEAD", "--name-only", "-z", "--no-renames"),
+        _git(root, "ls-files", "--others", "--exclude-standard", "-z"),
+    )
+    names = [n for done in listed if done.returncode == 0 for n in done.stdout.decode(errors="replace").split("\0")]
+    return [(n, _blob(root, f"HEAD:{n}"), _now(root / n)) for n in dict.fromkeys(names) if n]
+
+
+def _now(path: Path) -> bytes | None:
+    return path.read_bytes() if path.is_file() else None
+
+
 # --- crissp's own writes: crissp init and crissp repair ---
 
 SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__"}

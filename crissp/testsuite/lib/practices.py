@@ -1,7 +1,9 @@
 """The building practices, put in front of the agent when it starts to write (E11-F4-03), not only refused after.
 
-    crissp practices --claude <event>     Claude Code's hooks (.claude/settings.json): session_start, prompt, post_tool
-    crissp practices --vibe <event>       Mistral Vibe's hooks (.vibe/hooks.toml): session_start, pre_agent, post_tool
+    crissp practices --claude <event>     Claude Code's hooks (.claude/settings.json): session_start, prompt, post_tool,
+                                          stop
+    crissp practices --vibe <event>       Mistral Vibe's hooks (.vibe/hooks.toml): session_start, pre_agent, post_tool,
+                                          post_agent
 
 The hook's payload comes on stdin, as the agent sends it; the answer goes to stdout in the agent's own format (nothing:
 nothing to add). What it adds:
@@ -10,7 +12,9 @@ nothing to add). What it adds:
   work (a PBI id, "crissp: help me with build"); any other prompt costs nothing;
 - post_tool: the crissp item tool moving a PBI to doing gets the same; the first file of a kind in a session (Python,
   React, script, CSS) gets that kind's card and the scores of the file's functions over the limits; once per kind per
-  session (crissp/testsuite/results/practices/<session>.json).
+  session (crissp/testsuite/results/practices/<session>.json);
+- stop (Claude Code) or post_agent (Vibe), E11-F4-05: a function the turn made new over the limits, or grew, sends the
+  turn back with the refusal and how to split it (decision block, Vibe's deny: a retry); once, never for old debt.
 A project adds its own practices to a card in crissp/practices/<kind>.md; crissp's own are never removed. Everything
 crissp cannot read is left to the agent: exit 0, nothing said.
 """
@@ -22,6 +26,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gatekeep
 import guards
 import limits
 import project
@@ -133,18 +138,31 @@ def first_of_kind(payload: dict, root: Path, lizard) -> tuple[str, str] | None:
     return "context", "\n".join([kind_card(root, kind), *found, *([SPLIT] if found else [])])[:BUDGET]
 
 
+def turn(payload: dict, root: Path, lizard) -> tuple[str, str] | None:
+    """E11-F4-05: the end of a turn (Claude Code's Stop, Vibe's post_agent): the per-function judgement (lib/touch.py)
+    on what is not committed yet; a new or grown knot sends the turn back, once (then the commit hook holds the line)."""
+    if payload.get("stop_hook_active"):
+        return None
+    refused = touch.check(root, gatekeep.working(root), lizard)
+    return ("refuse", "\n".join(refused)) if refused else None
+
+
 HANDLERS = {
     "session_start": start,
     "prompt": pickup,
     "pre_agent": pickup,
     "post_tool": first_of_kind,
+    "stop": turn,
+    "post_agent": turn,
 }
 AGENTS = ("--claude", "--vibe")
 
 
 def say(agent: str, payload: dict, found: tuple[str, str]) -> dict:
     """The answer in the agent's own format."""
-    _, text = found
+    kind, text = found
+    if kind == "refuse":
+        return {"decision": "deny" if agent == "--vibe" else "block", "reason": text}
     if agent == "--vibe":
         return {"hook_specific_output": {"additional_context": text}}
     return {
@@ -182,6 +200,8 @@ CLAUDE_EVENTS = {
     "SessionStart": ("session_start", None),
     "UserPromptSubmit": ("prompt", None),
     "PostToolUse": ("post_tool", "Read|Write|Edit|MultiEdit|mcp__crissp__item"),
+    "Stop": ("stop", None),
+    "SubagentStop": ("stop", None),
 }
 
 

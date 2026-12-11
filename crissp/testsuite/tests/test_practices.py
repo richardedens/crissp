@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from gitrepo import git
 from lizard_kit import python_lizard
 
 LIB = Path(__file__).resolve().parents[1] / "lib"
@@ -162,3 +163,44 @@ def test_vibe_gets_the_same_in_its_own_format(repo):
     assert said == {"hook_specific_output": {"additional_context": practices.card(repo)}}
     picked = hook(repo, "vibe", "pre_agent", {"hook_event_name": "pre_agent", "prompt": "build E11-F4-04"})
     assert "shape" in picked["hook_specific_output"]["additional_context"]
+
+
+SMALL = "def knot(a):\n    if a:\n        return 1\n    return 0\n"
+
+
+def committed(repo):
+    git(repo, "init", "-q")
+    (repo / "app/orders.py").write_text(SMALL)
+    (repo / "app/old.py").write_text(KNOT.replace("knot", "legacy"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "first")
+    return repo
+
+
+def test_a_turn_that_grew_a_function_is_sent_back_with_how_to_split_it(repo):
+    """E11-F4-05: Claude Code's Stop hook (and Vibe's post_agent, E11-F4-04): the per-function judgement (lib/touch.py)
+    on what the session changed and did not commit; a new or grown knot sends the turn back, once."""
+    committed(repo)
+    (repo / "app/orders.py").write_text(KNOT)
+    said = hook(repo, "claude", "stop", {"hook_event_name": "Stop", "stop_hook_active": False})
+    assert said["decision"] == "block"
+    assert "app/orders.py::knot was within the limits and now is not" in said["reason"]
+    assert practices.touch.ADVICE in said["reason"]  # how to split it
+    again = {"hook_event_name": "Stop", "stop_hook_active": True}  # the retried turn: the commit hook holds the line
+    assert hook(repo, "claude", "stop", again) is None
+    vibe = hook(repo, "vibe", "post_agent", {"hook_event_name": "post_agent"})
+    assert vibe["decision"] == "deny" and "app/orders.py::knot" in vibe["reason"]
+
+
+def test_a_turn_that_leaves_old_debt_alone_goes_through(repo):
+    committed(repo)
+    (repo / "app/notes.md").write_text("words\n")
+    (repo / "app/orders.py").write_text(SMALL + "\n\ndef other(b):\n    return b\n")
+    assert hook(repo, "claude", "stop", {"hook_event_name": "Stop"}) is None
+    assert hook(repo, "claude", "stop", {"hook_event_name": "SubagentStop"}) is None
+
+
+def test_claude_code_checks_each_turn_and_each_agent_s_turn():
+    hooks = practices.claude_settings({}, "crissp guard")["hooks"]
+    for name in ("Stop", "SubagentStop"):
+        assert hooks[name][0]["hooks"][0]["command"] == "crissp practices --claude stop", name

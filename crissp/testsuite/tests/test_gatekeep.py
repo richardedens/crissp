@@ -550,3 +550,21 @@ def test_another_platforms_key_is_added_next_to_the_ones_trusted(tmp_path):
     assert gatekeep.baseline(root, baseline_of(root), gatekeep.gate_files(root), TRUST, out=out) == 0
     assert gatekeep.trusted(root) == [("Forge", other), TRUST]
     assert gatekeep.approvals(root)[0]["via"] == "DevOS (signed baseline)"
+
+
+def test_working_is_every_change_not_committed_yet_untracked_files_too(tmp_path):
+    """E11-F4-05: what a turn changed, for the per-function judgement at its end: (file, in HEAD, now)."""
+    git(tmp_path, "init", "-q")
+    (tmp_path / "kept.py").write_text("a = 1\n")
+    (tmp_path / "gone.py").write_text("b = 1\n")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "first")
+    (tmp_path / "kept.py").write_text("a = 2\n")
+    (tmp_path / "gone.py").unlink()
+    (tmp_path / "new.py").write_text("c = 1\n")
+    assert sorted(gatekeep.working(tmp_path)) == [
+        ("gone.py", b"b = 1\n", None),
+        ("kept.py", b"a = 1\n", b"a = 2\n"),
+        ("new.py", None, b"c = 1\n"),
+    ]
+    assert gatekeep.working(tmp_path / "nowhere") == []
