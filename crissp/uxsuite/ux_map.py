@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -164,83 +165,111 @@ def _tests(suite: Suite, conf: dict) -> tuple[list[dict], list[str]]:
     return out, skipped
 
 
-def build(suite: Suite, conf: dict) -> dict:
-    """Merge the crawl, the test screenshots and the walks into results/map/screens.json, and return it."""
-    screens: dict[str, dict] = {}
+class _Screens:
+    """The screens found so far, by key, each with how it was found and by which walk."""
 
-    def screen(path: str) -> dict:
+    def __init__(self) -> None:
+        self.by_key: dict[str, dict] = {}
+
+    def found(self, path: str, how: str, walk: str = "") -> dict:
         k = screen_key(path)
-        return screens.setdefault(
-            k,
-            {
-                "key": k,
-                "title": "",
-                "area": area(k),
-                "found_by": [],
-                "tests": [],
-                "walks": [],
-                "linked_from": [],
-                "shots": [],
-                "errors": [],
-            },
-        )
-
-    def found(s: dict, how: str, walk: str = "") -> None:
+        s = self.by_key.setdefault(k, _new_screen(k))
         if how not in s["found_by"]:
             s["found_by"].append(how)
         if walk and walk not in s["walks"]:
             s["walks"].append(walk)
+        return s
 
+
+def _new_screen(k: str) -> dict:
+    return {
+        "key": k,
+        "title": "",
+        "area": area(k),
+        "found_by": [],
+        "tests": [],
+        "walks": [],
+        "linked_from": [],
+        "shots": [],
+        "errors": [],
+    }
+
+
+def _shot(device: str, url: str, source: str, title: str) -> dict:
+    return {"device": device, "url": url, "source": source, "title": title}
+
+
+def _crawled(screens: _Screens, pg: dict) -> None:
+    """A page the crawl opened: the page that links to it, and its shot or why it did not open."""
+    s = screens.found(pg["path"], "crawl")
+    s["title"] = s["title"] or pg.get("title", "")
+    parent = screen_key(pg["from"]) if pg.get("from") else None
+    if parent and parent != s["key"] and parent not in s["linked_from"]:
+        s["linked_from"].append(parent)
+    if pg.get("error"):
+        s["errors"].append(pg["error"])
+    elif pg.get("file"):
+        s["shots"].append(_shot(pg["device"], f"/ux/results/map/crawl/{pg['file']}", "crawl", pg.get("title", "")))
+
+
+def _tested(screens: _Screens, t: dict) -> None:
+    """A screenshot the project's own E2E tests took, with the test that took it."""
+    s = screens.found(t["path"], "test")
+    s["title"] = s["title"] or t["title"]
+    if t["test"] and t["test"] not in s["tests"]:
+        s["tests"].append(t["test"])
+    s["shots"].append(_shot(t["device"], t["url"], "test", t["title"]))
+
+
+def _walked(screens: _Screens, suite: Suite, w: dict) -> None:
+    """The pages a walk goes to, and the screens its shots show (where a shot was taken, else the walk's first page)."""
+    gotos = _gotos(w)
+    for p in gotos:
+        screens.found(p, "walk", w["id"])
+    for sh in ux_team.shots(suite, w["id"]):
+        if sh["url"] and (sh.get("at") or gotos):
+            s = screens.found(sh.get("at") or gotos[0], "walk", w["id"])
+            s["title"] = s["title"] or sh["title"]
+            s["shots"].append(_shot(sh["device"], sh["url"], "walk", sh["title"]))
+
+
+def _unreached(s: dict, errors: list[str], crawled: bool) -> list[str]:
+    if errors:
+        return [f"{REACH[1]} ({errors[0]})"]
+    return [REACH[0]] if crawled and "crawl" not in s["found_by"] else []
+
+
+def _gaps(s: dict, errors: list[str], crawled: bool) -> list[str]:
+    """What is missing for a screen: the crawl could not open it or no link reaches it, and no walk looks at it."""
+    return _unreached(s, errors, crawled) + ([] if s["walks"] else ["no walk looks at it"])
+
+
+def _finished(screens: _Screens, crawled: bool) -> list[dict]:
+    """Every screen in the order of its key, its sources in a fixed order, a title, and its gaps."""
+    out = []
+    for k in sorted(screens.by_key):
+        s = screens.by_key[k]
+        s["found_by"] = [x for x in SOURCES if x in s["found_by"]]
+        s["title"] = s["title"] or k
+        s["gaps"] = _gaps(s, s.pop("errors"), crawled)
+        out.append(s)
+    return out
+
+
+def build(suite: Suite, conf: dict) -> dict:
+    """Merge the crawl, the test screenshots and the walks into results/map/screens.json, and return it."""
+    screens = _Screens()
     pages = _json(suite.results / "map" / "crawl" / "crawl.json")
     crawled = isinstance(pages, list)
     for pg in pages if crawled else []:
-        s = screen(pg["path"])
-        found(s, "crawl")
-        s["title"] = s["title"] or pg.get("title", "")
-        if pg.get("from") and screen_key(pg["from"]) != s["key"] and screen_key(pg["from"]) not in s["linked_from"]:
-            s["linked_from"].append(screen_key(pg["from"]))
-        if pg.get("error"):
-            s["errors"].append(pg["error"])
-        elif pg.get("file"):
-            s["shots"].append(
-                {
-                    "device": pg["device"],
-                    "url": f"/ux/results/map/crawl/{pg['file']}",
-                    "source": "crawl",
-                    "title": pg.get("title", ""),
-                }
-            )
+        _crawled(screens, pg)
     shots, skipped = _tests(suite, conf)
     for t in shots:
-        s = screen(t["path"])
-        found(s, "test")
-        s["title"] = s["title"] or t["title"]
-        if t["test"] and t["test"] not in s["tests"]:
-            s["tests"].append(t["test"])
-        s["shots"].append({"device": t["device"], "url": t["url"], "source": "test", "title": t["title"]})
+        _tested(screens, t)
     for w in conf["walks"].values():
-        gotos = _gotos(w)
-        for p in gotos:
-            found(screen(p), "walk", w["id"])
-        for sh in ux_team.shots(suite, w["id"]):
-            if sh["url"] and (sh.get("at") or gotos):
-                s = screen(sh.get("at") or gotos[0])
-                found(s, "walk", w["id"])
-                s["title"] = s["title"] or sh["title"]
-                s["shots"].append({"device": sh["device"], "url": sh["url"], "source": "walk", "title": sh["title"]})
-    out = []
-    for k in sorted(screens):
-        s = screens.pop(k)
-        s["found_by"] = [x for x in SOURCES if x in s["found_by"]]
-        s["title"] = s["title"] or k
-        errors = s.pop("errors")
-        s["gaps"] = (
-            [f"{REACH[1]} ({errors[0]})"] if errors else [REACH[0]] if crawled and "crawl" not in s["found_by"] else []
-        ) + ([] if s["walks"] else ["no walk looks at it"])
-        out.append(s)
-    areas: dict[str, int] = {}
-    for s in out:
-        areas[s["area"]] = areas.get(s["area"], 0) + 1
+        _walked(screens, suite, w)
+    out = _finished(screens, crawled)
+    areas = Counter(s["area"] for s in out)
     m = {
         "at": ux_team.now(),
         "url": conf["url"],
