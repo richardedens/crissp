@@ -1,7 +1,7 @@
 """The UX suite in the framework's one local server (crissp/testsuite/lib/serve.py loads this file and hands it every
 request under /ux): its page, what the team did and does, and the product owner's verdicts and requests.
 
-    GET  /ux/                      the page (web/index.html, ux.js, ux.css; the shared look comes from /look/)
+    GET  /ux/                      the page (web/index.html, its ux*.js and ux.css; the shared look comes from /look/)
     GET  /ux/api/state             everything the page shows: the product, the team, every walk with its screenshots,
                                    rounds and designs (with the verdict that holds and the PBI of an approved one), the
                                    queue and what the team does now

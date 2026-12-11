@@ -134,6 +134,6 @@ the previous or next item, and `s` sends the verdict up: to the advice's screen,
 | `ux_verdicts.py`, `ux_backlog.py` | the product owner's verdicts, and an approved design as a PBI |
 | `api.py` | the suite under `/ux` in the framework's server (`crissp/testsuite/lib/serve.py`) |
 | `cli.py` | what `crissp/ux.sh` calls |
-| `web/` | the page (`index.html`, `ux.js`, `ux.css`); the look is `crissp/look/` |
+| `web/` | the page (`index.html`, `ux.css`, and its scripts: `ux-core.js` and `ux-parts.js` shared, one `ux-<tab>.js` per tab, `ux-actions.js` and `ux-verdict.js` for the clicks, `ux.js` starts it); the look is `crissp/look/` |
 | `tests/` | the suite's own tests, run with the framework's tools at 100% lines and branches |
 | `results/` | what the suite makes: `shots/`, `map/`, `discovery/product/d<n>/`, `rounds/<walk>/r<n>/`, `proposals/<walk>/v<n>/`, `queue.jsonl`, `decisions.jsonl` — never in git |

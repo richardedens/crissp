@@ -3,6 +3,7 @@ own), and writes only from its own page. A real HTTP server on 127.0.0.1, an exa
 
 import http.server
 import json
+import re
 import sys
 import threading
 import time
@@ -79,7 +80,9 @@ def test_the_page_is_served_in_the_shared_look(site):
     assert code == 200 and headers["Content-Type"].startswith("text/html") and "Content-Security-Policy" not in headers
     assert "../../look/look.css" in page and "../../look/look.js" in page and "../../look/water.js" in page
     assert 'data-current="ux"></nav>' in page and 'id="theme"' in page and "http" not in page.replace("http-equiv", "")
-    for name, kind in (("ux.js", "text/javascript"), ("ux.css", "text/css")):
+    scripts = re.findall(r'<script src="(ux[\w-]*\.js)"></script>', page)  # the page's own, one per tab (E11-F8-01)
+    assert scripts[0] == "ux-core.js" and scripts[-1] == "ux.js" and "ux-review.js" in scripts
+    for name, kind in [*((s, "text/javascript") for s in scripts), ("ux.css", "text/css")]:
         code, headers, body = get(base + "/ux/" + name)
         assert code == 200 and headers["Content-Type"].startswith(kind) and b"http" not in body
     assert get(base + "/ux/../api.py")[0] == 404 and get(base + "/ux/nothing.js")[0] == 404
