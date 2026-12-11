@@ -96,7 +96,7 @@ Depends    E11-F1-02, E11-F1-03, E11-F2-02, F-207
 Why        Legacy code can neither block a one-line fix nor grow: new functions meet the limits, touched legacy
            functions leave simpler, a clean part stays clean
 
-### E11-F2-01 · The hook judges each changed function, staged against HEAD               [doing] [L]
+### E11-F2-01 · The hook judges each changed function, staged against HEAD               [review] [L]
 Why        Linting a touched file in full refuses every one-line fix in a file with debt, which pushes agents to silence
            the lint; not linting lets the debt grow
 What       lib/touch.py: the staged diff; lizard and lib/cognitive on the staged version and on HEAD of each changed
