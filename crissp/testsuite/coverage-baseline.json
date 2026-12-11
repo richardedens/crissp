@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "7acfb561f5d2987f310193f56cfd95ec2f8856cc",
+ "commit": "e27025e0a11da92b3f5f678add0c46eea09ebcfb",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -266,6 +266,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/repair_kit.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/repair_standards.py": {
      "branch": 100.0,
      "line": 100.0
     },
