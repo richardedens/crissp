@@ -2,6 +2,44 @@
 
 What changed in C.R.I.S.S.P., newest first. One entry per version (the version is in `VERSION`).
 
+## 0.2.8 — 2026-12-11
+
+Readable code, enforced (E11): crissp's limits for readable code are now held by the tools, in every product and in
+crissp itself, and the old debt is made visible and turned into work.
+
+- **The limits are lint rules (E11-F1).** A backend's lint now has ruff's complexity rules on top of the project's own
+  configuration (complexity, cognitive complexity, length, nesting, parameters, returns), with thresholds no ruff
+  configuration can loosen; the frontend lint has ESLint's and stylelint's (complexity, function length, parameters,
+  nesting, specificity). What a project already had is held per function in `crissp/testsuite/lint-baseline.json`:
+  upgrading never blocks on old code, a new or grown knot does, and the baseline only shrinks.
+- **The commit hook judges each changed function (E11-F2).** A new function must be within the limits; an old one
+  over them that a change touches must get simpler, and a split that only moves the knot is refused. With
+  `"on_touch": "strict"` in suites.json a touched function must be within the limits. A part with nothing over the
+  limits is written into `crissp/testsuite/clean-paths.json` and stays clean.
+- **Never silenced (E11-F3).** A disable comment for a complexity rule (ESLint's, lizard's, a noqa) is refused like
+  any other suppression, and every complexity check proves itself each run on a planted knot: ruff, lizard and ESLint
+  must catch it, or the lint is red.
+- **Right the first time (E11-F4).** The framework and every agent's rules say how: design the shape before the first
+  line, small layered testable units. crissp tells the agent when it picks up work and before its first edit (Claude
+  Code and Mistral Vibe hooks, written by `crissp init` and `crissp repair --yes`), and at the end of every turn it
+  sends a grown knot back to the agent to split before you see it.
+- **The Complexity page (E11-F5).** `crissp dashboard` has `/complexity`, like SonarQube: the gate, a rating per
+  part, the distribution and its trend, the functions over the limits with their tests and the backlog item that takes
+  them, a treemap and the clean parts. Stage Build names the debt, its trend and the next rewrite.
+- **The crissp tool `complexity` (E11-F6).** It proposes the rewrite as an epic, a feature per area and a PBI per
+  function, worst felt first, each with its target shape and the tests to pin first; it writes them only when you say
+  so. Deadlines (`complexity.steps` in suites.json: a ceiling by a date) make the old knots go; a deadline may come
+  sooner or lower without an approval, never later or higher.
+- **The Architecture page (E11-F7).** `/architecture` draws how the frontend and the backend work together, read
+  from the code and the tests: the layers, the screens and the endpoints they call, the tests on each part, and what
+  has none; rebuilt once per commit.
+- **crissp itself meets its limits (E11-F8).** No function in crissp is over them any more (41 were), no file is over
+  500 lines, and the whole engine is a clean part.
+- **The agents' guard refuses what it cannot judge (F-211).** A command with `~$(…)` crashed the guard, and Claude Code
+  runs a call whose hook crashed. The guard now reads it, and refuses any call it cannot judge.
+- **Smaller fixes.** A Vibe session without an id no longer lists every other session as its agents on the Activity
+  page (F-208); the audit says what a listed finding without a fix is about instead of "fixed in " (F-210).
+
 ## 0.2.7 — 2026-12-10
 
 Two things a project upgrading to 0.2.6 ran into.
