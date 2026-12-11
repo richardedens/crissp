@@ -63,8 +63,6 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from collections.abc import Callable
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import gatekeep  # F-176: what repair writes into the gates is crissp's own
@@ -76,12 +74,8 @@ import pin  # F-170: the one pin; a pin only moves up
 import practices  # E11-F4-03: the practices hooks next to the agents' guard
 import upgrade  # F-145: the steps a newer crissp brings, shared with crissp init
 import vibe  # F-26: Vibe's trusted folders, shared with crissp init
+from repair_kit import ENGINE, SUITES, TEMPLATE, Repair, brought_in, is_engine, python_of, read, write
 
-ENGINE = (
-    Path(__file__).resolve().parents[2]
-)  # the engine: crissp/ in the framework's checkout, crissp/engine/ installed
-TEMPLATE = ENGINE / "template"
-SUITES = Path("crissp/testsuite/suites.json")
 TEAM = Path("crissp/uxsuite/team.json")
 CHANGES = Path("crissp/testsuite/changes.json")
 DEPLOY = "crissp/deploy/deploy.json"
@@ -118,32 +112,6 @@ OLD_INTRO = (
 STAGES = "## The six stages"
 BEFORE = "## Working with the product owner"
 OLD_TOOL = re.compile(r"`crissp/tool`,(\s+)registered(\s+)in `\.mcp\.json`")
-
-
-@dataclass
-class Repair:
-    key: str
-    what: str
-    do: Callable[[], None]
-    moves: list = field(default_factory=list)
-
-
-def read(path: Path) -> dict | None:
-    """A JSON object from the file; None when it is missing, broken or not an object (then it is not repaired)."""
-    try:
-        data = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def write(path: Path, data: dict) -> None:
-    path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
-
-
-def is_engine(root: Path) -> bool:
-    """The framework's own repository: its crissp/ is the engine, whose uxsuite holds code by design."""
-    return (root / "crissp").resolve() == ENGINE.resolve()
 
 
 def stack_url(root: Path) -> str:
@@ -290,16 +258,6 @@ def fix_agents(root: Path) -> Repair | None:
         f"{', '.join(writes)}: not this crissp's (the first moves for an agent, the crissp skill) → this crissp's",
         do,
     )
-
-
-def brought_in(root: Path) -> bool:
-    """A project of its own with a crissp/ folder (the framework's repository keeps its engine there by design)."""
-    return (root / "crissp").is_dir() and not is_engine(root)
-
-
-def python_of(root: Path) -> str:
-    """F-173: the project's Python for a template's {{PYTHON}}: its own, else the newest (guards.PYTHON)."""
-    return guards.python(root) or guards.PYTHON
 
 
 def fix_missing(root: Path) -> Repair | None:

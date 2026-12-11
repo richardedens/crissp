@@ -11,6 +11,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "crissp" / "testsuite" / "lib"))
 import repair
+import repair_kit
 
 OLD_STEPS = [
     {"key": "unit", "label": "Unit tests", "dir": ".", "run": "covered tests", "gate": True, "sources": ["src"]},
@@ -217,7 +218,7 @@ def test_the_team_s_and_the_rules_files_are_the_ux_suite_s_own(old):
 
 
 def test_the_frameworks_own_repository_keeps_its_engine_in_crissp_uxsuite(tmp_path, monkeypatch):
-    monkeypatch.setattr(repair, "ENGINE", tmp_path / "eng" / "crissp")
+    monkeypatch.setattr(repair_kit, "ENGINE", tmp_path / "eng" / "crissp")
     write(tmp_path / "eng/crissp/uxsuite/ux_team.py", "")
     write(tmp_path / "eng/crissp/uxsuite/team.json", json.dumps({"url": "http://127.0.0.1:8766"}))
     assert repair.find(tmp_path / "eng") == []
@@ -565,7 +566,7 @@ def test_without_git_the_hook_file_is_made_and_nothing_is_turned_on(tmp_path):
 
 def test_the_frameworks_own_checkout_gets_the_hook_turned_on_only(tmp_path, monkeypatch):
     """crissp's own repository commits its .githooks/pre-commit; repair only sets core.hooksPath there."""
-    monkeypatch.setattr(repair, "ENGINE", tmp_path / "eng" / "crissp")
+    monkeypatch.setattr(repair_kit, "ENGINE", tmp_path / "eng" / "crissp")
     write(tmp_path / "eng/crissp/uxsuite/ux_team.py", "")
     git(tmp_path / "eng", "init", "-q")
     (fix,) = repair.find(tmp_path / "eng")
@@ -623,7 +624,7 @@ def test_a_vibe_config_in_git_is_said(tmp_path):
 
 def test_the_frameworks_own_checkout_gets_a_vibe_config_for_its_own_server(tmp_path, monkeypatch):
     """F-100: in the framework's checkout Vibe starts the checkout's server, with the Python that repairs."""
-    monkeypatch.setattr(repair, "ENGINE", tmp_path / "eng" / "crissp")
+    monkeypatch.setattr(repair_kit, "ENGINE", tmp_path / "eng" / "crissp")
     write(tmp_path / "eng/crissp/tool/server.py", "")
     fix = next(r for r in repair.find(tmp_path / "eng") if r.key == "vibe")
     fix.do()
