@@ -226,6 +226,16 @@ def test_a_session_becomes_columns_with_agents_findings_and_decisions(tmp_path):
     assert (s["agents"], s["F"], s["D"]) == (2, 1, 2) and s["first"] == "2026-10-23T08:58:00Z"
 
 
+def test_the_summary_adds_up_the_columns(tmp_path):
+    """E11-F8-02: what summary() did before it was split, pinned: the span of the columns' times, the steps per kind,
+    and the tokens of the main session and every agent together."""
+    repo = _repo(tmp_path)
+    s = sv.summary(_session(tmp_path, repo), repo)
+    assert (s["id"], s["first"], s["last"]) == ("s1", "2026-10-23T08:58:00Z", "2026-10-23T10:00:00Z")
+    assert s["kinds"] == Counter({"change": 3, "read": 2, "run": 1, "ask": 1, "other": 1})
+    assert s["tokens"] == Counter() and s["total"] == 0 and len(s["turns"]) == 3
+
+
 def test_a_session_without_subagents_or_cwd(tmp_path):
     path = tmp_path / "s.jsonl"
     _write(path, [_user("hi", ts=None), {"type": "summary"}])

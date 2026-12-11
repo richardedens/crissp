@@ -353,23 +353,33 @@ def when(ts: str | None) -> str:
         return ""
 
 
-def summary(path: Path, repo_root: Path) -> dict:
-    repo = Repo(repo_root, session_root(path))
-    turns = parse(path, repo)
-    acts = [a for t in turns for a in t["acts"]]
+def _files(acts: list[dict], kind: str) -> Counter:
+    """How often each file was read (kind "read") or changed ("change")."""
+    return Counter(f for a in acts if a["kind"] == kind for f in a["files"])
+
+
+def _tokens(turn: dict) -> Counter:
+    """A column's tokens: the main session's and every agent's it started."""
+    return turn["tokens"] + sum((a["tokens"] for a in turn["agents"]), Counter())
+
+
+def _span(turns: list[dict]) -> dict:
     stamps = [t["ts"] for t in turns if t["ts"]]
+    return {"first": min(stamps, default=None), "last": max(stamps, default=None)}
+
+
+def summary(path: Path, repo_root: Path) -> dict:
+    turns = parse(path, Repo(repo_root, session_root(path)))
+    acts = [a for t in turns for a in t["acts"]]
     return {
         "id": path.stem,
         "turns": turns,
-        "first": min(stamps, default=None),
-        "last": max(stamps, default=None),
+        **_span(turns),
         "kinds": Counter(a["kind"] for a in acts),
-        "read": Counter(f for a in acts if a["kind"] == "read" for f in a["files"]),
-        "changed": Counter(f for a in acts if a["kind"] == "change" for f in a["files"]),
-        "agents": sum(len(t["agents"]) for t in turns),
-        "F": sum(len(t["F"]) for t in turns),
-        "D": sum(len(t["D"]) for t in turns),
-        "tokens": sum((t["tokens"] + sum((a["tokens"] for a in t["agents"]), Counter()) for t in turns), Counter()),
+        "read": _files(acts, "read"),
+        "changed": _files(acts, "change"),
+        **{count: sum(len(t[count]) for t in turns) for count in ("agents", "F", "D")},
+        "tokens": sum((_tokens(t) for t in turns), Counter()),
         "total": sum(t["total"] for t in turns),
     }
 
