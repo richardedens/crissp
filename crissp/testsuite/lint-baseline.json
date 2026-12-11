@@ -52,9 +52,6 @@
     }
    },
    "functions": {
-    "crissp/testsuite/lib/activity.py::session": {
-     "PLR0914": 1
-    },
     "crissp/testsuite/lib/approvers.py::_same_question": {
      "PLR0917": 1
     },
@@ -236,15 +233,10 @@
     "crissp/testsuite/lib/tripwire.py::run": {
      "PLR0917": 1
     },
-    "crissp/testsuite/lib/vibesessions.py::read": {
-     "C901": 1,
-     "PLR0912": 1
-    },
     "crissp/testsuite/lib/workers.py::state": {
      "PLR0917": 1
     },
     "crissp/testsuite/lib/workers.py::step_state": {
-     "PLR0914": 1,
      "PLR0917": 1
     },
     "crissp/testsuite/package_tests/test_cli.py::test_a_guards_options_pass_through": {
