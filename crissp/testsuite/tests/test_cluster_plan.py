@@ -314,23 +314,25 @@ def test_the_plan_names_every_step_and_no_secret():
 
 
 def test_without_terraform_the_plan_says_it_is_skipped_and_what_happens_instead():
-    text = cp.render_plan(GOOD, CONFIG, "0.1.0", "a" * 40, "/k/config", terraform=False)
+    text = cp.render_plan(GOOD, CONFIG, version="0.1.0", commit="a" * 40, kubeconfig="/k/config", terraform=False)
     assert "skipped: terraform not installed" in text
     assert "namespace shop (created if missing)" in text
     assert "pull secret registry-credentials must already be in namespace shop" in text
     copied = cp.render_plan(
         GOOD,
         cfg(pullSecret={"name": "pull", "sourceNamespace": "shared"}),
-        "0.1.0",
-        "a" * 40,
-        "/k/config",
+        version="0.1.0",
+        commit="a" * 40,
+        kubeconfig="/k/config",
         terraform=False,
     )
     assert "pull secret pull (copied from namespace shared when missing)" in copied
 
 
 def test_the_plan_shows_the_stops_and_says_nothing_will_change():
-    text = cp.render_plan({**GOOD, "DB_PASSWORD": ""}, CONFIG, "0.1.0", "a" * 40, kubeconfig=None, terraform=True)
+    text = cp.render_plan(
+        {**GOOD, "DB_PASSWORD": ""}, CONFIG, version="0.1.0", commit="a" * 40, kubeconfig=None, terraform=True
+    )
     assert "DB_PASSWORD is empty in .env.production" in text
     assert "no kubeconfig found: set KUBECONFIG or cluster.kubeconfig in deploy.json" in text
     assert "Not deploying: nothing in the registry or the cluster is changed." in text
@@ -501,7 +503,9 @@ def test_deploy_sh_rolls_out_every_part_it_built():
 
 
 def test_without_a_commit_the_plan_stops_and_shows_no_broken_tag():
-    text = cp.render_plan(GOOD, CONFIG, "0.1.0", "(no commit yet)", "/k/config", terraform=True)
+    text = cp.render_plan(
+        GOOD, CONFIG, version="0.1.0", commit="(no commit yet)", kubeconfig="/k/config", terraform=True
+    )
     assert "no commit to deploy: commit first (the image tag carries the commit)" in text
     assert "(no comm" not in text.replace("(no commit yet)", "") and "<commit>" in text
 
@@ -520,5 +524,7 @@ def test_an_empty_chart_domain_or_repository_stops_it_by_name():
 
 
 def test_an_incomplete_image_setting_is_said_in_the_plan():
-    text = cp.render_plan(GOOD, cfg(image={"parts": {"backend": "."}}), "0.1.0", "a" * 40, "/k", terraform=True)
+    text = cp.render_plan(
+        GOOD, cfg(image={"parts": {"backend": "."}}), version="0.1.0", commit="a" * 40, kubeconfig="/k", terraform=True
+    )
     assert "(no images: cluster.image is incomplete)" in text

@@ -249,58 +249,51 @@ def find_kubeconfig(root: Path, environ: dict[str, str], config: dict) -> Path |
     return next((Path(c) for c in candidates if c and Path(c).is_file()), None)
 
 
-def render_plan(
-    env: dict[str, str] | None, config: dict, version: str, commit: str, kubeconfig: str | None, terraform: bool
-) -> str:
-    c = _c(config)
-    ns, release, ctx = c.get("namespace", "?"), c.get("release", "?"), c.get("kubeContext", "?")
-    committed = not commit_stops(commit)
-    tag = image_version(version, commit) if committed else f"{version}-<commit>"
-    lines = [
-        (
-            f"Cluster deploy of {config.get('product', release)} {version} (commit {commit[:8] if committed else commit}) "
-            f"to context {ctx}, "
-            f"namespace {ns}"
-        ),
-        "",
-        "Steps, after the release gate:",
-    ]
-    pull = c.get("pullSecret", {})
-    if terraform:
-        lines += [
-            (
-                f"  terraform plan in {c.get('terraform')} (namespace {ns}, pull secret {pull.get('name')}, "
-                "default-deny NetworkPolicy, ResourceQuota, LimitRange; private variables file)"
-            ),
-            "  your yes (y/N), then:",
-            "  terraform apply of exactly that plan",
-        ]
-    else:
-        lines += [
-            f"  skipped: terraform not installed ({c.get('terraform')} is not applied)",
-            "  your yes (y/N), then:",
-        ]
-    try:
-        for _, image, folder in images(config, tag):
-            lines.append(
-                f"  docker buildx build --platform {c['image'].get('platform', 'linux/amd64')} --push -t "
-                f"{image} {folder}"
-            )
-    except KeyError:
-        lines.append("  (no images: cluster.image is incomplete)")
+def _terraform_steps(c: dict, terraform: bool) -> list[str]:
+    """The cluster side first: terraform's plan and apply, or why it is skipped; the product owner's yes between."""
     if not terraform:
-        lines.append(f"  namespace {ns} (created if missing)")
-        if pull.get("sourceNamespace"):
-            lines.append(
-                f"  pull secret {pull.get('name')} (copied from namespace {pull['sourceNamespace']} when missing)"
-            )
-        else:
-            lines.append(
-                f"  pull secret {pull.get('name')} must already be in namespace {ns} (or set "
-                "cluster.pullSecret.sourceNamespace, or install terraform)"
-            )
+        return [f"  skipped: terraform not installed ({c.get('terraform')} is not applied)", "  your yes (y/N), then:"]
+    pull = c.get("pullSecret", {})
+    return [
+        (
+            f"  terraform plan in {c.get('terraform')} (namespace {c.get('namespace', '?')}, pull secret "
+            f"{pull.get('name')}, default-deny NetworkPolicy, ResourceQuota, LimitRange; private variables file)"
+        ),
+        "  your yes (y/N), then:",
+        "  terraform apply of exactly that plan",
+    ]
+
+
+def _build_steps(config: dict, tag: str) -> list[str]:
+    """One docker build and push per part, or that the image settings are incomplete."""
+    c = _c(config)
+    try:
+        return [
+            f"  docker buildx build --platform {c['image'].get('platform', 'linux/amd64')} --push -t {image} {folder}"
+            for _, image, folder in images(config, tag)
+        ]
+    except KeyError:
+        return ["  (no images: cluster.image is incomplete)"]
+
+
+def _namespace_steps(c: dict) -> list[str]:
+    """Without terraform: the namespace the deploy makes, and where the pull secret comes from."""
+    ns, pull = c.get("namespace", "?"), c.get("pullSecret", {})
+    if pull.get("sourceNamespace"):
+        secret = f"  pull secret {pull.get('name')} (copied from namespace {pull['sourceNamespace']} when missing)"
+    else:
+        secret = (
+            f"  pull secret {pull.get('name')} must already be in namespace {ns} (or set "
+            "cluster.pullSecret.sourceNamespace, or install terraform)"
+        )
+    return [f"  namespace {ns} (created if missing)", secret]
+
+
+def _release_steps(c: dict, kubeconfig: str | None) -> list[str]:
+    """helm, the rollout of every part, the health check, and the kubeconfig it uses."""
+    ns, release, ctx = c.get("namespace", "?"), c.get("release", "?"), c.get("kubeContext", "?")
     parts = [p for p in PARTS if p in c.get("image", {}).get("parts", {})]
-    lines += [
+    return [
         (
             f"  helm upgrade --install {release} {c.get('chart')} --namespace {ns} --kube-context {ctx} "
             "-f <private values, mode 600, removed afterwards>"
@@ -310,13 +303,44 @@ def render_plan(
         "",
         f"kubeconfig: {kubeconfig}" if kubeconfig else "kubeconfig: none found",
     ]
+
+
+def _verdict(found: list[str]) -> list[str]:
+    """What stops the deploy, and that nothing changes then; or that nothing stops it."""
+    if not found:
+        return ["", "Nothing stops it."]
+    return [
+        "",
+        "Stops:",
+        *(f"  - {s}" for s in found),
+        "",
+        "Not deploying: nothing in the registry or the cluster is changed.",
+    ]
+
+
+def render_plan(
+    env: dict[str, str] | None, config: dict, *, version: str, commit: str, kubeconfig: str | None, terraform: bool
+) -> str:
+    c = _c(config)
+    committed = not commit_stops(commit)
+    tag = image_version(version, commit) if committed else f"{version}-<commit>"
+    header = (
+        f"Cluster deploy of {config.get('product', c.get('release', '?'))} {version} "
+        f"(commit {commit[:8] if committed else commit}) to context {c.get('kubeContext', '?')}, "
+        f"namespace {c.get('namespace', '?')}"
+    )
     found = stops(env, config) + commit_stops(commit)
-    found += [] if kubeconfig else [("no kubeconfig found: set KUBECONFIG or cluster.kubeconfig in deploy.json")]
-    if found:
-        lines += ["", "Stops:"] + [f"  - {s}" for s in found]
-        lines += ["", "Not deploying: nothing in the registry or the cluster is changed."]
-    else:
-        lines += ["", "Nothing stops it."]
+    found += [] if kubeconfig else ["no kubeconfig found: set KUBECONFIG or cluster.kubeconfig in deploy.json"]
+    lines = [
+        header,
+        "",
+        "Steps, after the release gate:",
+        *_terraform_steps(c, terraform),
+        *_build_steps(config, tag),
+        *([] if terraform else _namespace_steps(c)),
+        *_release_steps(c, kubeconfig),
+        *_verdict(found),
+    ]
     return "\n".join(lines)
 
 
@@ -359,7 +383,16 @@ def main(argv: list[str]) -> int:
     found = find_kubeconfig(ROOT, dict(os.environ), config)
     kubeconfig = str(found) if found else None
     if args.command == "plan":
-        print(render_plan(env, config, args.version, args.commit, kubeconfig, shutil.which("terraform") is not None))
+        print(
+            render_plan(
+                env,
+                config,
+                version=args.version,
+                commit=args.commit,
+                kubeconfig=kubeconfig,
+                terraform=shutil.which("terraform") is not None,
+            )
+        )
         return 1 if stops(env, config) or commit_stops(args.commit) or kubeconfig is None else 0
     if args.command == "shell":
         print(render_shell(config, kubeconfig))
