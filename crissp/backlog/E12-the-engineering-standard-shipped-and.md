@@ -81,6 +81,27 @@ Done when  uvx crissp init in an empty repository has crissp/standards; repair r
 Tests      test_package.py, test_repair.py, test_init (test_cli.py)
 Depends    E12-F1-01
 
+### E12-F1-06 · A product upgrades to stricter limits without going red on old code      [todo] [M]
+Why        E12-F1-04 made the limits the stricter of the standard's and crissp's (complexity 10, 50 lines, 4 parameters,
+           nesting 3, files 400). crissp's own code over them was taken in by hand (D-08, the product owner chose B); a
+           product that upgrades to 0.2.9 finds its old functions newly over the limits in its backend lint (ruff_hold),
+           its quality ratchet (lizard, clean-paths.json) and its frontend lint, and goes red on code it did not touch,
+           against E11-F1-06 (upgrading never blocks on old code).
+What       Each baseline records the limits it holds at (lint-baseline.json per folder, quality-baseline.json). When
+           crissp's limits are stricter than the recorded ones, crissp repair --yes (lint_start) and the first complete
+           run take in, once and as they are, the findings over the new limits (ruff's per-function limit rules,
+           lizard's complex, cognitive and long files, ESLint's limit rules) and narrow clean-paths.json to the parts
+           still clean; then they record the new limits. A baseline grows on that event alone; on any other change it
+           only shrinks, and a hand-edited recorded limit is a loosened gate (crissp approve).
+Done when  A project with a backend function of 6 parameters and complexity 12 and a 450-line file, its baselines taken
+           at crissp 0.2.8's limits, upgrades with crissp repair --yes and stays green; the same function grown is red;
+           a new function at complexity 11 is red; a baseline whose recorded limits were raised by hand is refused at
+           the commit.
+Tests      test_ruff_hold.py, test_quality.py, test_lint_ratchet.py, test_lint_start.py, test_repair.py, test_package.py
+           (an upgraded project's full run)
+Standards  QA-SIM-001, QA-SIM-002, SEC-INT-005
+Depends    E12-F1-04
+
 ## E12-F2 · Tests written apart from the code, approved by the customer                  [todo]
 Why        When one agent writes both the code and its test, the test records what was built, not what was asked. A test
            agent writes the tests from the acceptance criteria; the implementing agent cannot change them; the customer
