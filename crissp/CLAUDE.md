@@ -6,8 +6,9 @@ change it here (in the same commit). The backlog (`crissp/backlog/`) holds *what
 the framework ([CRISSP.md](CRISSP.md): Consistent, Repeatable, Innovative, Secure, Scalable, Programming) applied to
 itself. Where the work stands and the backlog: ask the crissp tools (`brief`, `backlog`; registered in `.mcp.json`)
 instead of reading the backlog files; write findings, decisions, epics, features and PBIs with `finding`, `decision`,
-`epic`, `feature` and `item` instead of editing them (never `done`). The backlog has three levels: epic (E2) → feature
-(E2-F1) → PBI (E2-F1-01).
+`epic`, `feature` and `item` instead of editing them (never `done`); `complexity` proposes the rewrite of the
+functions over the limits as backlog work (written with `write: true` only after the product owner's yes). The
+backlog has three levels: epic (E2) → feature (E2-F1) → PBI (E2-F1-01).
 
 ## The product
 

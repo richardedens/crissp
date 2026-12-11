@@ -347,12 +347,12 @@ def render(report: dict) -> str:
     )
 
 
-def _measure(root: Path, conf: dict, held: dict) -> tuple[list[str], dict, dict, list[str]]:
-    """The code, every function's complexity, what is above the limits and the copies, and what could not be
-    measured."""
+def _measure(root: Path, conf: dict, held: dict, run) -> tuple[list[str], dict, dict, list[str]]:
+    """The code, every function's complexity (by run: lizard), what is above the limits and the copies, and what could
+    not be measured."""
     code, problems = files(root, conf), []
     try:
-        functions = complexity(root, code, runner)
+        functions = complexity(root, code, run)
     except QualityError as e:
         functions, problems = {}, [str(e)]
     unreadable, not_python = hard_to_read(root, code, held["cognitive"].hard)
@@ -362,7 +362,7 @@ def _measure(root: Path, conf: dict, held: dict) -> tuple[list[str], dict, dict,
         "long_files": long_files(root, code, held["file_lines"].hard),
         "duplication": duplication(root, code, conf.get("duplicate_lines", DUPLICATE_LINES)),
     }
-    return code, functions, measured, problems + not_python + forgiven(root, code) + canaries(runner)
+    return code, functions, measured, problems + not_python + forgiven(root, code) + canaries(run)
 
 
 CLEAN = "crissp/testsuite/clean-paths.json"  # E11-F2-02: the parts with nothing over the limits; the list only grows
@@ -467,7 +467,7 @@ def main(argv: list[str], root: Path | None = None) -> int:
         return 2
     conf = (loaded["audit"] or {}).get("quality") or {}
     held = loaded["complexity"]["limits"]  # E11-F1-01: crissp's, or the project's stricter ones
-    code, functions, measured, problems = _measure(root, conf, held)
+    code, functions, measured, problems = _measure(root, conf, held, runner)
     regressions, said, clean = ([], "held", []) if problems else _held_back(root, code, measured, held, reason=reason)
     report = {
         **_report(root, conf, code, functions, measured, held),
@@ -486,6 +486,16 @@ def _held_back(root: Path, code: list[str], measured: dict, held: dict, *, reaso
     regressions, said = _ratchet(root / "crissp/testsuite/quality-baseline.json", measured, held, reason)
     spoiled, clean = keep_clean(root, code, measured)
     return regressions + spoiled, said, clean
+
+
+def scores(root: Path, run=None) -> dict:
+    """What results/quality.json holds, measured now without the ratchet and without writing (E11-F6-01: for the crissp
+    tool complexity when the quality step has not run yet); run stands in for lizard."""
+    loaded = project.load(root)
+    conf = (loaded["audit"] or {}).get("quality") or {}
+    held = loaded["complexity"]["limits"]
+    code, functions, measured, problems = _measure(root, conf, held, run or runner)
+    return {**_report(root, conf, code, functions, measured, held), "problems": problems}
 
 
 def _write(root: Path, report: dict) -> None:

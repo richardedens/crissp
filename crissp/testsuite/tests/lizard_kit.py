@@ -2,6 +2,7 @@
 hook, check and touch tests share, so no test makes a real lizard run (E11-F3-02)."""
 
 import ast
+from pathlib import Path
 
 PLANTED = {"name": "knot", "line": 1, "end": 40, "ccn": 20, "nloc": 40, "params": 1}
 
@@ -50,3 +51,19 @@ def _python_lizard(files: dict[str, str]) -> dict[str, list[dict]]:
 
 
 python_lizard = planted(_python_lizard)  # Python measured, the knots planted
+
+
+def _csv(path: str, r: dict) -> str:
+    """One line of lizard --csv: nloc, ccn, token, param, length, location, file, function, long_name, start, end."""
+    where = f"{r['name']}@{r['line']}-{r['end']}@{path}"
+    sizes = f"{r['nloc']},{r['ccn']},0,{r['params']},{r['nloc']}"
+    return f'{sizes},"{where}","{path}","{r["name"]}","{r["name"]}()",{r["line"]},{r["end"]}'
+
+
+def runner(argv: list[str], cwd) -> tuple[int, str, str]:
+    """lib/quality.py's runner as the pinned lizard answers it (--csv), from the small lizard above: the Python files
+    measured, the planted knots at complexity 20. Never a real lizard."""
+    paths = argv[argv.index("--csv") + 1 :]
+    texts = {p: "" if p.startswith("crissp-canary/") else (Path(cwd) / p).read_text() for p in paths}
+    rows = [_csv(path, r) for path, found in python_lizard(texts).items() for r in found]
+    return 0, "\n".join(rows) + "\n", ""

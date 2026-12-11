@@ -149,6 +149,7 @@ def test_it_speaks_mcp(tmp_path):
         "epic",
         "feature",
         "item",
+        "complexity",
         "run",
         "status",
         "dashboard",
@@ -1064,3 +1065,24 @@ def test_the_backlog_files_are_read_and_written_by_their_own_module_the_tool_ans
     for name in ("items", "features", "epic_files", "open_epic", "backlog_dir", "EPIC", "ITEM", "read", "item"):
         assert getattr(srv, name) is getattr(srv.backlog_files, name), name  # the tool answers with them
     assert not hasattr(srv, "no_such_name")  # a name neither the tool nor the backlog's files has
+
+
+def test_complexity_proposes_the_rewrite_and_writes_it_only_when_asked(tmp_path, monkeypatch):
+    """E11-F6-01: the crissp tool complexity (lib/rewrite.py) shows the proposal; write: true writes it through the
+    backlog's own writers; a wrong write is an answer that says so; an engine without it says that."""
+    root = _repo(tmp_path)
+    results = root / "crissp/testsuite/results"
+    results.mkdir(parents=True)
+    knot = {"file": "app/backend/orders.py", "function": "price", "line": 3, "ccn": 61}
+    (results / "quality.json").write_text(json.dumps({"complex": [knot], "cognitive": []}))
+    (results / "architecture.json").write_text(json.dumps({"backend": {}}))
+    assert "complexity" in [t["name"] for t in srv.TOOLS]
+    shown = srv.call(root, "complexity", {})["content"][0]["text"]
+    assert "1 function at 50 or more" in shown and "orders.py::price from 61 to under 10" in shown
+    assert not list((root / "crissp/backlog").glob("E2-*.md"))
+    said = srv.call(root, "complexity", {"write": True})["content"][0]["text"]
+    assert "E2-F1-01 written" in said and "E2-F1-01" in srv.backlog(root, {"status": "todo"})
+    assert srv.call(root, "complexity", {"write": "yes"})["isError"]
+    monkeypatch.setattr(srv, "rewrite", None)
+    answer = srv.call(root, "complexity", {})
+    assert answer["isError"] and "lib/rewrite.py" in answer["content"][0]["text"]

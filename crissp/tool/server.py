@@ -29,6 +29,8 @@ and moved as they are until they are regrouped.
 - status    how the checks started with run are doing: running or finished, the exit code, the last lines of the log;
             with wait, it answers once the run has ended (the lock is free and no check it started still runs), or when
             the timeout passes (F-31).
+- complexity the rewrite of the functions over the limits, proposed as one epic, a feature per area and a PBI per
+            function (crissp/testsuite/lib/rewrite.py); written through epic, feature and item only with write: true.
 - dashboard builds the Tests dashboard's data and serves it with the UX suite (crissp/test.sh --dashboard, one local
             server); answers the address of the view asked for (tests or ux).
 The writers are for the main session: agents never edit the backlog (crissp/AGENTS.md). The backlog's files are read
@@ -128,6 +130,19 @@ TOOLS = [
         },
     },
     *backlog_files.TOOLS,  # backlog, finding, decision, epic, feature, item: beside what answers them
+    {
+        "name": "complexity",
+        "description": "The rewrite of the functions over crissp's limits of readable code, proposed as backlog work: "
+        "one epic Readable code, a feature per area (a screen, a backend service, a folder), a PBI per function at 50 "
+        "or more (else 30, else 16) with its target shape, the tests that pin it first, its score before and after, "
+        "and what must stay green; what users feel first. Shows the proposal only; with write: true (after the "
+        "product owner's yes) it writes what the backlog does not name yet." + backlog_files.MAIN,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {"write": {"type": "boolean", "description": "true only after the product owner's yes"}},
+        },
+    },
     {
         "name": "run",
         "description": "Start a check of this repository: check (tests what changed since the last green state) or "
@@ -446,6 +461,14 @@ def engine_module(name: str) -> types.ModuleType | None:
 
 pin = engine_module("pin")
 guards = engine_module("guards")  # F-171 to F-175: the rules every agent gets, and the images tool
+rewrite = engine_module("rewrite")  # E11-F6-01: the complexity tool
+
+
+def complexity(root: Path, args: dict) -> str:
+    """E11-F6-01: the rewrite of the functions over the limits, proposed as backlog work; written only with write."""
+    if rewrite is None:
+        raise LookupError("this crissp has no complexity proposal (lib/rewrite.py)")
+    return rewrite.tool(root, args, backlog_files)
 
 
 def version() -> str:
@@ -499,6 +522,7 @@ HANDLERS = {
     "status": lambda root, args: status(root, args),
     "dashboard": lambda root, args: dashboard(root, args),
     "images": lambda root, args: images(root, args),
+    "complexity": lambda root, args: complexity(root, args),
 }  # by name at call time, so a test's stand-in for one is the one called
 
 
