@@ -2,8 +2,7 @@
  "complex": {},
  "cognitive": {},
  "long_files": {
-  "crissp/testsuite/lib/audit.py": 936,
-  "crissp/testsuite/lib/repair.py": 751
+  "crissp/testsuite/lib/audit.py": 936
  },
  "duplicated_lines": 0
 }
