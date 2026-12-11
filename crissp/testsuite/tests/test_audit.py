@@ -14,6 +14,7 @@ audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
 report_text = importlib.import_module("audit_report")  # the report as the person reads it, beside audit.py
 acceptance = importlib.import_module("audit_accepted")  # the accepted risks, beside audit.py
+secrets_scan = importlib.import_module("audit_secrets")  # the secrets scan, beside audit.py
 
 TODAY = datetime.date(2026, 11, 1)
 # what an example shop asks its audit to scan (crissp/testsuite/suites.json, audit)
@@ -821,7 +822,7 @@ def test_build_images_builds_a_compose_files_own_images_fresh_first(tmp_path):
 )
 def test_a_secret_in_a_test_file_says_check_it_is_a_fake_first(path, fake):
     """F-166: most hits in a test file are stand-ins; the advice says to check that before rotating anything."""
-    (f,) = audit.from_gitleaks([{**LEAKS[0], "File": path}], "git history")
+    (f,) = secrets_scan.from_gitleaks([{**LEAKS[0], "File": path}], "git history")
     assert f["fixed"].startswith("in a test file: check first whether it is a fake") is fake
     assert f["blocks"] is True  # it still blocks until it is allowed or gone
 
