@@ -512,6 +512,10 @@ def test_git_apply_and_patch_write_the_files_their_patch_names(tmp_path):
         assert decision == "deny" and VALUES in why, command
     assert call("bash", tmp_path, command=f"git apply --check {patch}") is None
     assert call("bash", tmp_path, command="git apply /nowhere/x.diff") is None
+    # E11-F8-02: every name a +++ line gives, pinned before _patched was split
+    lines = ["+++ b/one\t2026-12-11", "+++ /dev/null", "+++ two", "+++ a/three", "+++ ", "+++ a/", "++ four", "+five"]
+    write(tmp_path / "y.diff", "\n".join(lines) + "\n")
+    assert guards._patched(["/nowhere/x.diff", "y.diff", "x.diff"], tmp_path) == ["one", "two", "three", "", VALUES]
 
 
 @pytest.mark.parametrize(
@@ -597,6 +601,43 @@ def test_the_shell_reader_splits_a_command_as_bash_does(tmp_path):
         assert guards.commands(unsure, tmp_path) is None, unsure
     assert [c.name for c in guards.commands("x=1; for f in a b; do echo $f; done", tmp_path)] == ["for", "echo", "done"]
     assert guards.commands("echo `date` \\\n more", tmp_path)[0].args[1] == "more"
+
+
+def test_the_reader_keeps_quotes_escapes_and_substitutions_apart(tmp_path):
+    """E11-F8-02: what the reader makes of quotes around and inside substitutions, escaped parentheses and
+    backticks, redirections and the variables a line sets, pinned before it moved to lib/shellread.py."""
+
+    def seen(command: str) -> list[tuple]:
+        return [(c.name, c.args, c.targets, c.stdin, c.piped) for c in guards.commands(command, tmp_path)]
+
+    s0 = "\x00S0\x00"  # where a substitution was: what it runs is read after its line
+    assert seen('echo "a $(echo "b)c" ) d" \'e $(f)\' > out < in') == [
+        ("echo", [f"a {s0} d", "e $(f)"], ["out"], "in", False),
+        ("echo", ["b)c"], [], None, False),
+    ]
+    assert seen("echo `date` x\\`y\\` $(echo \\( a ) >> log 2>&1 >&2 >&- | cat")[0][1:] == (
+        [s0, "x`y`", s0.replace("0", "1")],
+        ["log"],
+        None,
+        True,
+    )
+    assert [c[1] for c in seen("echo $(a \"b)\" c) $(a 'b)' c) $(a \\) c)")[1:]] == [
+        ["b)", "c"],
+        ["b)", "c"],
+        [")", "c"],
+    ]
+    assert seen('echo "x\\"$(echo y)\\"z"') == [
+        ("echo", [f'x"{s0}"z'], [], None, False),
+        ("echo", ["y"], [], None, False),
+    ]
+    assert seen("A=1 B=$A; echo $B ${A}x; export C=3 D; echo $C") == [
+        ("echo", ["$A", "1x"], [], None, False),
+        ("export", ["C=3", "D"], [], None, False),
+        ("echo", ["3"], [], None, False),
+    ]
+    assert seen("x=1") == [] and guards.commands('echo "unclosed $(x"', tmp_path) is None
+    with pytest.raises(ValueError, match="embedded null byte"):  # a known fault, kept as it is: reported (E11-F8-02)
+        guards.commands("ls ~$(whoami)", tmp_path)
 
 
 def test_the_product_owners_files_are_the_ones_crissp_init_lays_down(tmp_path):

@@ -17,7 +17,6 @@ run (the audit step), so an instruction an agent skips still stops at a check.
 Standard library only.
 """
 
-import dataclasses
 import fnmatch
 import hashlib
 import itertools
@@ -35,6 +34,7 @@ from pathlib import Path
 # limits here; audit and gatekeep imported when they are needed (audit imports this module)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import limits  # E11-F4-01: the one table of the limits every agent is told
+from shellread import SHELLS, Command, commands, known, make, resolve, skip_options  # F-192: one shell reader
 
 SUITES = "crissp/testsuite/suites.json"
 HERE = Path(__file__).resolve().parent
@@ -503,369 +503,8 @@ def _paths_in(command: str, root: Path) -> list[str]:
     return out
 
 
-# --- F-192, F-196: one reader of shell commands, for the guard and the tripwire (lib/tripwire.py) ---
-# A command is read as bash reads it: its here-documents and substitutions ($( ), backticks, <( ), >( )) apart, then
-# its quotes, its simple commands (at ; && || | & and new lines), their redirections, the VAR=value before them, the
-# wrappers in front (sudo, env, timeout, uvx) and the folder a cd moved to. What it cannot read for sure (an unclosed
-# quote, substitution or here-document, a redirection to nothing) is None: the command is then judged whole, by the
-# patterns above (when unsure, refuse).
-
-MARK = "\x00"
-HEREDOC = re.compile(r"(?<!<)<<(-?)[ \t]*(?:'([^'\n]*)'|\"([^\"\n]*)\"|\\?([\w.-]+))")
-REDIRECTS = ("&>>", "&>", ">>", ">|", ">&", "<>", "<&", "<<<", ">", "<")
-WRITE_REDIRECTS = {"&>>", "&>", ">>", ">|", ">&", "<>", ">"}
-OPS = ("&&", "||", ";;", "|&", ";&", ";", "|", "&", "(", ")")
-ASSIGN = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.DOTALL)
-VARIABLE = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
-KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time"}
-# a wrapper runs the command after it: (the options that take a value)
-WRAPPERS = {
-    "sudo": ("-u", "-g", "-C", "-h", "-p", "-U"),
-    "env": ("-u", "-C", "-S", "--unset", "--chdir"),
-    "timeout": ("-s", "-k", "--signal", "--kill-after"),
-    "nice": ("-n", "--adjustment"),
-    "nohup": (),
-    "command": (),
-    "builtin": (),
-    "exec": ("-a",),
-    "xargs": ("-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a", "--max-args", "--max-procs", "--delimiter"),
-    "uvx": (
-        "--from",
-        "--with",
-        "--with-requirements",
-        "--with-editable",
-        "--python",
-        "-p",
-        "--index",
-        "--index-url",
-        "--extra-index-url",
-        "--directory",
-        "--project",
-        "--env-file",
-        "-w",
-    ),
-}
-UV_RUN = WRAPPERS["uvx"]
-
-
-@dataclasses.dataclass
-class Command:
-    """One simple command: its words as typed, the command they run (name, args: after the wrappers), the variables
-    it gets, where its redirections write, the folder it runs in, what it reads on stdin (a file or a here-document's
-    body) and whether its output is piped into the next one."""
-
-    words: list[str]
-    name: str
-    args: list[str]
-    env: dict[str, str]
-    targets: list[str]
-    cwd: Path
-    stdin: str | None = None
-    body: str | None = None
-    piped: bool = False
-
-
-def make(words: list[str], cwd: Path, env: dict | None = None, **more) -> Command:
-    head, args, extra = _unwrap(words)
-    name = re.split(r"[=@<>!~\[]", os.path.basename(head))[0]  # uvx crissp==<version> runs crissp
-    return Command(list(words), name, args, {**(env or {}), **extra}, more.pop("targets", []), cwd, **more)
-
-
-def _skip_options(words: list[str], with_value: tuple) -> list[str]:
-    while words and words[0].startswith("-"):
-        if words[0] == "--":
-            return words[1:]
-        words = words[2:] if words[0] in with_value else words[1:]
-    return words
-
-
-def _unwrap(words: list[str]) -> tuple[str, list[str], dict[str, str]]:
-    """(the command a line runs, its arguments, the variables a wrapper set), past the keywords and wrappers."""
-    env: dict[str, str] = {}
-    while words:
-        head = os.path.basename(words[0])
-        if head in KEYWORDS:
-            words = words[1:]
-            continue
-        if head == "uv" and words[1:2] == ["run"]:
-            head, words = "uvx", words[1:]
-        if head not in WRAPPERS:
-            break
-        words = _skip_options(words[1:], WRAPPERS[head])
-        while head == "env" and words and ASSIGN.match(words[0]):
-            key, value = ASSIGN.match(words[0]).groups()
-            env[key], words = value, words[1:]
-        if head == "timeout":
-            words = words[1:]  # the duration
-    return (words[0] if words else ""), words[1:], env
-
-
-def commands(command: str, cwd: Path) -> list[Command] | None:
-    """The simple commands of a shell command, in order (a substitution's after its line), or None when crissp
-    cannot read it for sure."""
-    found = _heredocs(command)
-    if found is None:
-        return None
-    text, bodies = found
-    return _read(text, bodies, Path(cwd), {}, {})
-
-
-def _heredocs(command: str) -> tuple[str, list[str]] | None:
-    """The command without its here-documents' bodies (each operator a mark), and the bodies."""
-    lines, out, bodies = command.split("\n"), [], []
-    i = 0
-    while i < len(lines):
-        found: list[tuple[bool, str]] = []
-
-        def mark(m: re.Match, found=found) -> str:
-            found.append((m.group(1) == "-", m.group(2) or m.group(3) or m.group(4) or ""))
-            return f" {MARK}H{len(bodies) + len(found) - 1}{MARK} "
-
-        out.append(HEREDOC.sub(mark, lines[i]))
-        i += 1
-        for strip, delimiter in found:
-            body = []
-            while i < len(lines) and (lines[i].lstrip("\t") if strip else lines[i]) != delimiter:
-                body.append(lines[i])
-                i += 1
-            if i == len(lines):
-                return None  # never closed: what follows could be a command
-            bodies.append("\n".join(body))
-            i += 1
-    return "\n".join(out), bodies
-
-
-def _closing(text: str, i: int) -> int | None:
-    """Where the substitution that starts at i ends (its ) or backtick)."""
-    if text[i] == "`":
-        end = text.find("`", i + 1)
-        return end if end >= 0 else None
-    depth, j, quote = 1, i + 2, ""
-    while j < len(text):
-        c = text[j]
-        if c == "\\" and quote != "'":
-            j += 2
-            continue
-        if c in "'\"" and quote in ("", c):
-            quote = "" if quote else c
-        elif not quote and c in "()":
-            depth += 1 if c == "(" else -1
-            if depth == 0:
-                return j
-        j += 1
-    return None
-
-
-def _starts_substitution(text: str, i: int, quote: str) -> bool:
-    if quote == "'":
-        return False
-    return text[i] == "`" or text.startswith("$(", i) or (not quote and text.startswith(("<(", ">("), i))
-
-
-def _substitutions(text: str) -> tuple[str, list[str]] | None:
-    """The text with each substitution a mark, and what they run."""
-    out, subs, i, quote = [], [], 0, ""
-    while i < len(text):
-        c = text[i]
-        if c == "\\" and quote != "'":
-            out.append(text[i : i + 2])
-            i += 2
-            continue
-        if _starts_substitution(text, i, quote):
-            end = _closing(text, i)
-            if end is None:
-                return None
-            subs.append(text[i + (1 if c == "`" else 2) : end])
-            out.append(f"{MARK}S{len(subs) - 1}{MARK}")
-            i = end + 1
-            continue
-        if c in "'\"" and quote in ("", c):
-            quote = "" if quote else c
-        out.append(c)
-        i += 1
-    return "".join(out), subs
-
-
-def _quoted(text: str, i: int) -> tuple[str | None, int]:
-    """A quoted part of a word (or one escaped character) and where the text goes on; None when it is not closed."""
-    if text[i] == "\\":
-        return text[i + 1 : i + 2], i + 2
-    if text[i] == "'":
-        end = text.find("'", i + 1)
-        return (None, i) if end < 0 else (text[i + 1 : end], end + 1)
-    out, j = [], i + 1
-    while j < len(text) and text[j] != '"':
-        if text[j] == "\\" and text[j + 1 : j + 2] in ('"', "\\", "$", "`", "\n"):
-            out.append(text[j + 1].replace("\n", ""))
-            j += 2
-        else:
-            out.append(text[j])
-            j += 1
-    return (None, j) if j >= len(text) else ("".join(out), j + 1)
-
-
-def _operator(text: str, i: int) -> tuple[str, str] | None:
-    redirect = next((r for r in REDIRECTS if text.startswith(r, i)), None)
-    if redirect:
-        return "redir", redirect
-    op = next((o for o in OPS if text.startswith(o, i)), None)
-    return ("op", op) if op else None
-
-
-def _tokens(text: str) -> list[tuple[str, str]] | None:
-    """The words ("w"), operators ("op": a new line is ;) and redirections ("redir") of a text, its quotes gone."""
-    tokens: list[tuple[str, str]] = []
-    word: list[str] | None = None
-    i = 0
-    while i < len(text):
-        c = text[i]
-        op = _operator(text, i) if c not in "'\"\\" else None
-        if text.startswith("\\\n", i):
-            i += 2  # a line that goes on
-        elif c in " \t\n" or op or (c == "#" and word is None):
-            _end_word(tokens, word, op)
-            word = None
-            i = _after_separator(text, i, op, tokens)
-        else:
-            part, i = _quoted(text, i) if c in "'\"\\" else (c, i + 1)
-            if part is None:
-                return None
-            word = (word or []) + [part]
-    _end_word(tokens, word, None)
-    return tokens
-
-
-def _end_word(tokens: list, word: list[str] | None, op: tuple[str, str] | None) -> None:
-    if word is not None and not (op and op[0] == "redir" and "".join(word).isdigit()):  # 2> : its file descriptor
-        tokens.append(("w", "".join(word)))
-
-
-def _after_separator(text: str, i: int, op: tuple[str, str] | None, tokens: list) -> int:
-    """Where the text goes on after a space, an operator, a new line (a ;) or a comment."""
-    if op:
-        tokens.append(op)
-        return i + len(op[1])
-    if text[i] == "#":
-        end = text.find("\n", i)
-        return end if end >= 0 else len(text)
-    if text[i] == "\n":
-        tokens.append(("op", ";"))
-    return i + 1
-
-
-def _expand(word: str, scope: dict, cwd: Path) -> str:
-    """$NAME and ${NAME} the command set before (and HOME, TMPDIR, USER, PWD), and a leading ~."""
-
-    def value(m: re.Match) -> str:
-        key = m.group(1) or m.group(2)
-        if key in scope:
-            return scope[key]
-        if key == "PWD":
-            return str(cwd)
-        return os.environ.get(key, m.group(0)) if key in ("HOME", "TMPDIR", "USER") else m.group(0)
-
-    word = VARIABLE.sub(value, word)
-    return os.path.expanduser(word) if word.startswith("~") else word
-
-
-def _simple(part: list[tuple[str, str]], bodies: list[str], cwd: Path, scope: dict, exported: dict, piped: bool):
-    """One simple command from its tokens: a Command, [] for none (a plain VAR=value), None when unsure."""
-    words, targets, more = [], [], {}
-    i = 0
-    while i < len(part):
-        kind, value = part[i]
-        if kind == "redir":
-            if i + 1 == len(part) or part[i + 1][0] != "w":
-                return None
-            target = _expand(part[i + 1][1], scope, cwd)
-            if value == "<":
-                more["stdin"] = target
-            elif value in WRITE_REDIRECTS and not (value == ">&" and (target.isdigit() or target == "-")):
-                targets.append(target)
-            i += 2
-            continue
-        heredoc = re.fullmatch(f"{MARK}H(\\d+){MARK}", value)
-        if heredoc:
-            more["body"] = bodies[int(heredoc.group(1))]
-        else:
-            words.append(_expand(value, scope, cwd))
-        i += 1
-    env = {}
-    while words and ASSIGN.match(words[0]):
-        key, value = ASSIGN.match(words.pop(0)).groups()
-        env[key] = value
-    if not words and not targets:
-        scope.update(env)
-        return []
-    return make(words, cwd, {**exported, **env}, targets=targets, piped=piped, **more)
-
-
-def _parts(tokens: list[tuple[str, str]]):
-    part: list[tuple[str, str]] = []
-    for kind, value in tokens:
-        if kind == "op":
-            yield part, value in ("|", "|&")
-            part = []
-        else:
-            part.append((kind, value))
-    yield part, False
-
-
-def _read(text: str, bodies: list[str], cwd: Path, scope: dict, exported: dict) -> list[Command] | None:
-    found = _substitutions(text)
-    tokens = _tokens(found[0]) if found else None
-    if tokens is None:
-        return None
-    out: list[Command] = []
-    for part, piped in _parts(tokens):
-        cmd = _simple(part, bodies, cwd, scope, exported, piped)
-        if cmd is None:
-            return None
-        if cmd:
-            out.append(cmd)
-            cwd, more = _follow(cmd, cwd, scope, exported)
-            if more is None:
-                return None
-            out += more
-    for sub in found[1]:
-        more = _read(sub, bodies, cwd, scope, exported)
-        if more is None:
-            return None
-        out += more
-    return out
-
-
-def _follow(cmd: Command, cwd: Path, scope: dict, exported: dict) -> tuple[Path, list[Command] | None]:
-    """What a command changes for the ones after it (export, cd), and what a shell's -c or eval runs."""
-    if cmd.name == "export":
-        for key, value in (ASSIGN.match(a).groups() for a in cmd.args if ASSIGN.match(a)):
-            scope[key] = exported[key] = value
-    if cmd.name in ("cd", "pushd") and cmd.args and _known(cmd.args[-1]):
-        cwd = Path(_resolve(cmd.args[-1], cwd))
-    inner = _inner(cmd)
-    return cwd, ([] if inner is None else commands(inner, cwd))
-
-
-def _inner(cmd: Command) -> str | None:
-    """The command line a shell's -c or eval runs."""
-    if cmd.name == "eval":
-        return " ".join(cmd.args)
-    if cmd.name in SHELLS and "-c" in cmd.args[:-1]:
-        return cmd.args[cmd.args.index("-c") + 1]
-    return None
-
-
-def _known(word: str) -> bool:
-    return "$" not in word and MARK not in word
-
-
-def _resolve(target: str, cwd: Path) -> str:
-    return os.path.normpath(os.path.join(cwd, os.path.expanduser(target)))
-
-
 # --- what a simple command writes ---
 
-SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 READERS = {
     *("cat", "head", "tail", "less", "more", "ls", "grep", "egrep", "fgrep", "rg", "ag", "wc", "diff", "cmp", "file"),
     *("stat", "du", "df", "tree", "jq", "sort", "uniq", "cut", "tr", "nl", "column", "paste", "join", "comm", "fold"),
@@ -965,19 +604,26 @@ def _sed_word(args: list[str], i: int, code: str, with_value: tuple) -> tuple[st
     return ("option" if a.startswith("-") else "file"), 1
 
 
+def _patch_text(path: str, cwd: Path) -> str:
+    """A patch file's text; "" when it cannot be read."""
+    try:
+        return Path(resolve(path, cwd)).read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+def _patch_target(line: str) -> str | None:
+    """The file a patch's +++ line names (its a/ or b/ taken off); None for another line or /dev/null."""
+    name = line[4:].split("\t")[0].strip() if line.startswith("+++ ") else ""
+    if not name or name == "/dev/null":
+        return None
+    return name[2:] if name.startswith(("a/", "b/")) else name
+
+
 def _patched(paths: list[str], cwd: Path) -> list[str]:
     """The files a patch file names (+++ b/path)."""
-    out = []
-    for path in paths:
-        try:
-            text = Path(_resolve(path, cwd)).read_text(errors="replace")
-        except OSError:
-            continue
-        for line in text.splitlines():
-            name = line[4:].split("\t")[0].strip() if line.startswith("+++ ") else ""
-            if name and name != "/dev/null":
-                out.append(name[2:] if name.startswith(("a/", "b/")) else name)
-    return out
+    lines = (line for path in paths for line in _patch_text(path, cwd).splitlines())
+    return [name for line in lines if (name := _patch_target(line)) is not None]
 
 
 def _git_globals(args: list[str]) -> tuple[list[str], list[str], list[str]]:
@@ -1017,7 +663,7 @@ def _git_writes(cmd: Command) -> list[str]:
     if configs:
         paths = _operands(rest)  # -c may set a pager, an editor or a filter: what that writes is not known
     elif sub in GIT_WRITERS:
-        paths = GIT_WRITERS[sub](rest, Path(_resolve(os.path.join(".", *dirs), cmd.cwd)))
+        paths = GIT_WRITERS[sub](rest, Path(resolve(os.path.join(".", *dirs), cmd.cwd)))
     else:
         paths = [] if sub in GIT_PATHLESS else _operands(rest)
     return [os.path.join(*dirs, p) for p in paths]
@@ -1119,7 +765,7 @@ def _compose_down_volumes(rest: list[str], cmd: Command, root: Path) -> bool:
         if not value and key in COMPOSE_OPTIONS and i + 1 < len(rest):
             value, i = rest[i + 1], i + 1
         project = value if key in ("-p", "--project-name") else project
-        files += [_resolve(value, cmd.cwd)] if key in ("-f", "--file") else []
+        files += [resolve(value, cmd.cwd)] if key in ("-f", "--file") else []
         i += 1
     after = rest[i + 1 :]
     if rest[i : i + 1] != ["down"] or not ({"-v", "--volumes"} & {a.split("=")[0] for a in after}):
@@ -1132,7 +778,7 @@ def _deletes_data(cmd: Command, root: Path) -> bool:
     args = ["compose", *cmd.args] if cmd.name == "docker-compose" else cmd.args
     if cmd.name not in ("docker", "docker-compose"):
         return False
-    args = _skip_options(args, DOCKER_OPTIONS)
+    args = skip_options(args, DOCKER_OPTIONS)
     sub, rest = (args[0], args[1:]) if args else ("", [])
     if sub == "compose":
         return _compose_down_volumes(rest, cmd, root)
@@ -1224,10 +870,10 @@ def _writes_of(cmd: Command, root: Path, command: str) -> list[tuple[str, str]]:
     """("writes", a protected path) and ("forges-answer", a session log) for every file the command writes."""
     out = []
     for target in written(cmd):
-        if not _known(target):
+        if not known(target):
             out += [("writes", rel) for rel in _paths_in(command, root) if protected(rel)]  # unsure: all it names
             continue
-        path = _resolve(target, cmd.cwd)
+        path = resolve(target, cmd.cwd)
         rel = relative(path, root)
         if SESSION_LOGS.search(path):
             out.append(("forges-answer", path))
