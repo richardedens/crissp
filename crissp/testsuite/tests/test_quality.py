@@ -297,6 +297,17 @@ def test_without_a_clean_part_nothing_is_written(repo, monkeypatch):  # E11-F2-0
     assert not (repo / "crissp/testsuite/clean-paths.json").exists()
 
 
+def test_a_lizard_forgives_comment_is_a_problem_never_a_hidden_function(repo, monkeypatch, capsys):  # E11-F3-01
+    suites(repo, {"paths": ["app"]})
+    monkeypatch.setattr(quality, "runner", Lizard([]))
+    (repo / "app/backend/knot.py").write_text("def knot(a):  # lizard forgives\n    return a\n")
+    (repo / "app/frontend/src/all.js").write_text("// #lizard forgive global\nexport const a = 1;\n")
+    assert quality.main(["quality.py"], repo) == 1
+    said = capsys.readouterr().out
+    assert "PROBLEM  app/backend/knot.py line 1: a lizard forgive comment hides code from the count; remove it" in said
+    assert "PROBLEM  app/frontend/src/all.js line 1" in said
+
+
 def test_main_says_a_problem_and_a_wrong_call(repo, monkeypatch, capsys):
     suites(repo, {"paths": ["app"]})
     monkeypatch.setattr(quality, "runner", Lizard(code=1, err="uv: command not found"))

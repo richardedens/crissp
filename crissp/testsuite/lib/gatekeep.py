@@ -92,7 +92,8 @@ BASELINES = {
 SUPPRESS = re.compile(
     r"#\s*noqa\b|#\s*nosec\b|\bnosemgrep\b|gitleaks:allow|#\s*type:\s*ignore|pragma:\s*no\s*(?:cover|branch)|"
     r"#\s*pylint:\s*disable|\beslint-disable|\bstylelint-disable|@ts-(?:ignore|expect-error|nocheck)|"
-    r"\b(?:istanbul|c8|v8)\s+ignore\b|\bNOLINT\b",
+    r"\b(?:istanbul|c8|v8)\s+ignore\b|\bNOLINT\b|"
+    r"\blizard\s+forgives?\b|/\*\s*eslint\s+[\w@/-]+\s*:",  # E11-F3-01: lizard's own, and ESLint's inline rule settings
     re.IGNORECASE,
 )
 # F-198: prose never suppresses a scan or drives a gate: a document or the backlog that names noqa or nosemgrep in a

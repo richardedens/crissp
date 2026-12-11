@@ -82,6 +82,7 @@ EXCLUDE = (
 )
 COMMENT = ("#", "//", "/*", "*", "<!--", "--")
 MEANINGFUL = re.compile(r"[A-Za-z0-9_]")
+FORGIVEN = re.compile(r"#\s*lizard\s+forgive", re.IGNORECASE)  # E11-F3-01: lizard leaves such a function uncounted
 
 
 class QualityError(Exception):
@@ -137,6 +138,16 @@ def complexity(root: Path, code: list[str], run) -> dict:
         if key not in found or ccn > found[key]["ccn"]:
             found[key] = {"file": file, "function": function, "line": line, "ccn": ccn}
     return found
+
+
+def forgiven(root: Path, code: list[str]) -> list[str]:
+    """Each lizard forgive comment, as a problem: it would hide a function from the count (never silenced)."""
+    return [
+        f"{file} line {n}: a lizard forgive comment hides code from the count; remove it"
+        for file in code
+        for n, line in enumerate((root / file).read_text(errors="replace").splitlines(), 1)
+        if FORGIVEN.search(line)
+    ]
 
 
 def _lines(root: Path, file: str) -> list[tuple[int, str]]:
@@ -329,7 +340,7 @@ def _measure(root: Path, conf: dict, held: dict) -> tuple[list[str], dict, dict,
         "long_files": long_files(root, code, held["file_lines"].hard),
         "duplication": duplication(root, code, conf.get("duplicate_lines", DUPLICATE_LINES)),
     }
-    return code, functions, measured, problems + not_python
+    return code, functions, measured, problems + not_python + forgiven(root, code)
 
 
 CLEAN = "crissp/testsuite/clean-paths.json"  # E11-F2-02: the parts with nothing over the limits; the list only grows

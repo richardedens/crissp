@@ -3538,6 +3538,26 @@
     "test_gatekeep::test_the_clean_paths_may_only_grow",
     "test_gatekeep::test_a_baseline_may_get_stricter_but_never_looser"
    ]
+  },
+  {
+   "id": "E11-F3-01-complexity-never-silenced",
+   "title": "E11-F3-01: the complexity measures cannot be silenced either",
+   "problem": "The suppression hunt knew noqa and eslint-disable, but not lizard's own forgive comment (which leaves a function out of the count, so out of the quality step and the commit hook) nor ESLint's inline rule settings (/* eslint complexity: [\"error\", 99] */), which loosen a rule from inside the code.",
+   "fix": "gatekeep.SUPPRESS also finds a lizard forgive comment and an ESLint inline rule setting (not eslint-env or global): a new one stops the commit until the product owner approves. The quality step names every lizard forgive comment in the measured code as a problem, so a hidden function is never a pass. Per-file ignores and looser thresholds sit in gate files already (pyproject.toml, the ESLint and stylelint configurations).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "SUPPRESS = "
+    },
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "def forgiven("
+    }
+   ],
+   "tests": [
+    "test_gatekeep::test_the_complexity_measures_cannot_be_silenced_either",
+    "test_quality::test_a_lizard_forgives_comment_is_a_problem_never_a_hidden_function"
+   ]
   }
  ],
  "gaps": [

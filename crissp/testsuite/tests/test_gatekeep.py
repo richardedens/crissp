@@ -102,6 +102,16 @@ def test_a_new_suppression_comment_stops_in_any_file(tmp_path):
     assert len(said) == 3  # the plain new file passes
 
 
+def test_the_complexity_measures_cannot_be_silenced_either():  # E11-F3-01
+    assert gatekeep.added_suppressions(b"", b"def knot(a):  # lizard forgives\n") == ["lizard forgives"]
+    assert gatekeep.added_suppressions(b"", b"#lizard forgive global\n") == ["lizard forgive"]
+    assert gatekeep.added_suppressions(b"", b'/* eslint complexity: ["error", 99] */\n') == ["/* eslint complexity:"]
+    assert gatekeep.added_suppressions(b"", b"/*eslint sonarjs/cognitive-complexity: off*/\n") == [
+        "/*eslint sonarjs/cognitive-complexity:"
+    ]
+    assert gatekeep.added_suppressions(b"", b"/* eslint-env browser */\n/* global x */\n") == []  # no rule loosened
+
+
 def test_prose_that_names_a_suppression_is_no_suppression(tmp_path):
     """F-198: a project that decided "no nosemgrep, no noqa, ever" and wrote it in its backlog needed an approval of
     every later edit of FINDINGS.md. Only code and configuration suppress a scan; Markdown and text documents, and the
