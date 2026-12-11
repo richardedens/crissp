@@ -355,6 +355,37 @@ def _launch(suite: Suite, vdir: Path, prompt: str) -> None:
         )
 
 
+def _walk_of(conf: dict, walk_id: str) -> dict:
+    walk = conf["walks"].get(walk_id)
+    if walk is None:
+        raise ValueError(f"unknown walk {walk_id!r} (known: {', '.join(conf['walks']) or 'none'})")
+    return walk
+
+
+def _ready(suite: Suite, conf: dict, kind: str, walk: dict) -> list[dict]:
+    """The walk's screenshots, once a run of this kind may start on it: a place free, and something to look at (a
+    design request from discovery may start without screenshots)."""
+    code, why = why_not(suite, conf, key(kind, walk["id"]))
+    if code:
+        raise (Busy if code == "same" else Full)(why)
+    seen = shots(suite, walk["id"])
+    if not any(s["path"] for s in seen) and not (kind == "proposal" and walk.get("brief")):
+        raise ValueError(speak(f"the walk {walk['id']} has no screenshots yet: crissp/ux.sh --shoot {walk['id']}"))
+    return seen
+
+
+def _inputs(suite: Suite, kind: str, walk_id: str, vdir: Path) -> None:
+    """What a run reads: the walk's earlier rounds, designs and verdicts, the rules, and for a design the last round."""
+    mine = [d for d in decisions(suite) if d["id"].startswith((walk_id + "/", walk_id + "#"))]
+    earlier = {k: [v["result"] for v in versions(suite, k, walk_id) if v["result"]] for k in ("round", "proposal")}
+    context = {"rounds": earlier["round"], "proposals": earlier["proposal"], "decisions": mine}
+    (vdir / "inputs" / "context.json").write_text(json.dumps(context, ensure_ascii=False, indent=1))
+    (vdir / "inputs" / "rules.md").write_text(ux_cards.rules_for_a_run(ux_cards.rules(suite)))
+    (vdir / "status.json").write_text(json.dumps({"phase": "queued", "note": "the team starts"}) + "\n")
+    if kind == "proposal" and earlier["round"]:
+        (vdir / "inputs" / "round.json").write_text(json.dumps(earlier["round"][-1], ensure_ascii=False, indent=1))
+
+
 def start(suite: Suite, conf: dict, kind: str, walk_id: str, focus: str = "") -> dict:
     """Prepare the next round or proposal of a walk and start its run; raises Busy (Full when it can wait in the queue)
     or ValueError when it cannot start."""
@@ -363,35 +394,14 @@ def start(suite: Suite, conf: dict, kind: str, walk_id: str, focus: str = "") ->
     runner()  # F-103: an unknown CRISSP_UX_CLI is said before anything is made
     if kind == "discovery":
         return _discover(suite, conf, walk_id)
-    walk = conf["walks"].get(walk_id)
-    if walk is None:
-        raise ValueError(f"unknown walk {walk_id!r} (known: {', '.join(conf['walks']) or 'none'})")
+    walk = _walk_of(conf, walk_id)
     with _busy:
-        code, why = why_not(suite, conf, key(kind, walk_id))
-        if code:
-            raise (Busy if code == "same" else Full)(why)
-        seen = shots(suite, walk_id)
-        if not any(s["path"] for s in seen) and not (kind == "proposal" and walk.get("brief")):
-            raise ValueError(speak(f"the walk {walk_id} has no screenshots yet: crissp/ux.sh --shoot {walk_id}"))
+        seen = _ready(suite, conf, kind, walk)
         vdir, n = _next(suite, kind, walk_id, walk["title"], focus)
-        mine = [d for d in decisions(suite) if d["id"].startswith((walk_id + "/", walk_id + "#"))]
-        earlier = {k: [v["result"] for v in versions(suite, k, walk_id) if v["result"]] for k in ("round", "proposal")}
-        (vdir / "inputs" / "context.json").write_text(
-            json.dumps(
-                {"rounds": earlier["round"], "proposals": earlier["proposal"], "decisions": mine},
-                ensure_ascii=False,
-                indent=1,
-            )
-        )
-        (vdir / "inputs" / "rules.md").write_text(ux_cards.rules_for_a_run(ux_cards.rules(suite)))
-        (vdir / "status.json").write_text(json.dumps({"phase": "queued", "note": "the team starts"}) + "\n")
+        _inputs(suite, kind, walk_id, vdir)
         if kind == "round":
             prompt = round_prompt(suite, conf, walk, vdir, seen)
         else:
-            if earlier["round"]:
-                (vdir / "inputs" / "round.json").write_text(
-                    json.dumps(earlier["round"][-1], ensure_ascii=False, indent=1)
-                )
             prompt = proposal_prompt(suite, conf, walk, vdir, seen, focus)
         _launch(suite, vdir, prompt)
         return {"kind": kind, "walk": walk_id, "version": n}
