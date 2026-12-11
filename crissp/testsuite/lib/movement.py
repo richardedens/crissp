@@ -41,19 +41,16 @@ def _merged(per_file: dict[str, dict[str, str]]) -> dict[str, str]:
     return out
 
 
-def _record(
-    before: dict[str, str], after: dict[str, str], at: str, commit: str | None, subject: str, out: dict[str, list[dict]]
-) -> None:
+def _record(before: dict[str, str], after: dict[str, str], stamp: dict, out: dict[str, list[dict]]) -> None:
+    """Each PBI whose status changed from before to after, as a move with the stamp: when, which commit, its subject."""
     for pbi, status in after.items():
         if before.get(pbi) != status:
-            out.setdefault(pbi, []).append(
-                {"from": before.get(pbi), "to": status, "at": at, "commit": commit, "subject": subject}
-            )
+            out.setdefault(pbi, []).append({"from": before.get(pbi), "to": status, **stamp})
 
 
-def moves(root: Path, tool) -> dict[str, list[dict]]:
-    """Each PBI's moves, oldest first: the commits that changed the epic files, then the working tree."""
-    out: dict[str, list[dict]] = {}
+def _commits(root: Path) -> list[tuple[str, dict, list[tuple[str, str]]]]:
+    """Every commit that changed the backlog, oldest first: its hash, its stamp, and each epic file it changed with
+    git's kind of change (D: deleted)."""
     log = _git(
         root,
         "log",
@@ -64,27 +61,40 @@ def moves(root: Path, tool) -> dict[str, list[dict]]:
         "--",
         "crissp/backlog",
     )
-    per_file: dict[str, dict[str, str]] = {}
-    state: dict[str, str] = {}
+    out = []
     for chunk in _text(log or b"").split("\x00")[1:]:
         head, _, changed = chunk.partition("\n")
         sha, short, at, subject = head.split("\t", 3)
-        for line in changed.splitlines():
-            kind, _, path = line.partition("\t")
-            if not EPIC_FILE.match(path):
-                continue
+        files = [line.partition("\t")[::2] for line in changed.splitlines()]
+        out.append((sha, {"at": at, "commit": short, "subject": subject}, [f for f in files if EPIC_FILE.match(f[1])]))
+    return out
+
+
+def _replay(root: Path, tool, out: dict[str, list[dict]]) -> dict[str, str]:
+    """The moves of every commit into out; the statuses after the last commit."""
+    per_file: dict[str, dict[str, str]] = {}
+    state: dict[str, str] = {}
+    for sha, stamp, changed in _commits(root):
+        for kind, path in changed:
             if kind == "D":
                 per_file.pop(path, None)
             else:
                 per_file[path] = _statuses(tool, _text(_git(root, "show", f"{sha}:{path}") or b""))
         now = _merged(per_file)
-        _record(state, now, at, short, subject, out)
+        _record(state, now, stamp, out)
         state = now
+    return state
+
+
+def moves(root: Path, tool) -> dict[str, list[dict]]:
+    """Each PBI's moves, oldest first: the commits that changed the epic files, then the working tree."""
+    out: dict[str, list[dict]] = {}
+    state = _replay(root, tool, out)
     files = tool.epic_files(root)
     tree = {str(f.relative_to(root)): _statuses(tool, _text(f.read_bytes())) for f in files}
     if files:
         at = datetime.fromtimestamp(max(f.stat().st_mtime for f in files)).astimezone().isoformat(timespec="seconds")
-        _record(state, _merged(tree), at, None, "", out)
+        _record(state, _merged(tree), {"at": at, "commit": None, "subject": ""}, out)
     return out
 
 
