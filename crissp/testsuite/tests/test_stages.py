@@ -293,6 +293,36 @@ def test_discover_says_what_the_team_has_not_looked_at_and_what_waits_for_a_verd
     assert calm["status"] == "clear"
 
 
+def test_discover_says_one_summary_per_status_in_a_fixed_order_of_items():
+    """E11-F8-02: what discover says, pinned before its split: the items in the order map, walks, team, needs; the
+    actions the map's then the walks'; the strongest status wins (yours over work over clear)."""
+    bare = {"id": "cart", "rounds": []}
+    everything = ux(
+        [walk(), bare],
+        map={"screens": []},
+        team={"running": ["round:home"]},
+        discovery=[{"needs": [{"verdict": None}, {"verdict": None}]}, {}],
+    )
+    said = stages.discover(everything)
+    assert said["items"] == [
+        "0 screens mapped: 0 no walk looks at, 0 no link reaches",
+        "Walk cart “”: no round yet",
+        "The UX team works on round:home",
+        "2 needs from the discovery round wait for your verdict on the UX page",
+    ]
+    assert said["actions"] == [
+        {"label": "Start a discovery round", "kind": "discovery", "walk": "product"},
+        {"label": "Start a round on “cart”", "kind": "round", "walk": "cart"},
+    ]
+    assert (said["status"], said["summary"]) == ("yours", "What the UX team found waits for your verdict.")
+    work = stages.discover(ux([walk()], map=None))
+    assert (work["status"], work["summary"]) == ("work", "There is something the UX team has not looked at yet.")
+    clear = stages.discover({"walks": None, "team": None})
+    assert (clear["status"], clear["items"], clear["actions"]) == ("clear", [], [])
+    assert clear["summary"] == "The UX team has walked all 0 walks; a new round finds what changed."
+    assert stages.discover(ux([walk(), walk()]))["summary"].startswith("The UX team has walked all 2 walks")
+
+
 def test_release_is_ready_for_the_product_owner_once_green_on_head_with_notes_and_no_tag(tmp_path):
     root = repo(tmp_path, one="todo", two="todo")
     certify(root)

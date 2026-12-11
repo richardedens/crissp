@@ -142,7 +142,7 @@ def _plural(n: int, word: str) -> str:
 
 
 def stage(
-    key: str, status: str, summary: str, items: list[str] | None = None, actions: list[dict] | None = None
+    key: str, status: str, summary: str, items: list[str] | None = None, *, actions: list[dict] | None = None
 ) -> dict:
     name = dict(STAGES)[key]
     ask = f"crissp: help me with {name}"
@@ -168,60 +168,83 @@ def _title(d: dict) -> str:
     return f"Design {d.get('key')} “{(d.get('result') or {}).get('title', '')}”"
 
 
-def discover(ux: dict | None) -> dict:
+def _not_set_up(ux: dict | None) -> str | None:
+    """Why the UX suite cannot walk the product yet, or None when it can."""
     if ux is None:
-        return stage(
-            "discover",
-            "setup",
+        return (
             "No UX suite yet: crissp/uxsuite/team.json (who the team is, where the product "
-            "runs) and a walk in crissp/uxsuite/walks/ set it up.",
+            "runs) and a walk in crissp/uxsuite/walks/ set it up."
         )
     if ux.get("error"):
-        return stage("discover", "setup", f"The UX suite's configuration is wrong: {ux['error']}")
+        return f"The UX suite's configuration is wrong: {ux['error']}"
     if ux.get("placeholders"):
-        return stage(
-            "discover",
-            "setup",
-            "The UX suite is not filled in yet: team.json still says what belongs in "
-            + ", ".join(ux["placeholders"])
-            + ".",
+        return (
+            f"The UX suite is not filled in yet: team.json still says what belongs in {', '.join(ux['placeholders'])}."
         )
-    items, actions, status = [], [], "clear"
-    walks = ux.get("walks") or []
-    if "map" in ux:  # the map and the discovery round, once the UX suite has them
-        m = ux["map"]
-        if m is None:
-            items.append("The product is not mapped yet: crissp ux --map")
-            status = "work"
-        else:
-            screens = m.get("screens") or []
-            unwalked = sum("no walk looks at it" in (s.get("gaps") or []) for s in screens)
-            items.append(
-                f"{_plural(len(screens), 'screen')} mapped: {unwalked} no walk looks at, {m.get('gaps', 0)} no link reaches"
-            )
-            actions.append({"label": "Start a discovery round", "kind": "discovery", "walk": "product"})
-    for w in walks:
-        if not w.get("rounds"):
-            items.append(f"Walk {w['id']} “{w.get('title', '')}”: no round yet")
-            actions.append({"label": f"Start a round on “{w.get('title', w['id'])}”", "kind": "round", "walk": w["id"]})
-            status = "work"
+    return None
+
+
+# what one part of the UX suite adds to Discover: its items, its actions and the status it asks for
+Found = tuple[list[str], list[dict], str]
+NOTHING: Found = ([], [], "clear")
+RANK = ("clear", "work", "yours")  # the strongest status wins
+DISCOVERED = {
+    "clear": "The UX team has walked all {walks}; a new round finds what changed.",
+    "work": "There is something the UX team has not looked at yet.",
+    "yours": "What the UX team found waits for your verdict.",
+}
+
+
+def _mapped(ux: dict) -> Found:
+    """The map, once the UX suite has one: what it covers, and the discovery round it starts."""
+    if "map" not in ux:
+        return NOTHING
+    m = ux["map"]
+    if m is None:
+        return ["The product is not mapped yet: crissp ux --map"], [], "work"
+    screens = m.get("screens") or []
+    unwalked = sum("no walk looks at it" in (s.get("gaps") or []) for s in screens)
+    line = f"{_plural(len(screens), 'screen')} mapped: {unwalked} no walk looks at, {m.get('gaps', 0)} no link reaches"
+    return [line], [{"label": "Start a discovery round", "kind": "discovery", "walk": "product"}], "clear"
+
+
+def _unwalked(walks: list[dict]) -> Found:
+    """The walks with no round yet, each with the round that starts it."""
+    fresh = [w for w in walks if not w.get("rounds")]
+    items = [f"Walk {w['id']} “{w.get('title', '')}”: no round yet" for w in fresh]
+    actions = [
+        {"label": f"Start a round on “{w.get('title', w['id'])}”", "kind": "round", "walk": w["id"]} for w in fresh
+    ]
+    return items, actions, "work" if fresh else "clear"
+
+
+def _team_busy(ux: dict) -> Found:
+    """What the UX team works on now."""
     running = (ux.get("team") or {}).get("running") or []
-    if running:
-        items.append("The UX team works on " + ", ".join(running))
-        status = "work"
+    return (["The UX team works on " + ", ".join(running)], [], "work") if running else NOTHING
+
+
+def _needs_waiting(ux: dict) -> Found:
+    """The needs from the discovery rounds that wait for the product owner's verdict."""
     needs = sum(n.get("verdict") is None for d in ux.get("discovery") or [] for n in d.get("needs") or [])
-    if needs:
-        items.append(
-            f"{_plural(needs, 'need')} from the discovery round "
-            f"{'waits' if needs == 1 else 'wait'} for your verdict on the UX page"
-        )
-        status = "yours"
-    summary = {
-        "clear": f"The UX team has walked all {_plural(len(walks), 'walk')}; a new round finds what changed.",
-        "work": "There is something the UX team has not looked at yet.",
-        "yours": "What the UX team found waits for your verdict.",
-    }[status]
-    return stage("discover", status, summary, items, actions)
+    if not needs:
+        return NOTHING
+    verb = "waits" if needs == 1 else "wait"
+    return [f"{_plural(needs, 'need')} from the discovery round {verb} for your verdict on the UX page"], [], "yours"
+
+
+def discover(ux: dict | None) -> dict:
+    """Discover: set up the UX suite first; then what the team has not walked, works on, and found for a verdict."""
+    why = _not_set_up(ux)
+    if why:
+        return stage("discover", "setup", why)
+    walks = ux.get("walks") or []
+    found = [_mapped(ux), _unwalked(walks), _team_busy(ux), _needs_waiting(ux)]
+    items = [item for part in found for item in part[0]]
+    actions = [action for part in found for action in part[1]]
+    status = max((part[2] for part in found), key=RANK.index)
+    summary = DISCOVERED[status].format(walks=_plural(len(walks), "walk"))
+    return stage("discover", status, summary, items, actions=actions)
 
 
 def _short(text: str, width: int = 110) -> str:

@@ -78,7 +78,7 @@ def data() -> dict:
             "work",
             "Not looked at yet.",
             ["Walk home: no round yet"],
-            [{"label": "Start a round on “Home”", "kind": "round", "walk": "home"}],
+            actions=[{"label": "Start a round on “Home”", "kind": "round", "walk": "home"}],
         ),
         stages.stage("plan", "yours", "1 open decision waits for you.", [f"F-{n} <b>x</b>" for n in range(8)]),
         *(stages.stage(k, "clear", "Nothing.") for k in ("build", "verify", "review", "release")),
