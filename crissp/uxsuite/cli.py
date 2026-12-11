@@ -58,36 +58,46 @@ def ask(suite: ux_config.Suite, conf: dict, kind: str, walk: str, focus: str) ->
     )
 
 
+def _with(run) -> list:
+    return [run] if run else []
+
+
+def _printed(text: str) -> int:
+    print(text)
+    return 0
+
+
+def _told(done: tuple[int, str]) -> int:
+    """What a crawl or a shoot said, printed; its exit code."""
+    code, text = done
+    print(text)
+    return code
+
+
+# What each command does, once the configuration is read: (suite, conf, its arguments, the runner) → exit code
+COMMANDS = {
+    "list": lambda suite, conf, args, run: _printed(listing(conf)),
+    "status": lambda suite, conf, args, run: _printed(status(suite, conf)),
+    "map": lambda suite, conf, args, run: _told(ux_map.crawl(suite, conf, *_with(run))),
+    "shoot": lambda suite, conf, args, run: _told(ux_shoot.shoot(suite, conf, args[0], *_with(run))),
+    "discover": lambda suite, conf, args, run: _printed(ask(suite, conf, "discovery", ux_team.PRODUCT, "")),
+    "round": lambda suite, conf, args, run: _printed(ask(suite, conf, "round", args[0], " ".join(args[1:]))),
+    "propose": lambda suite, conf, args, run: _printed(ask(suite, conf, "proposal", args[0], " ".join(args[1:]))),
+}
+NEEDS_A_WALK = ("round", "propose", "shoot")
+
+
 def main(argv: list[str], suite: ux_config.Suite | None = None, run=None) -> int:
     suite = suite or ux_config.default_suite()
     cmd, args = (argv[0] if argv else ""), argv[1:]
-    if cmd not in ("list", "status", "round", "propose", "shoot", "map", "discover") or (
-        cmd in ("round", "propose", "shoot") and not args
-    ):
+    if cmd not in COMMANDS or (cmd in NEEDS_A_WALK and not args):
         print(__doc__, file=sys.stderr)
         return 2
     try:
-        conf = ux_config.load(suite)
-        if cmd == "list":
-            print(listing(conf))
-        elif cmd == "status":
-            print(status(suite, conf))
-        elif cmd == "map":
-            code, text = ux_map.crawl(suite, conf, *([run] if run else []))
-            print(text)
-            return code
-        elif cmd == "shoot":
-            code, text = ux_shoot.shoot(suite, conf, args[0], *([run] if run else []))
-            print(text)
-            return code
-        elif cmd == "discover":
-            print(ask(suite, conf, "discovery", ux_team.PRODUCT, ""))
-        else:
-            print(ask(suite, conf, "round" if cmd == "round" else "proposal", args[0], " ".join(args[1:])))
+        return COMMANDS[cmd](suite, ux_config.load(suite), args, run)
     except ValueError as e:  # a wrong configuration, an unknown walk, the team busy with this very walk
         print(e, file=sys.stderr)
         return 1
-    return 0
 
 
 if __name__ == "__main__":  # pragma: no cover — run by crissp/ux.sh; main() is tested
