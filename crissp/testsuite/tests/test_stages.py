@@ -414,3 +414,23 @@ def test_the_crissp_tool_is_loaded_from_the_project_or_the_engine(tmp_path):
     assert stages.tool(root).__name__ == "crissp_tool_for_the_stages"
     state = stages.state(root, ux=ux())
     assert by(state)["build"]["status"] == "work"
+
+
+def test_build_asks_for_the_pbi_s_shape_before_its_first_line():
+    """E11-F4-02: the right structure the first time, not the shortest path to green: the units, what each owns, their
+    inputs and outputs, their layer and their tests, named and shown first, and kept in the commit message."""
+    prompt = stages.PROMPTS["build"]
+    for words in (
+        "before the first line",
+        "what each owns",
+        "inputs and outputs",
+        "route, service, domain, repository",
+        "component, hook, store, API client",
+        "the tests for each",
+        "results/architecture.json",
+        "commit message",
+        '"and" twice',
+        "Readable code",
+    ):
+        assert words in prompt, words
+    assert prompt.index("shape") < prompt.index("Write a test")

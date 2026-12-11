@@ -67,9 +67,14 @@ PROMPTS = {
     ),
     "build": (
         "C.R.I.S.S.P. stage Build: build the next PBI test-first. Call the crissp tool stage (stage: build): take the "
-        "PBI in doing, else the first todo, and move it to doing with item. Write a test that fails without the "
-        "change, see it red, build until green; new code fully covered. One commit per PBI with what was missing, how "
-        "it was done and the proof; record it in crissp/testsuite/changes.json and the release notes. Hand separate "
+        "PBI in doing, else the first todo, and move it to doing with item. Name its shape before the first line and "
+        "show it: the components and what each owns, the functions with their inputs and outputs, the layer each sits "
+        "in (route, service, domain, repository; component, hook, store, API client) as the map in "
+        'results/architecture.json has them, and the tests for each; a function whose description needs "and" '
+        "twice is two (crissp/CRISSP.md, Readable code). Write a test that fails without the "
+        "change, see it red, build until green; new code fully covered. One commit per PBI with what was missing, the "
+        "shape, how it was done and the proof (the commit message keeps the shape); record it in "
+        "crissp/testsuite/changes.json and the release notes. Hand separate "
         "parts to agents in their own worktrees. When it is built, move it to review. " + NEVER
     ),
     "verify": (
