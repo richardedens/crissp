@@ -138,6 +138,18 @@ def personas(data: dict) -> list[dict]:
     return out
 
 
+def _check_step(where: str, n: int, step) -> None:
+    """One step of a walk: a kind the browser knows, with what that kind needs (a click: a text or a selector)."""
+    do = step.get("do") if isinstance(step, dict) else None
+    if do not in NEEDS:
+        raise ConfigError(f"{where}: step {n}: do must be one of {', '.join(NEEDS)}")
+    missing = [k for k in NEEDS[do] if k not in step]
+    if do == "click" and not ("text" in step or "selector" in step):
+        missing = ["text or selector"]
+    if missing:
+        raise ConfigError(f"{where}: step {n} ({do}) needs {', '.join(missing)}")
+
+
 def walk(path: Path) -> dict:
     """One walk: its id (the file name), title and steps, checked."""
     where = f"walks/{path.name}"
@@ -148,14 +160,7 @@ def walk(path: Path) -> dict:
     if not isinstance(steps, list) or not steps:
         raise ConfigError(f"{where}: steps must be a list with at least one step")
     for n, step in enumerate(steps, 1):
-        do = step.get("do") if isinstance(step, dict) else None
-        if do not in NEEDS:
-            raise ConfigError(f"{where}: step {n}: do must be one of {', '.join(NEEDS)}")
-        missing = [k for k in NEEDS[do] if k not in step]
-        if do == "click" and not ("text" in step or "selector" in step):
-            missing = ["text or selector"]
-        if missing:
-            raise ConfigError(f"{where}: step {n} ({do}) needs {', '.join(missing)}")
+        _check_step(where, n, step)
     if not any(s["do"] == "shot" for s in steps):
         raise ConfigError(f"{where}: a walk needs at least one shot step (that is what the team looks at)")
     extra = {k: _text(data, k, where) for k in ("brief", "need") if k in data}  # a design request from discovery
