@@ -324,21 +324,30 @@ def image_roles(root: Path, conf: dict) -> dict[str, str]:
     its CVEs still count). A stage built on another stage has that stage's image; a compose `target:` is not read."""
     roles: dict[str, str] = {}
     for dockerfile in dockerfiles(root, conf):
-        stages: dict[str, str] = {}
-        based = []
-        for image, alias in _FROM.findall(dockerfile.read_text()):
-            base = stages.get(image, image)
-            based.append(base)
-            if alias:
-                stages[alias] = base
+        based = stage_bases(dockerfile.read_text())
         for base in based:
             if base != "scratch" and roles.get(base) != "runtime":
                 roles[base] = "runtime" if base == based[-1] else "build"
-    for name in conf.get("images", []):
-        path = root / name
-        if path.is_file():
-            roles.update(dict.fromkeys(_IMAGE.findall(path.read_text()), "runtime"))
+    roles.update(dict.fromkeys(named_images(root, conf), "runtime"))
     return dict(sorted(roles.items()))
+
+
+def stage_bases(dockerfile: str) -> list[str]:
+    """The image each FROM of a Dockerfile builds on, in order; a stage built on another stage has that stage's image."""
+    stages: dict[str, str] = {}
+    based = []
+    for image, alias in _FROM.findall(dockerfile):
+        base = stages.get(image, image)
+        based.append(base)
+        if alias:
+            stages[alias] = base
+    return based
+
+
+def named_images(root: Path, conf: dict) -> list[str]:
+    """The images the listed files (compose files, chart values) name on their image: lines, in order."""
+    files = [root / name for name in conf.get("images", [])]
+    return [image for path in files if path.is_file() for image in _IMAGE.findall(path.read_text())]
 
 
 def images(root: Path, conf: dict) -> list[str]:
