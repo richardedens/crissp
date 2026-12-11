@@ -11,7 +11,7 @@ Why        The standard is out of the agents' reach. Its limits and crissp's are
            carries the rules that apply, and the agent gets exactly those when it picks the item up, not all 1,650
            lines.
 
-### E12-F1-01 · The standard is guarded: agents cannot change it                         [review] [S]
+### E12-F1-01 · The standard is guarded: agents cannot change it                         [done] [S]
 Why        D-08 (8): "so make it guarded!" SEC-INT-001 says agents cannot write the standard, yet nothing in crissp's
            guard covered crissp/standards/.
 What       crissp/standards/** becomes crissp's own file in a project (crissp repair --yes puts it back) and a gate: the
@@ -23,7 +23,7 @@ Done when  An Edit or Write of crissp/standards/04-api.md is refused with what t
 Tests      test_guards.py, test_gatekeep.py, test_tripwire.py
 Depends    D-08
 
-### E12-F1-02 · Each item names its standards; crissp loads exactly those                [review] [M]
+### E12-F1-02 · Each item names its standards; crissp loads exactly those                [done] [M]
 Why        D-08: "Make sure we in the most optimal way load the standards for the items we need to build. So when you
            plan, the standards that apply should be marked to load via crissp in the Item." The standard is 1,650 lines;
            loading it all for every item costs every step of the session.
@@ -39,7 +39,7 @@ Done when  An item written with standards "MT-DB-*, API-SEC-002" has a Standards
 Tests      test_standards.py (new), test_server.py, test_practices.py
 Depends    E12-F1-01
 
-### E12-F1-03 · The standard says crissp's way where D-08 chose it                       [review] [S]
+### E12-F1-03 · The standard says crissp's way where D-08 chose it                       [done] [S]
 Why        D-08 (2, 4, 5, 7): no noqa ever; the baselines stay in the existing JSON files; the git flow stays as it was;
            crissp's guard instead of a second hook. The standard also names a command that does not exist (crissp check
            --fast --changed) and a person's name in a template.
@@ -56,7 +56,7 @@ Tests      test_standards.py (every path and command the standard names exists),
            test_generic_names.py
 Depends    D-08
 
-### E12-F1-04 · One source of limits, the stricter                                       [review] [M]
+### E12-F1-04 · One source of limits, the stricter                                       [done] [M]
 Why        D-08 (1): "the stricter one". The standard's thresholds.toml and crissp's limits.py disagree (complexity 10
            vs 15, 50 vs 60 lines, 4 vs 6 parameters, nesting 3 vs 4, files 400 vs 500, components 200 vs 150 lines).
 What       limits.py reads its numbers from crissp/standards/thresholds.toml, the stricter of both per limit (complexity
@@ -70,7 +70,7 @@ Done when  A new function with complexity 11 is refused; an old one at 12 is hel
 Tests      test_limits.py, test_ruff_limits.py, test_hook.py, the planted knots (lint/planted.py)
 Depends    E12-F1-01
 
-### E12-F1-05 · The standard ships with crissp and lands in every project                [review] [S]
+### E12-F1-05 · The standard ships with crissp and lands in every project                [done] [S]
 Why        D-08: crissp ships the standard to every project.
 What       The wheel carries crissp/standards; crissp init lays it down in a new project and crissp repair --yes puts it
            back or brings a newer one, like CRISSP.md; the package test proves it is in the wheel and in a fresh
