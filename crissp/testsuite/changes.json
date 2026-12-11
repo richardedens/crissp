@@ -3841,7 +3841,7 @@
     }
    ],
    "tests": [
-    "crissp/testsuite/tests/test_architecture_backend.py",
+    "test_architecture_backend.py",
     "test_project.py::test_the_architecture_names_its_parts_and_their_layers"
    ]
   },
@@ -3877,8 +3877,8 @@
     }
    ],
    "tests": [
-    "crissp/testsuite/tests/test_architecture_frontend.py",
-    "crissp/testsuite/tests/test_architecture_links.py"
+    "test_architecture_frontend.py",
+    "test_architecture_links.py"
    ]
   },
   {
@@ -3901,7 +3901,7 @@
     }
    ],
    "tests": [
-    "crissp/testsuite/tests/test_architecture_tests.py"
+    "test_architecture_tests.py"
    ]
   },
   {
@@ -3964,10 +3964,10 @@
     }
    ],
    "tests": [
-    "crissp/uxsuite/tests/test_ux_page.py",
-    "crissp/uxsuite/tests/test_ux_measure_page.py",
-    "crissp/uxsuite/tests/test_ux_capture.py",
-    "crissp/uxsuite/tests/test_ux_api.py::test_the_page_is_served_in_the_shared_look"
+    "test_ux_page.py",
+    "test_ux_measure_page.py",
+    "test_ux_capture.py",
+    "test_ux_api.py::test_the_page_is_served_in_the_shared_look"
    ]
   }
  ],
