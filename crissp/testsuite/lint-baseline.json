@@ -264,13 +264,6 @@
       "selector-max-id": 1,
       "selector-max-specificity": 1
      }
-    },
-    "crissp/testsuite/dashboard/stages.js": {
-     "sha256": "6e6a2078e949bd082401973d3816e8b4499298fa8590b2b41710785c0e87e04e",
-     "rules": {
-      "max-lines-per-function": 1,
-      "no-nested-ternary": 1
-     }
     }
    }
   }
