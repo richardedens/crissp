@@ -1043,3 +1043,24 @@ def test_the_images_tool_says_which_image_to_use_and_whether_dhi_answers(tmp_pat
     monkeypatch.setattr(srv, "guards", None)
     answer = srv.call(tmp_path, "images", {})
     assert answer["isError"] and "no image policy" in answer["content"][0]["text"]
+
+
+def test_the_backlog_files_are_read_and_written_by_their_own_module_the_tool_answers_with(tmp_path):
+    """The backlog's readers and writers live in crissp/tool/backlog_files.py (server.py stays under the long-file
+    limit); the tool answers with them, and the UX suite, the board and the stages still find them on the tool."""
+    path = SERVER.parent / "backlog_files.py"
+    spec = __import__("importlib.util").util.spec_from_file_location("backlog_files_under_test", path)
+    files = __import__("importlib.util").util.module_from_spec(spec)
+    spec.loader.exec_module(files)
+    root = _repo(tmp_path)
+    said = files.epic(root, {"title": "Readable code", "why": "knots"})
+    assert said == "E2 written to crissp/backlog/E2-readable-code.md"
+    assert files.feature(root, {"epic": "E2", "title": "lib", "why": "w"}).startswith("E2-F1 written")
+    said = files.item(
+        root,
+        {"feature": "E2-F1", "title": "t", "size": "S", "why": "w", "what": "x", "done_when": "d", "tests": "t"},
+    )
+    assert said.startswith("E2-F1-01 written") and "E2-F1-01" in [i["id"] for i in srv.items(root)]
+    for name in ("items", "features", "epic_files", "open_epic", "backlog_dir", "EPIC", "ITEM", "read", "item"):
+        assert getattr(srv, name) is getattr(srv.backlog_files, name), name  # the tool answers with them
+    assert not hasattr(srv, "no_such_name")  # a name neither the tool nor the backlog's files has

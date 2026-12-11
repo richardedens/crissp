@@ -277,9 +277,6 @@
     "crissp/testsuite/tests/test_workers.py::test_a_steps_workers_are_the_tightest_limit": {
      "PLR0917": 1
     },
-    "crissp/tool/server.py::backlog": {
-     "PLR0911": 1
-    },
     "crissp/uxsuite/api.py::_send": {
      "PLR0917": 1
     },

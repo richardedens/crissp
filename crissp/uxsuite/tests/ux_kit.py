@@ -59,8 +59,9 @@ def make_product(root: Path, team: dict | None = None, walks: dict | None = None
     for wid, w in (walks if walks is not None else {"first-visit": WALK}).items():
         (here / "walks" / f"{wid}.json").write_text(json.dumps(w))
     shutil.copytree(REPO / "crissp" / "template" / "crissp" / "backlog", root / "crissp" / "backlog")
-    (root / "crissp" / "tool").mkdir(parents=True)
-    shutil.copy(REPO / "crissp" / "tool" / "server.py", root / "crissp" / "tool" / "server.py")
+    shutil.copytree(  # the tool and the backlog's files beside it
+        REPO / "crissp" / "tool", root / "crissp" / "tool", ignore=shutil.ignore_patterns("__pycache__")
+    )
     return ux_config.Suite(root)
 
 
