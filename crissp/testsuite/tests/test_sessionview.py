@@ -181,6 +181,22 @@ def test_each_tool_call_becomes_one_step(tmp_path):
     assert sv.tool_uses({"type": "user", "message": {"content": [_use("Read", {})]}}) == []
 
 
+def test_a_notebook_edit_and_a_described_command_are_steps_too(tmp_path):
+    """E11-F8-02: what action() did before it was split, pinned: a notebook edit changes its file; a command is shown by
+    its description, its secret masked in the detail; a read command's files are the ones it names."""
+    repo = sv.Repo(_repo(tmp_path))
+    edit = sv.action(_use("NotebookEdit", {"file_path": f"{repo.root}/app/x.py"}), repo, None)
+    assert (edit["kind"], edit["text"], edit["files"], edit["rows"]) == ("change", "app/x.py", {"app/x.py"}, {})
+    cmd = sv.action(_use("Bash", {"command": "cat app/x.py token=abc123", "description": "Look"}), repo, None)
+    assert (cmd["kind"], cmd["text"], cmd["detail"], cmd["files"]) == (
+        "read",
+        "Look",
+        "cat app/x.py token=•••",
+        {"app/x.py"},
+    )
+    assert sv.action({}, repo, None) == {"kind": "other", "text": "", "files": set(), "rows": {}}
+
+
 def test_a_report_before_the_first_prompt_opens_the_first_column(tmp_path):
     """E11-F8-02: what parse() did before it was split, pinned: an agent's report before any prompt opens the column
     before the first prompt; a response without an id is not counted."""

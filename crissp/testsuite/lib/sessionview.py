@@ -182,32 +182,44 @@ def written_rows(name: str, given: dict) -> dict[str, list[dict]]:
     return out
 
 
+def _file_step(name: str, given: dict, repo: Repo, cwd: str | None) -> dict:
+    rel = repo.rel(given.get("file_path", "")) or given.get("file_path", "")
+    return {"kind": "read" if name == "Read" else "change", "text": rel, "files": {rel}}
+
+
+def _redirected(line: str, repo: Repo, cwd: str | None) -> set[str]:
+    """The repository's files a command writes into with > or >>."""
+    base = Path(cwd or repo.root)
+    return {rel for t in REDIRECT.findall(line) if (rel := repo.rel(t if t.startswith("/") else str(base / t)))}
+
+
+def _command_step(name: str, given: dict, repo: Repo, cwd: str | None) -> dict:
+    command = given.get("command", "")
+    into = _redirected(command.split("<<", 1)[0], repo, cwd)  # the command itself, not the body of a heredoc
+    kind = "change" if into else ("read" if command.lstrip().startswith(READING) else "run")
+    text = given.get("description") or (command.splitlines() or [""])[0][:120]
+    return {"kind": kind, "text": mask(text), "detail": mask(command), "files": into or repo.mentioned(command, cwd)}
+
+
+def _question_step(name: str, given: dict, repo: Repo, cwd: str | None) -> dict:
+    asked = " · ".join(q.get("question", "") for q in given.get("questions", []))
+    return {"kind": "ask", "text": asked, "files": set()}
+
+
+def _other_step(name: str, given: dict, repo: Repo, cwd: str | None) -> dict:
+    return {"kind": "other", "text": name, "files": set()}
+
+
+STEPS = {  # a tool call as a step, by the tool's name; any other tool is "other"
+    **dict.fromkeys(("Read", "Edit", "Write", "NotebookEdit"), _file_step),
+    "Bash": _command_step,
+    "AskUserQuestion": _question_step,
+}
+
+
 def action(block: dict, repo: Repo, cwd: str | None) -> dict:
     name, given = block.get("name", ""), block.get("input") or {}
-    if name in ("Read", "Edit", "Write", "NotebookEdit"):
-        rel = repo.rel(given.get("file_path", "")) or given.get("file_path", "")
-        act = {"kind": "read" if name == "Read" else "change", "text": rel, "files": {rel}}
-    elif name == "Bash":
-        command = given.get("command", "")
-        line = command.split("<<", 1)[0]  # the command itself, not the body of a heredoc
-        into = {
-            rel
-            for t in REDIRECT.findall(line)
-            if (rel := repo.rel(t if t.startswith("/") else str(Path(cwd or repo.root) / t)))
-        }
-        kind = "change" if into else ("read" if command.lstrip().startswith(READING) else "run")
-        text = given.get("description") or (command.splitlines() or [""])[0][:120]
-        act = {"kind": kind, "text": mask(text), "detail": mask(command), "files": into or repo.mentioned(command, cwd)}
-    elif name == "AskUserQuestion":
-        act = {
-            "kind": "ask",
-            "text": " · ".join(q.get("question", "") for q in given.get("questions", [])),
-            "files": set(),
-        }
-    else:
-        act = {"kind": "other", "text": name, "files": set()}
-    act["rows"] = written_rows(name, given)
-    return act
+    return {**STEPS.get(name, _other_step)(name, given, repo, cwd), "rows": written_rows(name, given)}
 
 
 def usage(record: dict) -> Counter:
