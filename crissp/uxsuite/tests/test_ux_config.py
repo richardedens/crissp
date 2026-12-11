@@ -102,6 +102,7 @@ def test_this_repository_s_own_suite_is_configured_for_its_own_pages():
     assert paths == {
         "tests-overview": ["/dashboard/#overview"],
         "backlog-board": ["/dashboard/#board"],
+        "complexity": ["/dashboard/complexity.html"],  # E11-F5-01: the UX suite's rules hold on the Complexity page too
         "ux-suite": ["/ux/"],
     }
 

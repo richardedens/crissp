@@ -68,6 +68,9 @@ def test_a_path_that_is_not_there_yet_is_listed_never_a_failure(repo):
     assert quality.absent(repo, {"paths": ["app", "web"]}) == ["web"]
 
 
+AT_1 = {"line": 1, "end": 6, "nloc": 5, "params": 1}
+
+
 def test_complexity_comes_from_the_pinned_lizard_per_function(repo):
     lizard = Lizard(
         [
@@ -78,9 +81,9 @@ def test_complexity_comes_from_the_pinned_lizard_per_function(repo):
     )
     measured = quality.complexity(repo, ["app/backend/shop.py", "app/frontend/src/cart.js"], lizard)
     assert measured == {
-        "app/backend/shop.py::price": {"file": "app/backend/shop.py", "function": "price", "line": 1, "ccn": 18},
-        "app/frontend/src/cart.js::add": {"file": "app/frontend/src/cart.js", "function": "add", "line": 1, "ccn": 3},
-    }  # two functions of one name: the worst counts
+        "app/backend/shop.py::price": {"file": "app/backend/shop.py", "function": "price", **AT_1, "ccn": 18},
+        "app/frontend/src/cart.js::add": {"file": "app/frontend/src/cart.js", "function": "add", **AT_1, "ccn": 3},
+    }  # two functions of one name: the worst counts; its length and parameters too (E11-F5-01)
     ((argv, cwd),) = lizard.calls
     assert argv[:6] == ["uv", "tool", "run", "--quiet", "--from", quality.LIZARD] and "--csv" in argv and cwd == repo
     assert argv[-2:] == ["app/backend/shop.py", "app/frontend/src/cart.js"]
@@ -172,6 +175,12 @@ def test_main_measures_writes_the_results_and_ratchets(repo, monkeypatch, capsys
     assert "not there yet, not measured: web" in said
     report = json.loads((repo / "crissp/testsuite/results/quality.json").read_text())
     assert report["ok"] and report["functions_over"] == 1 and report["regressions"] == []
+    # E11-F5-01: what the Complexity page shows, with the same scores, and the run in its trend
+    assert [(c["function"], c["ccn"], c["over"]) for c in report["candidates"]] == [("price", 18, ["ccn"])]
+    assert report["distribution"][2] == {"band": "16–29", "functions": 1}
+    assert {"file": "app/backend/shop.py", "lines": 15, "worst": 18} in report["sizes"]
+    history = repo / "crissp/testsuite/results/quality-history.jsonl"
+    assert json.loads(history.read_text())["candidates"] == 1
     base = repo / "crissp/testsuite/quality-baseline.json"
     assert json.loads(base.read_text()) == {
         "complex": {"app/backend/shop.py::price": 18},

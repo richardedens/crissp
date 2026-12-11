@@ -51,7 +51,7 @@ function found(tag, attrs) {
 }
 const tagsIn = html => [...(html || "").matchAll(TAG)].map(m => found(m[1], attrsOf(m[2])));
 const els = {}, listeners = {};
-const page = fs.readFileSync(path.join(WEB, "index.html"), "utf8");
+const page = fs.readFileSync(path.join(WEB, %(page)s), "utf8");
 function el(id) {
   return els[id] ??= { id, innerHTML: "", textContent: "", value: "", className: "", open: false, returnValue: "",
     style: {}, firstElementChild: { style: {} },
@@ -133,11 +133,15 @@ const keep = (name, extra = {}) => out.push({ name, view: view(), tabs: el("#tab
 def run(state: dict, script: str, *, hash_: str = "", ask: list | None = None, post: dict | None = None, web=WEB):
     """Opens the page on `hash_` with `state`, runs `script` (the stand-in's helpers: go, click, key, submit, change,
     keep, view, node, state, poll) and gives what keep() kept. `ask` answers the page's questions in order (None
-    cancels); `post` answers the writes per path, in order."""
+    cancels); `post` answers the writes per path, in order. `web` is the page's folder (its index.html is opened) or
+    the page itself (another .html, such as a dashboard page)."""
     if not shutil.which("node"):
         pytest.skip("no node on this machine")
+    web = Path(web)
+    folder, page = (web.parent, web.name) if web.suffix == ".html" else (web, "index.html")
     source = STAND_IN % {
-        "web": json.dumps(str(web)),
+        "web": json.dumps(str(folder)),
+        "page": json.dumps(page),
         "look": json.dumps(str(LOOK)),
         "state": json.dumps(state),
         "answers": json.dumps({"ask": ask or [], "post": post or {}}),

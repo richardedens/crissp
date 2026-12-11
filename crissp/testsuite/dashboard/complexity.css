@@ -1,0 +1,55 @@
+/* The Complexity page (E11-F5-01): the gate, the grades, the bands' tones, the treemap and the candidates' table. */
+.t-a { --tone: var(--green); }
+.t-b { --tone: var(--teal); }
+.t-c { --tone: var(--amber); }
+.t-d { --tone: color-mix(in srgb, var(--amber) 45%, var(--red)); }
+.t-e { --tone: var(--red); }
+.gate { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.gate.pass { border-color: color-mix(in srgb, var(--green) 50%, var(--line)); }
+.gate.fail { border-color: color-mix(in srgb, var(--red) 50%, var(--line)); }
+.gate-head { display: grid; gap: 2px; min-width: 140px; }
+.gate-word { font-size: 26px; }
+.gate.pass .gate-word, .cond.pass .mark { color: var(--green); }
+.gate.fail .gate-word, .cond.fail .mark { color: var(--red); }
+.conds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; flex: 1 1 320px; min-width: 0; }
+.cond { display: flex; gap: 8px; overflow-wrap: anywhere; }
+.cond ul { margin: 4px 0 0; padding-left: 18px; }
+.rated { display: flex; gap: 14px; align-items: center; }
+.grade { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; font-weight: 800;
+  color: var(--on-accent); flex: none; }
+.g-A { background: var(--green); }
+.g-B { background: var(--teal); }
+.g-C { background: var(--amber); }
+.g-D { background: color-mix(in srgb, var(--amber) 45%, var(--red)); }
+.g-E { background: var(--red); }
+.folders summary { cursor: pointer; }
+.scroll { overflow-x: auto; max-width: 100%; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.path { overflow-wrap: anywhere; }
+.link { border: 0; background: none; color: var(--blue); padding: 0; font: inherit; cursor: pointer; text-align: left; }
+.two { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.dist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.dist li { display: grid; grid-template-columns: 56px 1fr 56px; gap: 10px; align-items: center; }
+.dist .bar i { background: var(--tone); }
+.trend, .treemap { display: block; width: 100%; height: auto; }
+.trend rect, .treemap rect { fill: var(--tone); }
+.treemap rect { stroke: var(--bg); stroke-width: 2; }
+.treemap text { fill: var(--on-accent); font: 600 12px var(--font); pointer-events: none; }
+.filter { display: grid; gap: 2px; }
+.cands .fn { min-width: 180px; overflow-wrap: anywhere; }
+.over { color: var(--red); white-space: nowrap; }
+.plan { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.plan code { overflow-wrap: anywhere; padding: 2px 6px; border-radius: 6px; background: var(--panel2); }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.chips .chip { overflow-wrap: anywhere; }
+/* on a phone a candidate is a card: its scores in a grid, each named, so nothing runs past the screen */
+@media (max-width: 800px) {
+  .cands button, .cands .pbi, .folders .link, .filter select { min-height: 44px; min-width: 44px; }
+  .cands .pbi { display: inline-flex; align-items: center; }
+  .cands thead { display: none; }
+  .cands tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; padding: 10px 0;
+    border-bottom: 1px solid var(--line); }
+  .cands td { border: 0; padding: 2px 0; text-align: left; min-width: 0; }
+  .cands .fn, .cands .wide { grid-column: 1 / -1; }
+  .cands td[data-l]::before { content: attr(data-l); display: block; color: var(--muted); font-size: 11px; }
+}

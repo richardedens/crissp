@@ -17,7 +17,8 @@ new, or a complex function that got more complex, or more duplicated lines than 
 does not block: the baseline holds what was there. A green run lowers the baseline where the code got better, so the
 numbers only go down. The first run sets it.
 
-Writes results/quality.json (for the dashboard's Code quality tile) and prints what it found.
+Writes results/quality.json (for the dashboard's Code quality tile and the Complexity page, lib/quality_map.py), adds
+the run to the page's trend (results/quality-history.jsonl, lib/quality_trend.py) and prints what it found.
 """
 
 import csv
@@ -36,6 +37,8 @@ import canary
 import cognitive
 import limits
 import project
+import quality_map
+import quality_trend
 
 LIZARD = "lizard==1.26.1"  # complexity per function, many languages (MIT); pinned, run through uv
 COMPLEXITY = limits.CRISSP["ccn"].hard  # crissp's limit for one function (lib/limits.py)
@@ -136,9 +139,9 @@ def complexity(root: Path, code: list[str], run) -> dict:
     found: dict[str, dict] = {}
     for r in rows:
         file, function, ccn, line = r[6].removeprefix("./"), r[7], int(r[1]), int(r[9])
-        key = f"{file}::{function}"
+        key, size = f"{file}::{function}", {"end": int(r[10]), "nloc": int(r[0]), "params": int(r[3])}
         if key not in found or ccn > found[key]["ccn"]:
-            found[key] = {"file": file, "function": function, "line": line, "ccn": ccn}
+            found[key] = {"file": file, "function": function, "line": line, **size, "ccn": ccn}
     return found
 
 
@@ -446,6 +449,7 @@ def _report(root: Path, conf: dict, code: list[str], functions: dict, measured: 
         "limits": {name: held[name].hard for name in ("ccn", "cognitive", "file_lines")},
         "max_ccn": max((v["ccn"] for v in functions.values()), default=0),
         "duplication": measured["duplication"],
+        **quality_map.report(root, functions, {f: len(_lines(root, f)) for f in code}, held),  # E11-F5-01
     }
 
 
@@ -488,6 +492,7 @@ def _write(root: Path, report: dict) -> None:
     results = project.results(root)
     results.mkdir(parents=True, exist_ok=True)
     (results / "quality.json").write_text(json.dumps(report, indent=1) + "\n")
+    quality_trend.record(root, report)  # E11-F5-01: the Complexity page's trend
     print(render(report))
 
 

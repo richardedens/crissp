@@ -357,6 +357,21 @@
    ]
   }
  },
+ "architecture": {
+  "backend": [
+   "crissp/testsuite/lib",
+   "crissp/tool",
+   "crissp/uxsuite",
+   "src"
+  ],
+  "frontend": [
+   "crissp/testsuite/dashboard",
+   "crissp/uxsuite/web"
+  ],
+  "tests": [
+   "crissp/testsuite/tests"
+  ]
+ },
  "texts": {},
  "notes": [
   ".editorconfig"

@@ -69,6 +69,9 @@ def product(tmp_path: Path) -> Path:
         "touch.py",  # the hook and check judge each changed function (E11-F2-01)
         "quality.py",
         "cognitive.py",
+        "quality_map.py",  # quality.py writes what the Complexity page shows (E11-F5-01)
+        "nesting.py",
+        "quality_trend.py",
         "gaming.py",
         "canary.py",
         "workers.py",

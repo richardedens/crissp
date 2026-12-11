@@ -206,9 +206,6 @@
     "crissp/testsuite/lib/run.py::run_step": {
      "PLR0917": 1
     },
-    "crissp/testsuite/lib/serve.py::Handler.do_GET": {
-     "PLR0911": 1
-    },
     "crissp/testsuite/lib/serve.py::server": {
      "PLR0917": 1
     },

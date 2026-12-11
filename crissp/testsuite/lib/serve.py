@@ -18,6 +18,8 @@ What it serves, only on 127.0.0.1:
 - /stages       the Stages page (dashboard/stages.html, F-130): where the work is in the six stages (Discover, Plan,
                 Build, Verify, Review, Release) and how to ask Claude or Mistral Vibe to help with each; its data is
                 /dashboard/stages.json (lib/stages.py state(), from the backlog, the certificate, git and the UX suite).
+- /complexity   the Complexity page (dashboard/complexity.html, E11-F5-01): the functions too complex to keep, like
+                SonarQube; its data is /dashboard/complexity.json (lib/complexity_page.py state(), from the quality step).
 - /results/     the project's run output: the dashboard's data (results/data.js, lib/collect.py), the Claude session
                 pages (results/sessions/) and what the dashboard links to (screenshots).
 - /look/        the shared look (crissp/look: the tokens, the font, the theme, the water).
@@ -36,13 +38,16 @@ import sys
 import threading
 from pathlib import Path
 
-ENGINE = Path(__file__).resolve().parent
-sys.path.insert(0, str(ENGINE))
-import activity  # noqa: E402
-import project  # noqa: E402
-import stages  # noqa: E402
-import workers  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import activity
+import complexity_page
+import project
+import stages
+import workers
 
+ENGINE = Path(__file__).resolve().parent
+PAGES = ("/workers", "/activity", "/stages", "/complexity")  # /<page> → /dashboard/<page>.html
+DATA = {"workers": workers, "activity": activity, "stages": stages, "complexity": complexity_page}  # <page>.json
 SUITE = ENGINE.parent  # the engine's own files: the dashboard page (dashboard/), the look is crissp/look beside it
 LOOK = SUITE.parent / "look"
 
@@ -131,20 +136,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0]
-        if path in ("/", "/workers", "/activity", "/stages"):
+        if path == "/" or path in PAGES:
             self.send_response(302)
             self.send_header("Location", "/dashboard/" if path == "/" else f"/dashboard{path}.html")
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        if path == "/dashboard/workers.json":
-            self._json(200, workers.state(self.live.root))
-            return
-        if path == "/dashboard/activity.json":
-            self._json(200, activity.state(self.live.root))
-            return
-        if path == "/dashboard/stages.json":
-            self._json(200, stages.state(self.live.root))
+        page = DATA.get(path.removeprefix("/dashboard/").removesuffix(".json")) if path.endswith(".json") else None
+        if page:  # a page's data: workers, activity, stages, complexity
+            self._json(200, page.state(self.live.root))
             return
         if path == "/dashboard/stamp":
             stamp = self.live.stamp()  # whose (F-09), and why it is not current when it is not (F-32)

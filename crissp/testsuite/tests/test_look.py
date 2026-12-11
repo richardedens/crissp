@@ -1,4 +1,4 @@
-"""E3-F1-01: one top bar on every page. The sections (Stages · Tests · Backlog · UX · Workers · Activity · Sessions)
+"""E3-F1-01: one top bar on every page. The sections (Stages · Tests · Backlog · Complexity · UX · Workers · Activity · Sessions)
 come from one list in the shared look (crissp/look/look.js); every page has the same empty sections nav, which
 look.js fills and marks."""
 
@@ -16,12 +16,13 @@ LOOK_JS = ENGINE / "look" / "look.js"
 sys.path.insert(0, str(ENGINE / "testsuite" / "lib"))
 import sessionview as sv
 
-SECTIONS = ["stages", "tests", "backlog", "ux", "workers", "activity", "sessions"]
+SECTIONS = ["stages", "tests", "backlog", "complexity", "ux", "workers", "activity", "sessions"]
 PAGES = {
     ENGINE / "testsuite" / "dashboard" / "index.html": "tests",
     ENGINE / "testsuite" / "dashboard" / "workers.html": "workers",
     ENGINE / "testsuite" / "dashboard" / "activity.html": "activity",
     ENGINE / "testsuite" / "dashboard" / "stages.html": "stages",
+    ENGINE / "testsuite" / "dashboard" / "complexity.html": "complexity",
     ENGINE / "uxsuite" / "web" / "index.html": "ux",
 }
 NAV = re.compile(r'<nav class="?sections"?[^>]*>(.*?)</nav>', re.DOTALL)
@@ -84,6 +85,7 @@ console.log(JSON.stringify({first, titled, sections: window.Look.SECTIONS.map(s 
         ("/dashboard/stages.html", "Stages"),
         ("/dashboard/", "Tests"),
         ("/dashboard/#board", "Backlog"),
+        ("/dashboard/complexity.html", "Complexity"),
         ("/ux/", "UX"),
         ("/dashboard/workers.html", "Workers"),
         ("/dashboard/activity.html", "Activity"),

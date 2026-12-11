@@ -363,3 +363,22 @@ def test_stages_is_the_page_and_its_data_is_where_the_work_is(world, monkeypatch
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_complexity_is_the_page_and_its_data_is_what_the_quality_step_measured(world, monkeypatch):  # E11-F5-01
+    root, engine, _ = world
+    (engine / "dashboard" / "complexity.html").write_text("<title>Complexity</title>")
+    asked = []
+    monkeypatch.setattr(sv.complexity_page, "state", lambda r: asked.append(r) or {"quality": True, "candidates": []})
+    httpd, base, _ = _serve(world, False)
+    try:
+        code, headers, _ = _get(base + "/complexity")
+        assert code == 302 and headers["Location"] == "/dashboard/complexity.html"
+        assert _get(base + "/dashboard/complexity.html")[2] == b"<title>Complexity</title>"
+        code, headers, body = _get(base + "/dashboard/complexity.json?t=1")
+        assert code == 200 and headers["Cache-Control"] == "no-store" and json.loads(body)["quality"] is True
+        assert asked == [root]
+        assert _get(base + "/dashboard/nothing.json")[0] == 404  # a .json that is no page's data: a file, or nothing
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

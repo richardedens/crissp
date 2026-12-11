@@ -256,7 +256,9 @@ complex, or more duplicated lines, fail the step; old code does not. A green run
 got better, so it only goes down. For an honest reason, `python3 crissp/testsuite/lib/quality.py --accept "why"` takes
 the numbers as they are, with why. The dashboard's Code quality tile says whether it holds, how many functions are
 complex and how much is duplicated. crissp's own Python also gets pylint's duplicate-code check in its lint (six lines,
-blocking); this step measures every language and holds the totals.
+blocking); this step measures every language and holds the totals. It also writes what the Complexity page shows
+(`lib/quality_map.py`: the distribution, every function over a limit with all its scores, every file's size and worst
+score) and adds the run to the page's trend (`results/quality-history.jsonl`).
 
 ## DAST (lib/audit.py dast)
 
@@ -334,8 +336,21 @@ masked like the session pages. The page asks every two seconds while it is open.
 (with the crissp tool's own parser) plus what the working tree holds beyond the last commit. The board shows "Moved
 recently" and, per card, how long it has stood in its column.
 
-**One top bar**: the sections (Stages · Tests · Backlog · UX · Workers · Activity · Sessions) are one list in `crissp/look/look.js`;
+**One top bar**: the sections (Stages · Tests · Backlog · Complexity · UX · Workers · Activity · Sessions) are one list in `crissp/look/look.js`;
 every page has an empty `<nav class="sections" data-current="…">` that it fills.
+
+**/complexity** (`dashboard/complexity.html` and its `cx-*.js`, its data `/dashboard/complexity.json` from
+`lib/complexity_page.py`, E11-F5-01): the functions too complex to keep, like SonarQube, with the scores the quality
+step wrote (`results/quality.json`, never measured here). The quality gate (new code within the limits, legacy not
+grown, everything measured); ratings A–E per part (backend and frontend as `suites.json` `architecture` names them, and
+every folder) by the share of the code in functions over the limits (A ≤ 5%, B ≤ 10%, C ≤ 20%, D ≤ 50%, E above;
+`lib/complexity_parts.py`); every candidate (a function over one of the limits: complexity, cognitive complexity,
+length, nesting, parameters) with its scores, its tests from the architecture map (`lib/arch_cache.py`) and the PBI
+that already takes it (an open epic that names it as `file::function`, `lib/backlog_refs.py`), or "Plan a rewrite",
+which shows `crissp: plan a rewrite of <file>::<function>` to copy; filters per part (a side or a folder) and language;
+the distribution in Sonar's bands (≤10, 11–15, 16–29, 30–49, 50–99, 100+) and its trend, one column per run of the
+quality step (`results/quality-history.jsonl`, `lib/quality_trend.py`); a treemap of the files sized by code lines and
+coloured by their worst score; and the clean paths (`clean-paths.json`). The page asks every five seconds.
 
 **/workers** (`dashboard/workers.html`, its data `/dashboard/workers.json` from `lib/workers.py`): this machine's CPUs,
 memory and what is available, how many workers a parallel step gets here and why, and per step that runs or ran (from

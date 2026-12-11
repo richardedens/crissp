@@ -1,0 +1,25 @@
+{
+ "title": "The Complexity page: which functions are too complex to keep, and is the gate green?",
+ "steps": [
+  {
+   "do": "goto",
+   "path": "/dashboard/complexity.html"
+  },
+  {
+   "do": "wait",
+   "ms": 2500
+  },
+  {
+   "do": "shot",
+   "title": "The gate and the ratings"
+  },
+  {
+   "do": "click",
+   "text": "Plan a rewrite"
+  },
+  {
+   "do": "shot",
+   "title": "A rewrite planned"
+  }
+ ]
+}
