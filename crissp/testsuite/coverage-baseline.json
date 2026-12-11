@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "b98c1cf266126e3d22fc340b495cf103f1452896",
+ "commit": "0615a91074074d29a025a32118c8cf530ee6faa6",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -9,7 +9,55 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/advice.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/approvers.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/arch_backend.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/arch_cache.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/arch_calls.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/arch_endpoints.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/arch_frontend.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/arch_graph.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/arch_lexer.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/arch_routes.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/arch_tests.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/architecture.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/architecture_page.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -18,6 +66,46 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/audit.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/audit_accepted.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/audit_dast.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/audit_finding.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/audit_licences.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/audit_report.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/audit_sast.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/audit_scan.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/audit_secrets.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/backlog_refs.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/canary.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -41,6 +129,14 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/complexity_page.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/complexity_parts.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/deploy_plan.py": {
      "branch": 100.0,
      "line": 100.0
@@ -49,11 +145,23 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/gaming.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/gate.py": {
      "branch": 100.0,
      "line": 100.0
     },
     "crissp/testsuite/lib/gatekeep.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/guard_policy.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/guard_writes.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -93,7 +201,15 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/nesting.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/nextstep.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/pageframe.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -102,6 +218,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/place.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/practices.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -117,11 +237,47 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/quality_map.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/quality_trend.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/release.py": {
      "branch": 100.0,
      "line": 100.0
     },
     "crissp/testsuite/lib/repair.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/repair_agents.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/repair_baselines.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/repair_git.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/repair_kit.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/rewrite.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/ruff_hold.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/ruff_limits.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -141,6 +297,10 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/shellread.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/signed.py": {
      "branch": 100.0,
      "line": 100.0
@@ -154,6 +314,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/tools.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/touch.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -177,7 +341,19 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lint/own_lint.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lint/planted.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lint/python_lint.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/tool/backlog_files.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -210,6 +386,10 @@
      "line": 100.0
     },
     "crissp/uxsuite/ux_map.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/uxsuite/ux_prompts.py": {
      "branch": 100.0,
      "line": 100.0
     },
