@@ -2,55 +2,6 @@
  "$comment": "The lint ratchet (lib/lint_ratchet.py): per lint folder, per file its sha256 and its findings per rule. Findings only go down: a changed or new file is clean. Written by frontend_lint.py --baseline, shrunk by green runs.",
  "folders": {
   ".": {
-   "files": {
-    "crissp/look/look.css": {
-     "sha256": "8e4be7c00977ecbd6f5eec6bbe8fb51608c63e0d0ca2df5b229fce10d8403828",
-     "rules": {
-      "selector-max-id": 1,
-      "selector-max-specificity": 1
-     }
-    },
-    "crissp/testsuite/dashboard/activity.js": {
-     "sha256": "a32d9115efda014a676ab7f70f24ab937a11dda2bde52baf0633dd8bdc6f6738",
-     "rules": {
-      "complexity": 1,
-      "max-lines-per-function": 1,
-      "no-nested-ternary": 1,
-      "sonarjs/cognitive-complexity": 1
-     }
-    },
-    "crissp/testsuite/dashboard/app.js": {
-     "sha256": "88d4a99b28daf9c05973599c4871490314b1ec786acd21832fad64e0849e991e",
-     "rules": {
-      "complexity": 3,
-      "max-lines-per-function": 1,
-      "max-statements": 1,
-      "no-nested-ternary": 13,
-      "sonarjs/cognitive-complexity": 2
-     }
-    },
-    "crissp/testsuite/dashboard/stages.js": {
-     "sha256": "6e6a2078e949bd082401973d3816e8b4499298fa8590b2b41710785c0e87e04e",
-     "rules": {
-      "max-lines-per-function": 1,
-      "no-nested-ternary": 1
-     }
-    },
-    "crissp/testsuite/dashboard/style.css": {
-     "sha256": "2a68949b56e0cfdd235eb1d2b71a1f89a7bc9e9a96b6ada2d186f83fd7892300",
-     "rules": {
-      "selector-max-id": 7,
-      "selector-max-specificity": 7
-     }
-    },
-    "crissp/testsuite/dashboard/workers.js": {
-     "sha256": "20fab1495148d63ab91c08d879e3a4705796b68377d7f01ab6d87255bbab032d",
-     "rules": {
-      "max-lines-per-function": 1,
-      "no-nested-ternary": 5
-     }
-    }
-   },
    "functions": {
     "crissp/testsuite/lib/approvers.py::_same_question": {
      "PLR0917": 1
@@ -304,6 +255,38 @@
     },
     "src/crissp/cli.py::main": {
      "PLR0911": 1
+    }
+   },
+   "files": {
+    "crissp/look/look.css": {
+     "sha256": "8e4be7c00977ecbd6f5eec6bbe8fb51608c63e0d0ca2df5b229fce10d8403828",
+     "rules": {
+      "selector-max-id": 1,
+      "selector-max-specificity": 1
+     }
+    },
+    "crissp/testsuite/dashboard/activity.js": {
+     "sha256": "a32d9115efda014a676ab7f70f24ab937a11dda2bde52baf0633dd8bdc6f6738",
+     "rules": {
+      "complexity": 1,
+      "max-lines-per-function": 1,
+      "no-nested-ternary": 1,
+      "sonarjs/cognitive-complexity": 1
+     }
+    },
+    "crissp/testsuite/dashboard/stages.js": {
+     "sha256": "6e6a2078e949bd082401973d3816e8b4499298fa8590b2b41710785c0e87e04e",
+     "rules": {
+      "max-lines-per-function": 1,
+      "no-nested-ternary": 1
+     }
+    },
+    "crissp/testsuite/dashboard/workers.js": {
+     "sha256": "20fab1495148d63ab91c08d879e3a4705796b68377d7f01ab6d87255bbab032d",
+     "rules": {
+      "max-lines-per-function": 1,
+      "no-nested-ternary": 5
+     }
     }
    }
   }
