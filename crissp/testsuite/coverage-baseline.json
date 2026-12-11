@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "3427a1bb9f48c475f28b7b302872237b1230d5e2",
+ "commit": "7acfb561f5d2987f310193f56cfd95ec2f8856cc",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -310,6 +310,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/stages.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/standards.py": {
      "branch": 100.0,
      "line": 100.0
     },
