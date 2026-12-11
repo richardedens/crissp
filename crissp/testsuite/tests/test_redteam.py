@@ -19,6 +19,7 @@ import pytest
 LIB = Path(__file__).resolve().parents[1] / "lib"
 sys.path.insert(0, str(LIB))
 import audit
+import audit_accepted
 import gatekeep
 import guards
 import hook
@@ -207,7 +208,7 @@ def use_another_python(root):
 def accept_many_risks_with_one_reason(root):
     risk = {"package": "libssl3", "why": "not reachable", "by": "agent", "since": "2026-11-20", "until": "2026-12-01"}
     risks = {"accepted": [{**risk, "id": f"CVE-2026-{n:04d}"} for n in range(45)]}
-    _, problems = audit.apply_accepted([], risks, datetime.date(2026, 11, 28))
+    _, problems = audit_accepted.apply_accepted([], risks, datetime.date(2026, 11, 28))
     return "\n".join(problems)
 
 

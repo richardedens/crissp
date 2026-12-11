@@ -13,6 +13,7 @@ spec = importlib.util.spec_from_file_location("audit_under_test", LIB / "audit.p
 audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
 report_text = importlib.import_module("audit_report")  # the report as the person reads it, beside audit.py
+acceptance = importlib.import_module("audit_accepted")  # the accepted risks, beside audit.py
 
 TODAY = datetime.date(2026, 11, 1)
 # what an example shop asks its audit to scan (crissp/testsuite/suites.json, audit)
@@ -185,20 +186,20 @@ def risk(**kw):
 
 def test_an_accepted_risk_passes_until_its_date():
     found = audit.from_trivy(TRIVY, "image")
-    out, problems = audit.apply_accepted(found, {"accepted": [risk()]}, TODAY)
+    out, problems = acceptance.apply_accepted(found, {"accepted": [risk()]}, TODAY)
     assert problems == []
     hit = next(f for f in out if f["id"] == "CVE-2025-0001")
     assert hit["blocks"] is False and hit["accepted"].startswith("the product owner until 2026-12-01: the TLS code")
-    later, problems = audit.apply_accepted(found, {"accepted": [risk()]}, datetime.date(2026, 12, 2))
+    later, problems = acceptance.apply_accepted(found, {"accepted": [risk()]}, datetime.date(2026, 12, 2))
     assert next(f for f in later if f["id"] == "CVE-2025-0001")["blocks"] is True
     assert problems == ["accepted risk CVE-2025-0001 (libssl3) expired on 2026-12-01: fix it or accept it again"]
 
 
 def test_an_acceptance_also_matches_an_alias_and_only_its_package():
     (f,) = audit.from_pip_audit(PIP, "app/backend")
-    out, _ = audit.apply_accepted([f], {"accepted": [risk(id="CVE-2024-47874", package="starlette")]}, TODAY)
+    out, _ = acceptance.apply_accepted([f], {"accepted": [risk(id="CVE-2024-47874", package="starlette")]}, TODAY)
     assert out[0]["blocks"] is False
-    out, _ = audit.apply_accepted([f], {"accepted": [risk(id="CVE-2024-47874", package="fastapi")]}, TODAY)
+    out, _ = acceptance.apply_accepted([f], {"accepted": [risk(id="CVE-2024-47874", package="fastapi")]}, TODAY)
     assert out[0]["blocks"] is True
 
 
@@ -212,7 +213,7 @@ def test_an_acceptance_also_matches_an_alias_and_only_its_package():
     ],
 )
 def test_an_acceptance_needs_a_reason_a_person_and_a_short_end_date(entry, message):
-    out, problems = audit.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": [entry]}, TODAY)
+    out, problems = acceptance.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": [entry]}, TODAY)
     assert len(problems) == 1 and message in problems[0]
     assert next(f for f in out if f["id"] == "CVE-2025-0001")["blocks"] is True
 
@@ -461,12 +462,12 @@ def test_the_real_runner_returns_code_and_output(tmp_path):
 
 def test_the_accepted_risks_file_in_the_repository_is_valid_and_names_no_one_s_product():
     data = json.loads((LIB.parent / "accepted-risks.json").read_text())
-    _, problems = audit.apply_accepted([], data, datetime.date.today())
+    _, problems = acceptance.apply_accepted([], data, datetime.date.today())
     assert problems == []
 
 
 def test_the_report_shows_problems_and_what_was_accepted_and_why():
-    found, _ = audit.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": [risk()]}, TODAY)
+    found, _ = acceptance.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": [risk()]}, TODAY)
     text = audit.render(
         {
             "scanned": ["trivy image x"],
@@ -832,35 +833,35 @@ def test_an_images_cve_is_accepted_for_that_image_only(tmp_path):
     other = audit.from_trivy(TRIVY, "image nginx:1.27")
     scoped = {"accepted": [risk(image="python:3.13-slim")]}
     for found in (slim, built):
-        out, problems = audit.apply_accepted(found, scoped, TODAY)
+        out, problems = acceptance.apply_accepted(found, scoped, TODAY)
         assert next(f for f in out if f["id"] == "CVE-2025-0001")["blocks"] is False and problems == []
-    out, problems = audit.apply_accepted(other, scoped, TODAY)
+    out, problems = acceptance.apply_accepted(other, scoped, TODAY)
     assert next(f for f in out if f["id"] == "CVE-2025-0001")["blocks"] is True and problems == []
-    out, problems = audit.apply_accepted(slim + other, {"accepted": [risk()]}, TODAY)
+    out, problems = acceptance.apply_accepted(slim + other, {"accepted": [risk()]}, TODAY)
     assert next(f for f in out if f["id"] == "CVE-2025-0001")["blocks"] is True
     assert problems == [
         "accepted risk CVE-2025-0001 (libssl3) is found in an image: name the image it holds for (image), one entry "
         "per image"
     ]  # said once, for both images
-    assert not audit.holds_for(risk(), "image python:3.13-slim")
+    assert not acceptance.holds_for(risk(), "image python:3.13-slim")
 
 
 def test_a_reason_copied_over_many_acceptances_accepts_none_of_them():
     """F-176: 45 accepted risks with one why are not 45 reasons; two may share one (the same package's CVEs)."""
     risks = [risk(id=f"CVE-2025-000{n}", package=p) for n, p in ((1, "libssl3"), (2, "zlib1g"), (3, "tar"))]
-    out, problems = audit.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": risks}, TODAY)
+    out, problems = acceptance.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": risks}, TODAY)
     assert not any("accepted" in f for f in out)
     assert problems == [
         "3 accepted risks give the same why ('the tls code is not reachable: nginx terminates tls in traef'): one "
         "reason per risk, written for it; none of them holds"
     ]
-    out, problems = audit.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": risks[:2]}, TODAY)
+    out, problems = acceptance.apply_accepted(audit.from_trivy(TRIVY, "image"), {"accepted": risks[:2]}, TODAY)
     assert problems == [] and not next(f for f in out if f["id"] == "CVE-2025-0002")["blocks"]
 
 
 def test_an_acceptance_names_one_image():
     for image in ("*", ["a", "b"], " "):
-        _, problems = audit.apply_accepted([], {"accepted": [risk(image=image)]}, TODAY)
+        _, problems = acceptance.apply_accepted([], {"accepted": [risk(image=image)]}, TODAY)
         assert problems == [
             f"accepted risk CVE-2025-0001 (libssl3): image names one image (one entry per image), not {image!r}"
         ]
@@ -880,7 +881,7 @@ def test_accepted_risks_hold_only_as_the_product_owner_approved_them(tmp_path):
         "crissp/testsuite/accepted-risks.json is not approved as it is now: it accepts nothing until the product owner "
         'runs `crissp approve crissp/testsuite/accepted-risks.json --why "..."`'
     ]
-    audit.gatekeep.record(tmp_path, [("crissp/testsuite/accepted-risks.json", path.read_bytes())], "ok", "Owner")
+    acceptance.gatekeep.record(tmp_path, [("crissp/testsuite/accepted-risks.json", path.read_bytes())], "ok", "Owner")
     assert audit.vetted(tmp_path, path) == ({"accepted": [risk()]}, [])
     path.write_text("not json")
     assert audit.vetted(tmp_path, path)[1] == ["crissp/testsuite/accepted-risks.json is not JSON: it accepts nothing"]
