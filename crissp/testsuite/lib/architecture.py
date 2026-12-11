@@ -9,17 +9,21 @@ the crissp tool complexity.
 The map (results/architecture.json):
 
     version    1
-    backend    {modules: [{id, name, language, layer, imports, external, functions: [{name, line, end, cognitive}],
-                           framework}],
-                endpoints: [{id, method, path, handler, module, line, end, framework, callers: [module]}]}
-    frontend   {modules: [{id, language, layer, imports, external, renders, uses: {module: [name]}, functions:
-                           [{name, line}]}],
-                routes: [{path, component, screen, module, line}],
+    backend    {modules: [{id, name, language, layer, imports, external, framework, tests, reached,
+                           functions: [{name, line, end, cognitive, tests (only from the coverage per test)}]}],
+                endpoints: [{id, method, path, handler, module, line, end, framework, callers: [module], tests}]}
+    frontend   {modules: [{id, language, layer, imports, external, renders, uses: {module: [name]}, tests, reached,
+                           functions: [{name, line}]}],
+                routes: [{path, component, screen, module, line, tests}],
                 calls: [{module, in, method, path, line, endpoint}]}  (endpoint: the id of the one it reaches, or null)
     flows      [{route, screen, modules, calls, endpoints}]: per screen, the modules it reaches through its imports, and
                the calls of those it uses (a named import takes only the calls made in that name), down to the endpoints
+    tests      {source: coverage | imports, files: [test file]}: where the tests on the map come from
+               (lib/arch_tests.py); a part's tests reach it itself, reached: the tests of the modules that import it
     findings   [{kind, parts, what}]: kind cycle (an import cycle), layer (a layer breach), unmatched-call (a call no
-               endpoint answers) or unused-endpoint (an endpoint no part of the frontend calls, when there is one)
+               endpoint answers), unused-endpoint (an endpoint no part of the frontend calls, when there is one),
+               untested (a module no test reaches, an endpoint no test calls) or risky (a function over the complexity
+               limit and fewer than two tests)
     problems   [text]: the files it could not read
 
 Standard library only: lib/arch_backend.py reads Python with ast, lib/arch_frontend.py TypeScript and JavaScript with
@@ -35,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import arch_backend
 import arch_frontend
 import arch_graph
+import arch_tests
 import project
 
 VERSION = 1
@@ -47,7 +52,7 @@ def link(calls: list[dict], endpoints: list[dict]) -> list[dict]:
         e["callers"] = []
     found = []
     for call in calls:
-        match = next((e for e in endpoints if _answers(e, call)), None)
+        match = next((e for e in endpoints if arch_graph.answers(e, call["method"], call["path"])), None)
         call["endpoint"] = match["id"] if match else None
         if match:
             match["callers"] = sorted({*match["callers"], call["module"]})
@@ -56,11 +61,6 @@ def link(calls: list[dict], endpoints: list[dict]) -> list[dict]:
         what = f"{request} matches no endpoint of the backend"
         found.append({"kind": "unmatched-call", "parts": [call["module"], request], "what": what})
     return found
-
-
-def _answers(endpoint: dict, call: dict) -> bool:
-    same_method = endpoint["method"] in (call["method"], "ANY") or call["method"] == "ANY"
-    return same_method and arch_graph.same_path(call["path"], endpoint["path"])
 
 
 def unused(endpoints: list[dict]) -> list[dict]:
@@ -78,13 +78,8 @@ def unused(endpoints: list[dict]) -> list[dict]:
 
 def _reached(screen: str, modules: dict) -> list[str]:
     """The modules a screen reaches through its imports, itself too."""
-    seen, todo = {screen}, [screen]
-    while todo:
-        for target in modules[todo.pop()]["imports"]:
-            if target not in seen:
-                seen.add(target)
-                todo.append(target)
-    return sorted(seen)
+    edges = {rel: m["imports"] for rel, m in modules.items()}
+    return sorted({screen, *arch_graph.closure(screen, edges)})
 
 
 def _used_calls(screen: str, reached: list[str], modules: dict, calls: list[dict]) -> list[dict]:
@@ -125,14 +120,15 @@ def build(root: Path, conf: dict) -> dict:
     frontend = arch_frontend.frontend(root, conf)
     findings = backend["findings"] + frontend["findings"] + link(frontend["calls"], backend["endpoints"])
     findings += unused(backend["endpoints"]) if frontend["modules"] else []
-    return {
+    found = {
         "version": VERSION,
         "backend": {"modules": backend["modules"], "endpoints": backend["endpoints"]},
         "frontend": {"modules": frontend["modules"], "routes": frontend["routes"], "calls": frontend["calls"]},
         "flows": flows(frontend),
-        "findings": findings,
         "problems": backend["problems"],
     }
+    found["findings"] = findings + arch_tests.attach(root, conf, found)
+    return found
 
 
 def _frontend_line(frontend: dict) -> list[str]:
@@ -148,6 +144,8 @@ def summary(found: dict) -> list[str]:
     backend = found["backend"]
     lines = [f"backend: {len(backend['modules'])} modules, {len(backend['endpoints'])} endpoints"]
     lines += _frontend_line(found["frontend"])
+    source = "the coverage per test" if found["tests"]["source"] == "coverage" else "their imports"
+    lines += [f"tests: {len(found['tests']['files'])} files, from {source}"]
     lines += [f"  {f['kind']}: {f['what']} ({', '.join(f['parts'])})" for f in found["findings"]]
     lines += [f"  not read: {p}" for p in found["problems"]]
     return lines

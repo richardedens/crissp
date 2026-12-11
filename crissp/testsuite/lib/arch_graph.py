@@ -107,6 +107,23 @@ def same_path(one: str, other: str) -> bool:
     return len(a) == len(b) and all(x == y or "{}" in (x, y) for x, y in zip(a, b, strict=True))
 
 
+def answers(endpoint: dict, method: str, path: str) -> bool:
+    """Whether an endpoint answers a request: the same method (ANY on either side matches any) and the same path."""
+    same_method = endpoint["method"] in (method, "ANY") or method == "ANY"
+    return same_method and same_path(path, endpoint["path"])
+
+
+def closure(start: str, edges: dict) -> list[str]:
+    """What start reaches through the edges, round about, without start itself."""
+    seen, todo = {start}, [start]
+    while todo:
+        for target in edges.get(todo.pop(), []):
+            if target not in seen:
+                seen.add(target)
+                todo.append(target)
+    return sorted(seen - {start})
+
+
 def join(*paths: str) -> str:
     """URL paths joined: one slash between them, a leading slash, no trailing one."""
     parts = [s for path in paths for s in path.strip("^$").split("/") if s]

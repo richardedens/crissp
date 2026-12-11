@@ -98,4 +98,4 @@ def test_the_command_line_maps_the_frontend_too(tmp_path, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "frontend: 12 modules, 4 routes, 8 calls (1 matching no endpoint)" in out
     written = json.loads((tmp_path / "crissp/testsuite/results/architecture.json").read_text())
-    assert set(written) == {"version", "backend", "frontend", "flows", "findings", "problems"}
+    assert set(written) == {"version", "backend", "frontend", "flows", "tests", "findings", "problems"}
