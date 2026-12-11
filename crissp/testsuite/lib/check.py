@@ -179,76 +179,124 @@ def say_loosened(root: Path, since: str, out) -> list[str]:
     return loosened
 
 
+NOT_GREEN = (
+    "Not green: fix what failed above (logs in crissp/testsuite/results), commit, and run crissp/check.sh again."
+)
+
+
+def not_ready(root: Path, results: Path, err) -> int | None:
+    """Why crissp/check.sh cannot start (exit 2): no full run yet, or changes not committed; None when it can."""
+    if not (results / "release.json").is_file():
+        print("No full run yet: start with crissp/check-all.sh.", file=err)
+        return 2
+    loose = uncommitted(root)
+    if loose:
+        print(
+            "Commit your changes first: crissp/check.sh tests what is committed (that is what gets deployed).", file=err
+        )
+        print("\n".join(loose[:10]), file=err)
+        return 2
+    return None
+
+
+def the_plan(root: Path, since: str, err) -> tuple[dict, dict] | None:
+    """The project's configuration and what the changes since the last green commit need run; None when it cannot be
+    made (said)."""
+    try:
+        conf = project.load(root)
+        return conf, impact.plan(impact.changed_since(since, root), conf, root)
+    except (subprocess.CalledProcessError, project.ConfigError) as e:
+        print(f"The plan could not be made: {getattr(e, 'stderr', '') or e}".strip(), file=err)
+        return None
+
+
+def release_notes_hold(root: Path, light: list[str], out) -> bool:
+    """The light check the plan asks for (the release notes), said; whether it holds."""
+    ok = True
+    for _check in light:  # the one light check: the release notes
+        problems = impact.check_release_notes(root)
+        print(f"▸ {'Release notes (VERSION, CHANGELOG.md)':<44}" + ("FAILED" if problems else "passed"), file=out)
+        for line in problems:
+            print(f"  - {line}", file=out)
+        ok = ok and not problems
+    return ok
+
+
+def say_gate(results: Path, out) -> None:
+    """A red coverage gate's problems (at most 40), so they are seen without opening its log."""
+    gate_log = results / "gate.log"
+    if not gate_log.is_file() or "coverage gate: RED" not in gate_log.read_text():
+        return
+    for line in [x for x in gate_log.read_text().splitlines() if x.startswith("✗")][:40]:
+        print(line, file=out)
+
+
+def run_suites(root: Path, run, suites: list[str], out) -> tuple[bool, str]:
+    """The suites the plan names, on a clean checkout of the commit: (green, where they ran)."""
+    if not suites:
+        return True, "nothing to run"
+    out.flush()
+    code, where = graded(root, run, ["--quick", *suites], out)
+    say_gate(project.results(root), out)
+    return code == 0, where
+
+
+def certify(root: Path, p: dict, where: str, out) -> int:
+    """A green run moves the release certificate to this commit, unless release.py says why not."""
+    why = release.advance({**p, "passed": True, "where": where}, root, project.results(root))
+    for line in why:
+        print(f"  - {line}", file=out)
+    print("Certificate not moved." if why else f"Certificate moved: green for this commit.\n{GREEN}", file=out)
+    return 1 if why else 0
+
+
+def verify(root: Path, p: dict, *, run, out, loosened: list[str]) -> int:
+    """What the plan asks for, run; a green run certified, anything red said."""
+    notes = release_notes_hold(root, p["light"], out)
+    suites, where = run_suites(root, run, p["suites"], out)
+    if loosened or not notes or not suites:
+        print(NOT_GREEN, file=out)
+        return 1
+    return certify(root, p, where, out)
+
+
+def since_green(root: Path, plan_only: bool, *, run, out, err) -> int:
+    """crissp/check.sh with the lock held: the plan since the last green commit, said, and (unless --plan) run."""
+    results = project.results(root)
+    stop = not_ready(root, results, err)
+    if stop:
+        return stop
+    if not plan_only and run([script("setup.sh")], cwd=root).returncode != 0:
+        return 1
+    since = json.loads((results / "release.json").read_text())["commit"]
+    made = the_plan(root, since, err)
+    if made is None:
+        return 2
+    conf, p = made
+    say_plan(p, since, out, spread(conf, p["suites"], root, dict(os.environ)))
+    loosened = say_loosened(root, since, out)
+    say_tripwire(root, out, keep=not plan_only)
+    if p["full"]:
+        return 3
+    if plan_only:
+        return int(bool(loosened))
+    return verify(root, p, run=run, out=out, loosened=loosened)
+
+
 def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None) -> int:
+    """crissp/check.sh: only what the changes since the last green commit can affect; one run at a time."""
     out = out or sys.stdout
     err = err or sys.stderr
-    results = project.results(root)
     if not is_checkout(root):
         print(NOT_GIT, file=err)
         return 2
-    lock = Lock(results, "check.sh" + (" --plan" if plan_only else ""))
-    if not plan_only:
-        busy = lock.take()
-        if busy:
-            print(busy, file=err)
-            return 4
+    lock = Lock(project.results(root), "check.sh" + (" --plan" if plan_only else ""))
+    busy = None if plan_only else lock.take()
+    if busy:
+        print(busy, file=err)
+        return 4
     try:
-        cert_file = results / "release.json"
-        if not cert_file.is_file():
-            print("No full run yet: start with crissp/check-all.sh.", file=err)
-            return 2
-        loose = uncommitted(root)
-        if loose:
-            print(
-                "Commit your changes first: crissp/check.sh tests what is committed (that is what gets deployed).",
-                file=err,
-            )
-            print("\n".join(loose[:10]), file=err)
-            return 2
-        if not plan_only and run([script("setup.sh")], cwd=root).returncode != 0:
-            return 1
-        since = json.loads(cert_file.read_text())["commit"]
-        try:
-            conf = project.load(root)
-            p = impact.plan(impact.changed_since(since, root), conf, root)
-        except (subprocess.CalledProcessError, project.ConfigError) as e:
-            print(f"The plan could not be made: {getattr(e, 'stderr', '') or e}".strip(), file=err)
-            return 2
-        say_plan(p, since, out, spread(conf, p["suites"], root, dict(os.environ)))
-        loosened = say_loosened(root, since, out)
-        say_tripwire(root, out, keep=not plan_only)
-        if p["full"]:
-            return 3
-        if plan_only:
-            return int(bool(loosened))
-        ok = not loosened
-        for _check in p["light"]:  # the one light check: the release notes
-            problems = impact.check_release_notes(root)
-            print(f"▸ {'Release notes (VERSION, CHANGELOG.md)':<44}" + ("FAILED" if problems else "passed"), file=out)
-            for line in problems:
-                print(f"  - {line}", file=out)
-            ok = ok and not problems
-        where = "nothing to run"
-        if p["suites"]:
-            out.flush()
-            code, where = graded(root, run, ["--quick", *p["suites"]], out)
-            ok = code == 0 and ok
-            gate_log = results / "gate.log"
-            if gate_log.is_file() and "coverage gate: RED" in gate_log.read_text():
-                for line in [x for x in gate_log.read_text().splitlines() if x.startswith("✗")][:40]:
-                    print(line, file=out)
-        if not ok:
-            print(
-                "Not green: fix what failed above (logs in crissp/testsuite/results), commit, and run crissp/check.sh "
-                "again.",
-                file=out,
-            )
-            return 1
-        why = release.advance({**p, "passed": True, "where": where}, root, results)
-        for line in why:
-            print(f"  - {line}", file=out)
-        print("Certificate not moved." if why else f"Certificate moved: green for this commit.\n{GREEN}", file=out)
-        return 1 if why else 0
+        return since_green(root, plan_only, run=run, out=out, err=err)
     finally:
         if not plan_only:
             lock.free()
