@@ -187,16 +187,7 @@ def read(
 
 
 def _findings(modules: list[dict]) -> list[dict]:
-    edges = {m["id"]: m["imports"] for m in modules}
-    found = [
-        {
-            "kind": "cycle",
-            "parts": cycle,
-            "what": f"an import cycle: {len(cycle)} modules import each other, round about",
-        }
-        for cycle in arch_graph.cycles(edges)
-    ]
-    found += arch_graph.breaches(modules, RULES)
+    found = arch_graph.structure(modules, RULES)
     for m in modules:
         for web in [w for w in WEB if w in m["external"]] if m["layer"] == "domain" else []:
             found.append(

@@ -82,6 +82,19 @@ def cycles(edges: dict) -> list[list[str]]:
     return sorted(tarjan.found)
 
 
+def structure(modules: list[dict], rules: dict) -> list[dict]:
+    """The findings of the import graph: its cycles, and the imports that cross the layers the wrong way (rules)."""
+    found = [
+        {
+            "kind": "cycle",
+            "parts": cycle,
+            "what": f"an import cycle: {len(cycle)} modules import each other, round about",
+        }
+        for cycle in cycles({m["id"]: m["imports"] for m in modules})
+    ]
+    return found + breaches(modules, rules)
+
+
 def segments(path: str) -> list[str]:
     """A URL path as its segments, without query or fragment, every parameter as {}."""
     path = re.split(r"[?#]", path, maxsplit=1)[0].strip("^$")
