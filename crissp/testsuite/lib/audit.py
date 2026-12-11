@@ -392,31 +392,6 @@ def built_image(keys: list[tuple[int, str]]) -> str | None:
     return image if build else None
 
 
-def local_images(root: Path, conf: dict, run, problems: list) -> dict[str, dict]:
-    """F-164: what this machine has of each image: trivy scans a local copy as it is, so a stale build shows CVEs its
-    Dockerfile no longer has. {image: {built: YYYY-MM-DD, compose: file, service}} for every image docker has here;
-    with audit.build_images the images a compose file builds are built fresh first."""
-    built: dict[str, tuple[str, str]] = {}
-    for name in conf.get("images", []):
-        path = root / name
-        if path.is_file():
-            for service, image in built_here(path.read_text()).items():
-                built[image] = (name, service)
-    if conf.get("build_images"):
-        for name in sorted({file for file, _ in built.values()}):
-            services = sorted(s for f, s in built.values() if f == name)
-            code, _, err = run(["docker", "compose", "-f", name, "build", *services], root)
-            if code != 0:
-                problems.append(f"docker compose -f {name} build: could not build (exit {code}): {err.strip()[-300:]}")
-    out = {}
-    for image in images(root, conf):
-        code, said, _ = run(["docker", "image", "inspect", "--format", "{{.Created}}", image], root)
-        if code == 0 and said.strip():
-            file, service = built.get(image, (None, None))
-            out[image] = {"built": said.strip()[:10], "compose": file, "service": service}
-    return out
-
-
 def image_target(image: str, role: str, local: dict | None) -> str:
     """How a finding names its image: build stage or not, and when it is this machine's copy, from when."""
     notes = ["build stage, never ships"] if role == "build" else []
@@ -586,9 +561,46 @@ def audit_trivy(audit: Audit, roles: dict[str, str]) -> list[dict]:
     return scan_images(audit, roles, [trivy, "image", "--quiet"])
 
 
+def compose_built(root: Path, conf: dict) -> dict[str, tuple[str, str]]:
+    """F-164: each image a listed compose file builds itself → (the compose file, its service)."""
+    built: dict[str, tuple[str, str]] = {}
+    for name in conf.get("images", []):
+        path = root / name
+        if path.is_file():
+            built.update({image: (name, service) for service, image in built_here(path.read_text()).items()})
+    return built
+
+
+def build_fresh(audit: Audit, built: dict[str, tuple[str, str]]) -> None:
+    """audit.build_images: each compose file's own images built fresh first; a build that fails is a problem."""
+    for name in sorted({file for file, _ in built.values()}):
+        services = sorted(s for f, s in built.values() if f == name)
+        code, _, err = audit.run(["docker", "compose", "-f", name, "build", *services], audit.root)
+        if code != 0:
+            audit.problems.append(
+                f"docker compose -f {name} build: could not build (exit {code}): {err.strip()[-300:]}"
+            )
+
+
+def local_images(audit: Audit) -> dict[str, dict]:
+    """F-164: what this machine has of each image: trivy scans a local copy as it is, so a stale build shows CVEs its
+    Dockerfile no longer has. {image: {built: YYYY-MM-DD, compose: file, service}} for every image docker has here;
+    with audit.build_images the images a compose file builds are built fresh first."""
+    built = compose_built(audit.root, audit.conf)
+    if audit.conf.get("build_images"):
+        build_fresh(audit, built)
+    out = {}
+    for image in images(audit.root, audit.conf):
+        code, said, _ = audit.run(["docker", "image", "inspect", "--format", "{{.Created}}", image], audit.root)
+        if code == 0 and said.strip():
+            file, service = built.get(image, (None, None))
+            out[image] = {"built": said.strip()[:10], "compose": file, "service": service}
+    return out
+
+
 def scan_images(audit: Audit, roles: dict, trivy: list[str]) -> list[dict]:
     """trivy image on every image, each named by its role and, for a local copy, its build date (F-163, F-164)."""
-    local = local_images(audit.root, audit.conf, audit.run, audit.problems)
+    local = local_images(audit)
     for image, role in roles.items():
         target = image_target(image, role, local.get(image))
         audit.scan(f"trivy image {image}", [*trivy, "--format", "json", image], audit.root, from_trivy, target=target)
