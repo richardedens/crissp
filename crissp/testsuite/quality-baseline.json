@@ -4,8 +4,7 @@
   "crissp/testsuite/dashboard/app.js::(anonymous)": 17,
   "crissp/testsuite/dashboard/app.js::overview": 32,
   "crissp/testsuite/dashboard/app.js::render": 17,
-  "crissp/testsuite/lib/stages.py::discover": 21,
-  "crissp/tool/server.py::status": 16
+  "crissp/testsuite/lib/stages.py::discover": 21
  },
  "cognitive": {
   "crissp/testsuite/lib/audit.py::built_here": 18,
@@ -25,8 +24,7 @@
   "crissp/testsuite/lib/setup_plan.py::apply": 22,
   "crissp/testsuite/lib/stages.py::discover": 21,
   "crissp/testsuite/lib/tripwire.py::claude_calls": 27,
-  "crissp/testsuite/lib/tripwire.py::vibe_calls": 22,
-  "crissp/tool/server.py::status": 22
+  "crissp/testsuite/lib/tripwire.py::vibe_calls": 22
  },
  "long_files": {
   "crissp/testsuite/lib/audit.py": 1061,

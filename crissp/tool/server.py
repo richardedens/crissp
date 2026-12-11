@@ -377,35 +377,50 @@ def running(root: Path) -> bool:
     )
 
 
-def status(root: Path, args: dict | None = None) -> str:
-    args = args or {}
+def _wait_args(args: dict) -> tuple[bool, float]:
+    """status's arguments: whether to wait, and for how long at most."""
     wait, timeout = args.get("wait", False), args.get("timeout", WAIT)
     if not isinstance(wait, bool):
         raise ValueError("wait is true or false")
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout < 0:
         raise ValueError(f"timeout is a number of seconds (default {WAIT}, at most {WAIT_MAX})")
-    if wait:
-        timeout = min(timeout, WAIT_MAX)
-        deadline = time.monotonic() + timeout
-        while running(root):
-            if time.monotonic() >= deadline:
-                return f"Still running after {timeout:g}s; ask status (wait: true) again.\n" + status(root)
-            time.sleep(WAIT_POLL)
+    return wait, min(timeout, WAIT_MAX)
+
+
+def _waited(root: Path, timeout: float) -> bool:
+    """Wait until no run is going any more, at most timeout seconds; False when one still is."""
+    deadline = time.monotonic() + timeout
+    while running(root):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(WAIT_POLL)
+    return True
+
+
+def _run_state(log: str, pid: int) -> str:
+    """How a started run stands: finished with its exit code, running, or stopped without one."""
+    ended = EXIT.findall(log)
+    if ended:
+        return f"finished, exit {ended[-1]}" + (" (green)" if ended[-1] == "0" else "")
+    return "running" if alive(pid) else "stopped without an exit code"
+
+
+def _run_lines(root: Path, key: str, r: dict) -> list[str]:
+    """One started run: its heading and the last lines it wrote."""
+    log = read(root / r["log"])
+    tail = EXIT.sub("", log).rstrip().splitlines()[-12:]
+    return ["", f"{key} · started {r['started']} · {_run_state(log, r['pid'])} · {r['log']}", *("  " + t for t in tail)]
+
+
+def status(root: Path, args: dict | None = None) -> str:
+    wait, timeout = _wait_args(args or {})
+    if wait and not _waited(root, timeout):
+        return f"Still running after {timeout:g}s; ask status (wait: true) again.\n" + status(root)
     runs = started(root)
-    lines = [f"Lock: {held(root) or 'free'}"]
-    for key, r in runs.items():
-        log = read(root / r["log"])
-        ended = EXIT.findall(log)
-        state = (
-            (f"finished, exit {ended[-1]}" + (" (green)" if ended[-1] == "0" else ""))
-            if ended
-            else "running"
-            if alive(r["pid"])
-            else "stopped without an exit code"
-        )
-        tail = EXIT.sub("", log).rstrip().splitlines()[-12:]
-        lines += ["", f"{key} · started {r['started']} · {state} · {r['log']}", *("  " + t for t in tail)]
-    return "\n".join(lines) if runs else lines[0] + "\nNothing started with run yet."
+    lock = f"Lock: {held(root) or 'free'}"
+    if not runs:
+        return lock + "\nNothing started with run yet."
+    return "\n".join([lock, *(line for key, r in runs.items() for line in _run_lines(root, key, r))])
 
 
 def served(url: str, root: Path | None = None) -> bool:
