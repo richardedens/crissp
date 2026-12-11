@@ -15,6 +15,7 @@ spec.loader.exec_module(audit)
 report_text = importlib.import_module("audit_report")  # the report as the person reads it, beside audit.py
 acceptance = importlib.import_module("audit_accepted")  # the accepted risks, beside audit.py
 secrets_scan = importlib.import_module("audit_secrets")  # the secrets scan, beside audit.py
+sast_scan = importlib.import_module("audit_sast")  # the SAST scan, beside audit.py
 
 TODAY = datetime.date(2026, 11, 1)
 # what an example shop asks its audit to scan (crissp/testsuite/suites.json, audit)
@@ -602,9 +603,9 @@ def test_unsafe_code_blocks_on_error_and_is_listed_on_warning(repo):
     assert (f["package"], f["installed"], f["target"]) == ("app/backend/run.py", "line 7", "code")
     assert report["problems"] == []  # a file Semgrep parsed only partly is not a problem
     ((argv, cwd),) = runner.calls
-    assert argv[:6] == ["uv", "run", "--quiet", "--no-project", "--with", audit.SEMGREP] and cwd == repo
+    assert argv[:6] == ["uv", "run", "--quiet", "--no-project", "--with", sast_scan.SEMGREP] and cwd == repo
     configs = [argv[i + 1] for i, a in enumerate(argv) if a == "--config"]
-    assert configs == [str(audit.RULES), "rules/semgrep"]  # crissp's rules and the project's own
+    assert configs == [str(sast_scan.RULES), "rules/semgrep"]  # crissp's rules and the project's own
     assert "--metrics" in argv and argv[argv.index("--metrics") + 1] == "off" and "--disable-version-check" in argv
     assert argv[-2:] == ["app/backend", "app/frontend"]
     excluded = [argv[i + 1] for i, a in enumerate(argv) if a == "--exclude"]
@@ -652,8 +653,8 @@ def test_clean_code_is_green_and_says_what_is_listed(repo):
 
 
 def test_the_rules_have_tests_and_the_rules_command_runs_them(monkeypatch, capsys, tmp_path):
-    for rules in audit.RULES.glob("*.yaml"):
-        tests = list((audit.RULES / "tests").glob(rules.stem + ".*"))
+    for rules in sast_scan.RULES.glob("*.yaml"):
+        tests = list((sast_scan.RULES / "tests").glob(rules.stem + ".*"))
         assert tests, f"{rules.name} has no tests"
         ids = re.findall(r"^  - id: (\S+)", rules.read_text(), re.MULTILINE)
         text = tests[0].read_text()
@@ -664,7 +665,7 @@ def test_the_rules_have_tests_and_the_rules_command_runs_them(monkeypatch, capsy
     monkeypatch.setenv("CRISSP_ROOT", str(tmp_path))
     assert audit.main(["audit.py", "rules"]) == 0 and "All tests passed" in capsys.readouterr().out
     ((argv, _),) = runner.calls
-    assert argv[-2:] == [str(audit.RULES), str(audit.RULES / "tests")]
+    assert argv[-2:] == [str(sast_scan.RULES), str(sast_scan.RULES / "tests")]
     monkeypatch.setattr(audit, "runner", Runner({"semgrep --test": (1, "1 unit tests did not pass")}))
     assert audit.main(["audit.py", "rules"]) == 1
 
