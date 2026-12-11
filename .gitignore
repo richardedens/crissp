@@ -40,5 +40,7 @@ site/_site/
 dist/
 # Vibe: .vibe/config.toml names this machine's folder (F-100); python3 crissp/testsuite/lib/repair.py --yes writes it
 .vibe/
+# Codex: a developer's own MCP registration (.codex/config.toml); crissp does not maintain it
+.codex/
 build/
 *.egg-info/
