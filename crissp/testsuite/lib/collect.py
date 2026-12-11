@@ -8,6 +8,7 @@ coverage, and the E2E and journey texts. The backlog is read by the crissp tool 
 became (its Depends line names the design: UX proposal <walk>#v<n>) links back to that design in the UX suite."""
 
 import ast
+import fnmatch
 import importlib.util
 import json
 import re
@@ -237,42 +238,64 @@ def _journeys() -> list[dict]:
     )
 
 
+def documented_by(journeys: list[dict]) -> dict[str, dict[str, set[str]]]:
+    """Capability → the journeys that document it → their statuses (one per language)."""
+    documenting: dict[str, dict[str, set[str]]] = {}
+    for j in journeys:
+        for cap_id in j.get("capabilities", []):
+            documenting.setdefault(cap_id, {}).setdefault(j["id"], set()).add(j["status"])
+    return documenting
+
+
+def threats_applying(cap_id: str, threats: dict) -> list[str]:
+    """The threats whose `applies` patterns match the capability."""
+    return [
+        x["id"]
+        for b in threats.get("boundaries", [])
+        for x in b["threats"]
+        if any(fnmatch.fnmatch(cap_id, pattern) for pattern in x.get("applies", []))
+    ]
+
+
+def tested_status(cap: dict, failed: list[str]) -> str:
+    if failed:
+        return "failed"
+    return "passed" if cap["tests"] else "untested"
+
+
+def documented_status(docs: dict[str, set[str]]) -> str:
+    """missing without a journey, passed when every language of every journey is verified, else failed."""
+    if not docs:
+        return "missing"
+    return "passed" if set().union(*docs.values()) == {"verified"} else "failed"
+
+
+def capability(cap: dict, by_ref: dict[str, list[dict]], threats: dict, docs: dict[str, set[str]]) -> dict:
+    """One capability with its tests' result, the journeys that document it and the threats that apply to it."""
+    tests = [t for ref in cap["tests"] for t in by_ref.get(ref, [])]
+    failed = [t["id"] for t in tests if t["status"] == "failed"]
+    return {
+        **cap,
+        "testCount": len(cap["tests"]),
+        "failed": failed,
+        "tested": tested_status(cap, failed),
+        "journeys": sorted(docs),
+        "threats": threats_applying(cap["id"], threats),
+        "documented": documented_status(docs),
+    }
+
+
 def _capabilities(by_ref: dict[str, list[dict]], threats: dict, journeys: list[dict] | None = None) -> list[dict]:
     """Each capability with the tests that exercised it (and their result), the journeys that document it and the threats
     that apply to it. An empty column is visible on purpose."""
-    import fnmatch
-
     path = RESULTS / "capabilities.json"
     if not path.exists():
         return []
-    documenting: dict[str, dict[str, set[str]]] = {}  # capability -> journey -> statuses (per language)
-    for j in journeys or []:
-        for cap_id in j.get("capabilities", []):
-            documenting.setdefault(cap_id, {}).setdefault(j["id"], set()).add(j["status"])
-    out = []
-    for cap in json.loads(path.read_text(encoding="utf-8")):
-        tests = [t for ref in cap["tests"] for t in by_ref.get(ref, [])]
-        docs = documenting.get(cap["id"], {})
-        statuses = set().union(*docs.values()) if docs else set()
-        failed = [t["id"] for t in tests if t["status"] == "failed"]
-        applying = [
-            x["id"]
-            for b in threats.get("boundaries", [])
-            for x in b["threats"]
-            if any(fnmatch.fnmatch(cap["id"], pattern) for pattern in x.get("applies", []))
-        ]
-        out.append(
-            {
-                **cap,
-                "testCount": len(cap["tests"]),
-                "failed": failed,
-                "tested": "failed" if failed else "passed" if cap["tests"] else "untested",
-                "journeys": sorted(docs),
-                "threats": applying,
-                "documented": "missing" if not docs else "passed" if statuses == {"verified"} else "failed",
-            }
-        )
-    return out
+    documenting = documented_by(journeys or [])
+    return [
+        capability(cap, by_ref, threats, documenting.get(cap["id"], {}))
+        for cap in json.loads(path.read_text(encoding="utf-8"))
+    ]
 
 
 def _steps() -> list[dict]:
