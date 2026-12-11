@@ -80,10 +80,11 @@ import guards  # F-171 to F-174: crissp's own files, the one Python, the image p
 import project
 import sources
 import tools
-from audit_accepted import apply_accepted, vetted  # the accepted risks, as the product owner approved them
+from audit_accepted import vetted  # the accepted risks, as the product owner approved them
 from audit_finding import Finding, Found  # one finding, as every scanner's is said; what a scan found
 from audit_licences import licence_findings, npm_components, pip_components, pypi_lookup, sbom  # licences
 from audit_report import render  # the report as the person reads it
+from audit_scan import Audit, binary, scan_report, scanner  # how a scan runs and says what it found
 
 BLOCKING = ("CRITICAL", "HIGH")
 PIP_AUDIT = "pip-audit==2.10.1"
@@ -95,11 +96,6 @@ UNBUILT_TRIVY = [x for name in sources.BUILD for x in ("--skip-dirs", f"**/{name
 UNBUILT_SEMGREP = [x for name in sources.BUILD for x in ("--exclude", name)]
 PYTHON = "3.14"  # what pip-audit resolves for, unless the project names another (suites.json python, F-173)
 ENGINE = Path(__file__).resolve().parents[2]  # the engine's crissp/ folder: crissp's own copy of the files it owns
-
-
-def binary(name: str) -> str:
-    """The pinned scanner (lib/tools.py): fetched once, checksum-checked, never the one on the PATH."""
-    return str(tools.ensure(name, dict(os.environ)))
 
 
 def today() -> datetime.date:
@@ -298,63 +294,6 @@ def own_images(root: Path, conf: dict) -> list[str]:
     return sorted(f"{repo}:{part}-{version}" for repo, version in found for part in own.get("parts", []))
 
 
-def _scanner(run, found: Found):
-    """scan(label, argv, cwd, parse, *, target): run one scanner, its JSON parsed into found's findings, or a
-    problem."""
-
-    def scan(label: str, argv: list[str], cwd: Path, parse, *, target: str) -> None:
-        code, out, err = run(argv, cwd)
-        try:
-            data = json.loads(out)
-        except ValueError:
-            found.problems.append(f"{label} could not run (exit {code}): {(err or out).strip()[-300:]}")
-            return
-        found.findings.extend(parse(data, target))
-        found.scanned.append(label)
-
-    return scan
-
-
-def _report(kind: str, found: Found, on: datetime.date, accepted: dict, **more) -> dict:
-    """A scan's report: what it scanned and found, the accepted risks applied on that day, and what blocks."""
-    findings, invalid = apply_accepted(found.findings, accepted, on)
-    return {
-        "kind": kind,
-        "date": on.isoformat(),
-        "scanned": found.scanned,
-        "not_scanned": [],
-        "absent": found.absent,
-        **more,
-        "problems": found.problems + invalid,
-        "findings": findings,
-        "blocking": [f for f in findings if f["blocks"]],
-    }
-
-
-class Audit(Found):
-    """One audit run: where it runs, how it runs a scanner, its configuration, and what it found so far."""
-
-    def __init__(self, root: Path, run, conf: dict) -> None:
-        super().__init__()
-        self.root, self.run, self.conf = root, run, conf
-        self.skip = conf.get("missing") == "skip"
-        self.scan = _scanner(run, self)
-
-    def missing(self, place: str, problem: str) -> None:
-        """A place the audit names that is not there: listed as absent (missing: skip), or a problem."""
-        if self.skip:
-            self.absent.append(place)
-        else:
-            self.problems.append(problem)
-
-    def there(self, label: str, path: str, said: str = "") -> bool:
-        """A place the audit names: there, or said missing (said: how, else "<label>: <path> is not there")."""
-        if (self.root / path).exists():
-            return True
-        self.missing(path, said or f"{label}: {path} is not there")
-        return False
-
-
 AUDITED = ("pip", "npm", "fs", "config", "dockerfiles", "images")  # what an audit configuration can name to scan
 
 
@@ -507,7 +446,7 @@ def run_all(root: Path, run, on: datetime.date, *, accepted: dict, conf: dict) -
     audit.problems += rule_problems(root, conf, list(roles))
     if not audit.skip and not any(conf.get(k) for k in AUDITED):
         audit.problems.append("nothing to audit: name what to scan in crissp/testsuite/suites.json (audit)")
-    return _report("audit", audit, on, accepted, not_scanned=own_images(root, conf), images=found)
+    return scan_report("audit", audit, on, accepted, not_scanned=own_images(root, conf), images=found)
 
 
 def project_python(root: Path, conf: dict) -> str:
@@ -590,11 +529,11 @@ def secrets_all(root: Path, run, on: datetime.date, accepted: dict) -> dict:
         gitleaks = binary("gitleaks")
     except tools.ToolError as e:
         found.problems.append(f"gitleaks: {e}")
-        return _report("secrets", found, on, accepted)
+        return scan_report("secrets", found, on, accepted)
     history = (root / ".git").exists()
     label, target = ("gitleaks git history", "git history") if history else ("gitleaks files", "files")
-    _scanner(run, found)(label, gitleaks_argv(gitleaks, history), root, from_gitleaks, target=target)
-    return _report("secrets", found, on, accepted)
+    scanner(run, found)(label, gitleaks_argv(gitleaks, history), root, from_gitleaks, target=target)
+    return scan_report("secrets", found, on, accepted)
 
 
 ZAP = "ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af"
@@ -879,7 +818,7 @@ def dast_all(root: Path, run, on: datetime.date, *, accepted: dict, conf: dict, 
         _scans(zap, dast, probes.post or post_json, found)
     if started:
         _take_down(stack, found)
-    return _report("dast", found, on, accepted)
+    return scan_report("dast", found, on, accepted)
 
 
 def npm_licences(audit: Audit) -> list[dict]:
@@ -935,7 +874,7 @@ def licenses_all(root: Path, run, on: datetime.date, *, accepted: dict, conf: di
     components = npm_licences(audit) + pip_licences(audit, lookup)
     policy = conf.get("licenses") or {}
     audit.findings += licence_findings(components, policy)
-    report = _report("licenses", audit, on, accepted, components=len(components))
+    report = scan_report("licenses", audit, on, accepted, components=len(components))
     version = (root / "VERSION").read_text().strip() if (root / "VERSION").is_file() else ""
     return report, sbom(components, policy.get("product") or root.resolve().name, version, on)
 
@@ -998,7 +937,7 @@ def sast_all(root: Path, run, on: datetime.date, *, accepted: dict, conf: dict) 
         audit.scan(label, semgrep_scan(own, paths), root, semgrep_reader(audit.problems), target="code")
     elif not conf.get("sast") and not audit.skip:
         audit.problems.append("nothing to scan: name the code in crissp/testsuite/suites.json (audit, sast)")
-    return _report("sast", audit, on, accepted)
+    return scan_report("sast", audit, on, accepted)
 
 
 def rules_test(root: Path, run) -> tuple[int, str]:

@@ -247,7 +247,7 @@ def test_the_images_are_every_one_the_dockerfiles_compose_and_chart_name(tmp_pat
 @pytest.fixture(autouse=True)
 def pinned(monkeypatch):
     """The pinned scanners (lib/tools.py), stood in: never a download in a test."""
-    monkeypatch.setattr(audit, "binary", lambda name: f"/cache/tools/{name}")
+    monkeypatch.setattr(audit.tools, "ensure", lambda name, env: Path(f"/cache/tools/{name}"))
 
 
 class Runner:
@@ -335,10 +335,10 @@ def test_trivy_is_the_pinned_one_never_the_one_on_the_path(repo):
 
 
 def test_a_trivy_that_cannot_be_had_is_a_problem_and_the_rest_still_scans(repo, monkeypatch):
-    def refused(name):
+    def refused(name, env):
         raise audit.tools.ToolError("trivy_0.76.2_Linux-64bit.tar.gz: the checksum differs")
 
-    monkeypatch.setattr(audit, "binary", refused)
+    monkeypatch.setattr(audit.tools, "ensure", refused)
     runner = Runner(CLEAN)
     report = audit.run_all(repo, runner, TODAY, accepted={"accepted": []}, conf=CONF)
     assert report["problems"] == ["trivy: trivy_0.76.2_Linux-64bit.tar.gz: the checksum differs"]
@@ -531,10 +531,10 @@ def test_a_secrets_scan_that_cannot_run_is_a_problem(repo, monkeypatch):
     report = audit.secrets_all(repo, Runner({"gitleaks": (1, "fatal")}), TODAY, accepted={"accepted": []})
     assert report["problems"][0].startswith("gitleaks files could not run (exit 1)")
 
-    def refused(name):
+    def refused(name, env):
         raise audit.tools.ToolError("no pinned build for linux-riscv64")
 
-    monkeypatch.setattr(audit, "binary", refused)
+    monkeypatch.setattr(audit.tools, "ensure", refused)
     report = audit.secrets_all(repo, Runner({}), TODAY, accepted={"accepted": []})
     assert report["problems"] == ["gitleaks: no pinned build for linux-riscv64"]
     assert audit.render(report).splitlines()[-1].startswith("Not green")
