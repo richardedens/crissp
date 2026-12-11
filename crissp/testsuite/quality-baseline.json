@@ -4,8 +4,7 @@
  "long_files": {
   "crissp/testsuite/lib/audit.py": 936,
   "crissp/testsuite/lib/guards.py": 759,
-  "crissp/testsuite/lib/repair.py": 751,
-  "crissp/testsuite/lib/sessionview.py": 509
+  "crissp/testsuite/lib/repair.py": 751
  },
  "duplicated_lines": 0
 }
