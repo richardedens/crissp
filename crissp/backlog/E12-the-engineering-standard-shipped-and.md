@@ -11,7 +11,7 @@ Why        The standard is out of the agents' reach. Its limits and crissp's are
            carries the rules that apply, and the agent gets exactly those when it picks the item up, not all 1,650
            lines.
 
-### E12-F1-01 · The standard is guarded: agents cannot change it                         [todo] [S]
+### E12-F1-01 · The standard is guarded: agents cannot change it                         [review] [S]
 Why        D-08 (8): "so make it guarded!" SEC-INT-001 says agents cannot write the standard, yet nothing in crissp's
            guard covered crissp/standards/.
 What       crissp/standards/** becomes crissp's own file in a project (crissp repair --yes puts it back) and a gate: the
@@ -23,7 +23,7 @@ Done when  An Edit or Write of crissp/standards/04-api.md is refused with what t
 Tests      test_guards.py, test_gatekeep.py, test_tripwire.py
 Depends    D-08
 
-### E12-F1-02 · Each item names its standards; crissp loads exactly those                [todo] [M]
+### E12-F1-02 · Each item names its standards; crissp loads exactly those                [review] [M]
 Why        D-08: "Make sure we in the most optimal way load the standards for the items we need to build. So when you
            plan, the standards that apply should be marked to load via crissp in the Item." The standard is 1,650 lines;
            loading it all for every item costs every step of the session.
