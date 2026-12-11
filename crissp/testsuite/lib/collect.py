@@ -441,133 +441,142 @@ def _status(found: list[dict]) -> str:
     return "failed" if any(t["status"] == "failed" for t in found) else "passed"
 
 
+def references(tests: list[dict]) -> dict[str, list[dict]]:
+    """Every name a test answers to (its module, its id, a parametrised test's base name, an e2e test's name) → the
+    tests."""
+    by_ref: dict[str, list[dict]] = {}
+    for t in tests:
+        if t["suite"] == "e2e":
+            by_ref.setdefault("e2e:" + t["name"], []).append(t)
+            continue
+        by_ref.setdefault(t["module"], []).append(t)
+        by_ref.setdefault(t["id"], []).append(t)
+        if "[" in t["id"]:  # a parametrised test also answers to its base name
+            by_ref.setdefault(t["id"].split("[", 1)[0], []).append(t)
+    return by_ref
+
+
+def read_json(path: Path, default):
+    """A JSON file of the project, or `default` when it is not there."""
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+
+
+def proof_of(ref: str, key: str, by_ref: dict[str, list[dict]]) -> dict:
+    """What a reference proves: the tests that answer to its key, and their status."""
+    found = by_ref.get(key, [])
+    return {"ref": ref, "tests": [t["id"] for t in found], "status": _status(found)}
+
+
+def worst(proof: list[dict], unproven: str) -> str:
+    """The worst status of the proof (failed, then missing, else passed); `unproven` without any proof."""
+    if not proof:
+        return unproven
+    statuses = {p["status"] for p in proof}
+    return next((s for s in ("failed", "missing") if s in statuses), "passed")
+
+
+def change_entry(change: dict, by_ref: dict[str, list[dict]], shots: list[str]) -> dict:
+    """A recorded change with its sources found, its proof (unit and e2e tests), its verdict and its screenshots."""
+    proof = [proof_of(ref, _ref(ref), by_ref) for ref in change["tests"]]
+    proof += [proof_of(ref, "e2e:" + ref, by_ref) | {"e2e": True} for ref in change.get("e2e", [])]
+    return {
+        **change,
+        "sources": [locate(**source(s)) for s in change.get("sources", [])],
+        "proof": proof,
+        "verdict": worst(proof, "missing"),
+        "screenshots": [s + ".png" for s in change.get("screenshots", []) if s + ".png" in shots],
+    }
+
+
+def proven_threats(threats: dict, by_ref: dict[str, list[dict]]) -> dict:
+    """The threat model with each threat's proof and status (untested without tests)."""
+    for boundary in threats["boundaries"]:
+        for threat in boundary["threats"]:
+            threat["proof"] = [proof_of(ref, ref, by_ref) for ref in threat["tests"]]
+            threat["status"] = worst(threat["proof"], "untested")
+    return threats
+
+
+def screenshots() -> list[str]:
+    """The e2e screenshots of the last run, by name."""
+    shot_dir = RESULTS / "e2e" / "shots"
+    return sorted(p.name for p in shot_dir.glob("*.png")) if shot_dir.exists() else []
+
+
+def suite_summary(tests: list[dict], key: str) -> dict:
+    """One suite's counts: its tests, how many passed, failed and were skipped, and how long they took."""
+    mine = [t for t in tests if t["suite"] == key]
+    return {
+        "label": SUITES[key][0],
+        "tests": len(mine),
+        "passed": sum(t["status"] == "passed" for t in mine),
+        "failed": sum(t["status"] == "failed" for t in mine),
+        "skipped": sum(t["status"] == "skipped" for t in mine),
+        "time": round(sum(t["time"] for t in mine), 1),
+    }
+
+
+def dashboard_data() -> dict:
+    """Everything the dashboard shows, read from the last run's results and the project's records."""
+    tests = [t for key in SUITES for t in tests_of(key)]
+    by_ref = references(tests)
+    suite = ROOT / "crissp" / "testsuite"
+    manifest = read_json(suite / "changes.json", {"changes": []})
+    shots = screenshots()
+    steps = _steps()
+    threats = proven_threats(read_json(suite / "threats.json", {"boundaries": []}), by_ref)
+    journeys = _journeys()
+    return {
+        "generatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "root": str(ROOT),
+        "steps": steps,
+        "suites": {k: suite_summary(tests, k) for k in SUITES if not not_tests(k)},
+        "lint": _not_tests(steps, is_lint, lint_problems, "problems"),
+        "lintExceptions": _lint_exceptions(),
+        "security": _not_tests(steps, is_security, blocking_findings, "blocking"),
+        "tests": tests,
+        "coverage": {k: coverage(k) for k in COVERAGE},
+        "changes": [change_entry(c, by_ref, shots) for c in manifest["changes"]],
+        "gaps": manifest.get("gaps", []),
+        "gate": read_json(RESULTS / "gate.json", None),
+        "quality": read_json(RESULTS / "quality.json", None),
+        "threats": threats,
+        "capabilities": _capabilities(by_ref, threats, journeys),
+        "journeys": journeys,
+        "screenshots": shots,
+        "backlog": _backlog(),
+        **_product(),
+    }
+
+
+def write_data(data: dict) -> None:
+    """results/data.js: the data as the dashboard's page loads it."""
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    (RESULTS / "data.js").write_text(
+        "window.SUITE = " + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + ";\n", encoding="utf-8"
+    )
+
+
+def say(data: dict) -> None:
+    """What was collected, in one line, and each source a change names that was not found."""
+    tests, changes, steps = data["tests"], data["changes"], data["steps"]
+    failed = sum(t["status"] == "failed" for t in tests) + sum(s.get("status") == "failed" for s in steps)
+    print(f"dashboard data: {len(tests)} tests, {len(changes)} changes, {failed} failures")
+    for c in changes:
+        for s in c["sources"]:
+            if not s["found"]:
+                print("  source not found:", f"{c['id']}: {s['file']} · {s['symbol']}")
+
+
 def main(root: Path | None = None) -> int:
     try:
         configure(root or project.root())
     except project.ConfigError as e:
         print(f"dashboard data: {e}", file=sys.stderr)
         return 1
-    tests = [t for key in SUITES for t in tests_of(key)]
-    by_ref: dict[str, list[dict]] = {}
-    for t in tests:
-        if t["suite"] == "e2e":
-            by_ref.setdefault("e2e:" + t["name"], []).append(t)
-        else:
-            by_ref.setdefault(t["module"], []).append(t)
-            by_ref.setdefault(t["id"], []).append(t)
-            if "[" in t["id"]:  # a parametrised test also answers to its base name
-                by_ref.setdefault(t["id"].split("[", 1)[0], []).append(t)
-    suite = ROOT / "crissp" / "testsuite"
-    manifest = (
-        json.loads((suite / "changes.json").read_text(encoding="utf-8"))
-        if (suite / "changes.json").exists()
-        else {"changes": []}
-    )
-    shot_dir = RESULTS / "e2e" / "shots"
-    shots = sorted(p.name for p in shot_dir.glob("*.png")) if shot_dir.exists() else []
-    changes = []
-    for c in manifest["changes"]:
-        proof = [
-            {
-                "ref": ref,
-                "tests": [t["id"] for t in by_ref.get(_ref(ref), [])],
-                "status": _status(by_ref.get(_ref(ref), [])),
-            }
-            for ref in c["tests"]
-        ]
-        proof += [
-            {
-                "ref": ref,
-                "tests": [t["id"] for t in by_ref.get("e2e:" + ref, [])],
-                "status": _status(by_ref.get("e2e:" + ref, [])),
-                "e2e": True,
-            }
-            for ref in c.get("e2e", [])
-        ]
-        statuses = {p["status"] for p in proof}
-        verdict = "failed" if "failed" in statuses else "missing" if ("missing" in statuses or not proof) else "passed"
-        changes.append(
-            {
-                **c,
-                "sources": [locate(**source(s)) for s in c.get("sources", [])],
-                "proof": proof,
-                "verdict": verdict,
-                "screenshots": [s + ".png" for s in c.get("screenshots", []) if s + ".png" in shots],
-            }
-        )
-    steps = _steps()
-    gate = json.loads((RESULTS / "gate.json").read_text(encoding="utf-8")) if (RESULTS / "gate.json").exists() else None
-    quality = (
-        json.loads((RESULTS / "quality.json").read_text(encoding="utf-8"))
-        if (RESULTS / "quality.json").exists()
-        else None
-    )
-    threats = (
-        json.loads((suite / "threats.json").read_text(encoding="utf-8"))
-        if (suite / "threats.json").exists()
-        else {"boundaries": []}
-    )
-    for boundary in threats["boundaries"]:
-        for threat in boundary["threats"]:
-            proof = [
-                {"ref": ref, "tests": [x["id"] for x in by_ref.get(ref, [])], "status": _status(by_ref.get(ref, []))}
-                for ref in threat["tests"]
-            ]
-            statuses = {p["status"] for p in proof}
-            threat["proof"] = proof
-            threat["status"] = (
-                "untested"
-                if not proof
-                else "failed"
-                if "failed" in statuses
-                else "missing"
-                if "missing" in statuses
-                else "passed"
-            )
-
-    def summary(k: str) -> dict:
-        mine = [t for t in tests if t["suite"] == k]
-        return {
-            "label": SUITES[k][0],
-            "tests": len(mine),
-            "passed": sum(t["status"] == "passed" for t in mine),
-            "failed": sum(t["status"] == "failed" for t in mine),
-            "skipped": sum(t["status"] == "skipped" for t in mine),
-            "time": round(sum(t["time"] for t in mine), 1),
-        }
-
-    journeys = _journeys()
-    capabilities = _capabilities(by_ref, threats, journeys)
-    data = {
-        "generatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "root": str(ROOT),
-        "steps": steps,
-        "suites": {k: summary(k) for k in SUITES if not not_tests(k)},
-        "lint": _not_tests(steps, is_lint, lint_problems, "problems"),
-        "lintExceptions": _lint_exceptions(),
-        "security": _not_tests(steps, is_security, blocking_findings, "blocking"),
-        "tests": tests,
-        "coverage": {k: coverage(k) for k in COVERAGE},
-        "changes": changes,
-        "gaps": manifest.get("gaps", []),
-        "gate": gate,
-        "quality": quality,
-        "threats": threats,
-        "capabilities": capabilities,
-        "journeys": journeys,
-        "screenshots": shots,
-        "backlog": _backlog(),
-        **_product(),
-    }
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / "data.js").write_text(
-        "window.SUITE = " + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + ";\n", encoding="utf-8"
-    )
-    failed = sum(t["status"] == "failed" for t in tests) + sum(s.get("status") == "failed" for s in steps)
-    unresolved = [f"{c['id']}: {s['file']} · {s['symbol']}" for c in changes for s in c["sources"] if not s["found"]]
-    print(f"dashboard data: {len(tests)} tests, {len(changes)} changes, {failed} failures")
-    for u in unresolved:
-        print("  source not found:", u)
+    data = dashboard_data()
+    write_data(data)
+    say(data)
     return 0
 
 
