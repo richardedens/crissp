@@ -287,6 +287,8 @@ def _expand(word: str, scope: dict, cwd: Path) -> str:
         return os.environ.get(key, m.group(0)) if key in ("HOME", "TMPDIR", "USER") else m.group(0)
 
     word = VARIABLE.sub(value, word)
+    if MARK in word:  # F-211: ~$(…) names a home bash finds only by running it: left as it is, never expanded
+        return word
     return os.path.expanduser(word) if word.startswith("~") else word
 
 

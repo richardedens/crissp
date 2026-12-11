@@ -917,7 +917,10 @@ def tricks(command: str, root: Path) -> list[tuple[str, str]]:
 def answer(event: dict, root: Path) -> tuple[str, int]:
     """(stdout, exit code) for a pre-tool hook: Claude Code's (PreToolUse: permissionDecision deny or ask) or Vibe's
     (pre_tool: deny; Vibe asks for the product owner's files itself, through sensitive_patterns)."""
-    found = verdict(event, root)
+    try:
+        found = verdict(event, root)
+    except Exception as e:  # F-211: a crashed hook lets Claude Code run the call; one crissp cannot judge is refused
+        found = ("deny", f"crissp's guard could not judge this call ({type(e).__name__}: {e}); refused to be safe.")
     if found is None:
         return "", 0
     decision, why = found

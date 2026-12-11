@@ -4426,6 +4426,27 @@
     "test_stages_page.py",
     "test_workers_page.py"
    ]
+  },
+  {
+   "id": "F-211",
+   "title": "The agents' guard refuses what it cannot judge, and reads ~$(…) without crashing",
+   "problem": "A word of ~ and a substitution (ls ~$(whoami)) crashed the shell reader (its marker reached expanduser: embedded null byte) and with it crissp guard; Claude Code runs a call whose PreToolUse hook crashed, so a command behind it (rm -rf crissp/backlog) went unjudged.",
+   "fix": "shellread._expand leaves a word with a substitution's marker unexpanded; guards.answer turns any error while judging a call into a deny that says why, for Claude Code and Vibe.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/shellread.py",
+     "symbol": "_expand"
+    },
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "answer"
+    }
+   ],
+   "tests": [
+    "test_guards.py::test_a_tilde_before_a_substitution_is_read_and_what_follows_still_judged",
+    "test_guards.py::test_a_guard_that_fails_refuses_never_lets_through",
+    "test_guards.py::test_the_reader_keeps_quotes_escapes_and_substitutions_apart"
+   ]
   }
  ],
  "gaps": [

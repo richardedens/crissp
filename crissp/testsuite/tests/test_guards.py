@@ -351,6 +351,21 @@ def test_the_answer_speaks_each_agents_protocol(tmp_path):
     assert guards.answer({"tool_name": "read_file"}, tmp_path) == ("", 0)
 
 
+def test_a_guard_that_fails_refuses_never_lets_through(tmp_path, monkeypatch):
+    """F-211: Claude Code runs a tool call whose PreToolUse hook crashed (a non-blocking error); a guard that cannot
+    judge a call refuses it, with why, for Claude Code and Vibe alike."""
+
+    def broken(event, root):
+        raise ValueError("embedded null byte")
+
+    monkeypatch.setattr(guards, "verdict", broken)
+    call = {"tool_name": "Bash", "tool_input": {"command": "ls"}}
+    said = json.loads(guards.answer({**call, "hook_event_name": "PreToolUse"}, tmp_path)[0])["hookSpecificOutput"]
+    assert said["permissionDecision"] == "deny" and "could not judge" in said["permissionDecisionReason"]
+    vibe = json.loads(guards.answer({**call, "hook_event_name": "pre_tool"}, tmp_path)[0])
+    assert vibe["decision"] == "deny" and "embedded null byte" in vibe["reason"]
+
+
 def test_the_guard_is_written_for_both_agents(tmp_path):
     line = guards.guard_command("/opt/my uv/uvx", ["crissp==0.2.3", "mcp"])
     assert line == '"/opt/my uv/uvx" crissp==0.2.3 guard'
@@ -639,8 +654,13 @@ def test_the_reader_keeps_quotes_escapes_and_substitutions_apart(tmp_path):
         ("echo", ["3"], [], None, False),
     ]
     assert seen("x=1") == [] and guards.commands('echo "unclosed $(x"', tmp_path) is None
-    with pytest.raises(ValueError, match="embedded null byte"):  # a known fault, kept as it is: reported (E11-F8-02)
-        guards.commands("ls ~$(whoami)", tmp_path)
+    assert seen("ls ~$(whoami)") == [("ls", [f"~{s0}"], [], None, False), ("whoami", [], [], None, False)]  # F-211
+
+
+def test_a_tilde_before_a_substitution_is_read_and_what_follows_still_judged(tmp_path):
+    """F-211: a word of ~ and a substitution (~$(whoami)) crashed the reader (the substitution's marker reached
+    expanduser: embedded null byte), and with it the guard; Claude Code runs a tool call whose hook crashed."""
+    assert ("writes", "crissp/backlog/*") in guards.tricks("ls ~$(whoami); rm -rf crissp/backlog", tmp_path)
 
 
 def test_the_product_owners_files_are_the_ones_crissp_init_lays_down(tmp_path):
