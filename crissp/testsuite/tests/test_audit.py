@@ -881,3 +881,79 @@ def test_accepted_risks_hold_only_as_the_product_owner_approved_them(tmp_path):
     assert audit.vetted(tmp_path, path)[1] == ["crissp/testsuite/accepted-risks.json is not JSON: it accepts nothing"]
     path.write_text("[1]")
     assert "is not {" in audit.vetted(tmp_path, path)[1][0]
+
+
+def _said(kind="audit", scanned=("trivy fs app",), findings=(), problems=(), **more):
+    """A report as the scans make it, rendered, line by line."""
+    findings = list(findings)
+    report = {
+        "kind": kind,
+        "scanned": list(scanned),
+        "not_scanned": [],
+        "problems": list(problems),
+        "findings": findings,
+        "blocking": [f for f in findings if f["blocks"]],
+        **more,
+    }
+    return audit.render(report).splitlines()
+
+
+def _found(blocks=False, fixed="", **more):
+    return {
+        "severity": "HIGH",
+        "id": "CVE-1",
+        "package": "pkg",
+        "installed": "1.0",
+        "target": "app",
+        "title": "a hole",
+        "fixed": fixed,
+        "blocks": blocks,
+        **more,
+    }
+
+
+@pytest.mark.parametrize(
+    "kind, scanned, more, last",
+    [
+        ("secrets", [], {}, "No secret found."),
+        ("audit", [], {}, "Nothing to audit yet: none of the places suites.json names is here."),
+        ("sast", [], {}, "Nothing to scan yet: none of the places suites.json names is here."),
+        ("sast", ["semgrep app"], {}, "No unsafe code blocks (1 listed for review)."),
+        ("dast", ["zap"], {}, "No high or medium risk on the app (1 listed)."),
+        (
+            "licenses",
+            ["pip"],
+            {"components": 2},
+            "No licence blocks: 2 components in results/sbom.cdx.json (1 listed).",
+        ),
+        ("audit", ["pip-audit r"], {}, "No known vulnerability blocks (1 listed)."),
+    ],
+)
+def test_the_last_line_says_the_verdict_of_each_kind_of_scan(kind, scanned, more, last):
+    assert _said(kind, scanned, [_found()], **more)[-1] == last
+
+
+def test_each_finding_is_said_with_what_to_do_about_it():
+    findings = [
+        _found(blocks=True, fixed="1.1"),
+        _found(blocks=True, id="CVE-2"),
+        _found(id="CVE-3", fixed="2.0"),
+        _found(id="CVE-4"),  # as it is: an audit finding without a fix says "fixed in " (its title is never said)
+        _found(id="CVE-5", accepted="until the vendor ships it"),
+    ]
+    assert _said("audit", ["pip-audit r"], findings, problems=["npm audit app: no package-lock.json to audit"]) == [
+        "Scanned: 1 — pip-audit r",
+        "PROBLEM  npm audit app: no package-lock.json to audit",
+        "BLOCKING HIGH     CVE-1  pkg 1.0  (app): a hole — fixed in 1.1",
+        "BLOCKING HIGH     CVE-2  pkg 1.0  (app): a hole",
+        "listed   HIGH     CVE-3  pkg 1.0  (app): fixed in 2.0",
+        "listed   HIGH     CVE-4  pkg 1.0  (app): fixed in ",
+        "listed   HIGH     CVE-5  pkg 1.0  (app): accepted: until the vendor ships it",
+        audit.NOT_GREEN["audit"],
+    ]
+    sast = _said("sast", ["semgrep app"], [_found(blocks=True, fixed="x"), _found(id="R2")])
+    assert sast[1:3] == [
+        "BLOCKING HIGH     CVE-1  pkg 1.0  (app): a hole — x",
+        "listed   HIGH     R2  pkg 1.0  (app): a hole",
+    ]
+    assert _said("licenses", ["pip"], components=1)[-1].startswith("No licence blocks: 1 component in")

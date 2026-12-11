@@ -1320,47 +1320,71 @@ def image_notes(found: list[dict]) -> list[str]:
     return lines
 
 
-def render(report: dict) -> str:
-    lines = [f"Scanned: {len(report['scanned'])} — " + "; ".join(report["scanned"])]
-    for image in report["not_scanned"]:
-        lines.append(
-            f"note     not scanned yet (needs a Docker build): {image} — its base image and its dependencies are scanned above"
-        )
-    lines += image_notes(report.get("images", []))
-    for path in report.get("absent", []):
-        lines.append(f"note     not there yet, not scanned: {path}")
-    for p in report["problems"]:
-        lines.append(f"PROBLEM  {p}")
-    kind = report.get("kind", "audit")
-    fix = "fixed in " if kind == "audit" else ""
-    for f in report["blocking"]:
-        lines.append(
-            f"BLOCKING {f['severity']:<8} {f['id']}  {f['package']} {f['installed']}  ({f['target']}): "
-            f"{f['title']}" + (f" — {fix}{f['fixed']}" if f["fixed"] else "")
-        )
-    listed = [f for f in report["findings"] if not f["blocks"]]
-    for f in listed:
-        note = f"accepted: {f['accepted']}" if f.get("accepted") else f"{fix}{f['fixed']}" or f["title"]
-        lines.append(f"listed   {f['severity']:<8} {f['id']}  {f['package']} {f['installed']}  ({f['target']}): {note}")
-    if report["blocking"] or report["problems"]:
-        lines.append(NOT_GREEN[kind])
-    elif kind == "secrets":
-        lines.append("No secret found.")
-    elif not report["scanned"]:
-        lines.append(
-            f"Nothing to {'scan' if kind == 'sast' else 'audit'} yet: none of the places suites.json names is here."
-        )
-    elif kind == "sast":
-        lines.append(f"No unsafe code blocks ({len(listed)} listed for review).")
-    elif kind == "dast":
-        lines.append(f"No high or medium risk on the app ({len(listed)} listed).")
-    elif kind == "licenses":
+def notes(report: dict) -> list[str]:
+    """What was not scanned and why: the project's own images, the images' roles and copies, the places not there."""
+    return [
+        *(
+            f"note     not scanned yet (needs a Docker build): {image} — its base image and its dependencies are "
+            "scanned above"
+            for image in report["not_scanned"]
+        ),
+        *image_notes(report.get("images", [])),
+        *(f"note     not there yet, not scanned: {path}" for path in report.get("absent", [])),
+    ]
+
+
+def blocking_line(f: dict, fix: str) -> str:
+    """A finding that blocks, with its fix when there is one."""
+    fixed = f" — {fix}{f['fixed']}" if f["fixed"] else ""
+    return (
+        f"BLOCKING {f['severity']:<8} {f['id']}  {f['package']} {f['installed']}  ({f['target']}): {f['title']}{fixed}"
+    )
+
+
+def listed_line(f: dict, fix: str) -> str:
+    """A finding that does not block: why it is accepted, else its fix, else its title."""
+    note = f"accepted: {f['accepted']}" if f.get("accepted") else f"{fix}{f['fixed']}" or f["title"]
+    return f"listed   {f['severity']:<8} {f['id']}  {f['package']} {f['installed']}  ({f['target']}): {note}"
+
+
+def clean_line(kind: str, report: dict, listed: list[dict]) -> str:
+    """A scan of this kind that found nothing that blocks, with how much it listed."""
+    if kind == "sast":
+        return f"No unsafe code blocks ({len(listed)} listed for review)."
+    if kind == "dast":
+        return f"No high or medium risk on the app ({len(listed)} listed)."
+    if kind == "licenses":
         n = report["components"]
-        lines.append(
+        return (
             f"No licence blocks: {n} component{'' if n == 1 else 's'} in results/sbom.cdx.json ({len(listed)} listed)."
         )
-    else:
-        lines.append(f"No known vulnerability blocks ({len(listed)} listed).")
+    return f"No known vulnerability blocks ({len(listed)} listed)."
+
+
+def verdict(kind: str, report: dict, listed: list[dict]) -> str:
+    """The report's last line: not green, or what a clean scan of this kind says."""
+    if report["blocking"] or report["problems"]:
+        return NOT_GREEN[kind]
+    if kind == "secrets":
+        return "No secret found."
+    if not report["scanned"]:
+        return f"Nothing to {'scan' if kind == 'sast' else 'audit'} yet: none of the places suites.json names is here."
+    return clean_line(kind, report, listed)
+
+
+def render(report: dict) -> str:
+    """A scan's report as the person reads it: what was scanned and not, each problem and finding, the verdict."""
+    kind = report.get("kind", "audit")
+    fix = "fixed in " if kind == "audit" else ""
+    listed = [f for f in report["findings"] if not f["blocks"]]
+    lines = [
+        f"Scanned: {len(report['scanned'])} — " + "; ".join(report["scanned"]),
+        *notes(report),
+        *(f"PROBLEM  {p}" for p in report["problems"]),
+        *(blocking_line(f, fix) for f in report["blocking"]),
+        *(listed_line(f, fix) for f in listed),
+        verdict(kind, report, listed),
+    ]
     return "\n".join(lines)
 
 
