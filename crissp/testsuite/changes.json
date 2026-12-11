@@ -4630,9 +4630,9 @@
     "test_repair.py::test_a_removed_chapter_of_the_standard_comes_back_and_an_older_one_is_this_crissps",
     "test_repair.py::test_a_folder_not_brought_in_gets_no_standard",
     "test_template.py::test_the_agents_rules_load_an_items_standards_with_the_crissp_tool",
-    "package_tests/test_cli.py::test_init_lays_down_the_engineering_standard",
-    "package_tests/test_package.py::test_the_wheel_carries_the_licences_and_the_engine_but_no_project_data",
-    "package_tests/test_package.py::test_init_makes_a_crissp_project_that_is_green"
+    "test_cli.py::test_init_lays_down_the_engineering_standard",
+    "test_package.py::test_the_wheel_carries_the_licences_and_the_engine_but_no_project_data",
+    "test_package.py::test_init_makes_a_crissp_project_that_is_green"
    ]
   }
  ],
