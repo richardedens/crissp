@@ -170,6 +170,50 @@ def test_a_mistake_says_where_and_what(conf, message):
     assert message in str(wrong.value)
 
 
+@pytest.mark.parametrize(
+    "field, value, message",
+    [
+        ("key", 5, "steps[0]: key must be a short name"),
+        ("label", 3, "step a: label must be a text"),
+        ("seconds", "10", "step a: seconds must be a whole number of at least 1"),
+        ("seconds", 1.5, "step a: seconds must be a whole number of at least 1"),
+        ("fail_under", "90", "step a: fail_under must be a percentage from 0 to 100"),
+        ("fail_under", -1, "step a: fail_under must be a percentage from 0 to 100"),
+        ("memory_mb", "256", "step a: memory_mb must be a whole number of at least 1"),
+        ("coverage", "yes", "step a: coverage must be true or false"),
+        ("full_only", 1, "step a: full_only must be true or false"),
+        ("omit", [""], "step a: omit must be a list of texts"),
+        ("tests", "tests", "step a: tests must be a list of texts"),
+    ],
+)
+def test_a_step_refuses_each_wrong_value(field, value, message):
+    step = {"key": "a", "label": "A", "run": "x", field: value}
+    with pytest.raises(project.ConfigError) as wrong:
+        project.parse({"steps": [step]})
+    assert message in str(wrong.value)
+
+
+def test_a_step_takes_its_values_as_given_and_the_rest_by_default():
+    step = {
+        "key": "api",
+        "label": " API ",
+        "run": " pytest ",
+        "dir": "app/api/",
+        "coverage": True,
+        "sources": [" app/api "],
+        "fail_under": 99.5,
+        "seconds": 1,
+        "memory_mb": 1,
+        "when": ["not", "a", "text"],
+    }
+    api = project.parse({"steps": [step]})["steps"][0]
+    assert (api["label"], api["run"], api["sources"], api["fail_under"]) == ("API", "pytest", ["app/api"], 99.5)
+    assert (api["seconds"], api["memory_mb"], api["when"], api["coverage"], api["gate"]) == (1, 1, None, True, False)
+    assert api["tests"] == ["app/api/tests"] and api["omit"] == []
+    gated = project.parse({"steps": [{"key": "b", "label": "B", "run": "y", "gate": True, "sources": ["b"]}]})
+    assert gated["steps"][0]["coverage"] is True  # a gated step measures coverage
+
+
 def test_a_project_makes_its_limits_stricter_in_suites_json():  # E11-F1-01
     conf = project.parse({"complexity": {"limits": {"ccn": 12}}, "audit": {"quality": {"complexity": 13}}})
     assert conf["complexity"]["limits"]["ccn"].hard == 12

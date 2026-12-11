@@ -164,7 +164,28 @@ def _texts(value, where: str) -> list[str]:
     return [x.strip() for x in value]
 
 
-def _step(raw, n: int) -> dict:
+def _whole(value) -> bool:
+    """A whole number of at least 1 (true and false are no numbers)."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+def _percentage(value) -> bool:
+    """None (no threshold), or a number from 0 to 100 (true and false are no numbers)."""
+    if value is None:
+        return True
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 100
+
+
+STEP_NUMBERS = {  # a step's numbers: field → (its default, what holds it, what it must be)
+    "seconds": (10, _whole, "a whole number of at least 1"),
+    "fail_under": (None, _percentage, "a percentage from 0 to 100"),
+    "memory_mb": (256, _whole, "a whole number of at least 1"),
+}
+STEP_FLAGS = ("coverage", "gate", "full_only", "parallel")
+
+
+def _step_key(raw, n: int) -> str:
+    """The key of the n-th step: an object of known fields, its key a short name that is not the gate's."""
     where = f"suites.json: steps[{n}]"
     if not isinstance(raw, dict):
         raise ConfigError(f"{where} must be an object")
@@ -174,37 +195,41 @@ def _step(raw, n: int) -> dict:
     key = raw.get("key")
     if not isinstance(key, str) or not KEY.fullmatch(key) or key == GATE:
         raise ConfigError(f"{where}: key must be a short name of letters, digits and - (not {GATE!r})")
-    where = f"suites.json: step {key}"
+    return key
+
+
+def _step_values(raw: dict, where: str) -> dict:
+    """A step's label and run (texts), its numbers and its flags checked; its numbers, the defaults filled in."""
     for field in ("label", "run"):
         if not isinstance(raw.get(field), str) or not raw[field].strip():
             raise ConfigError(f"{where}: {field} must be a text")
-    seconds = raw.get("seconds", 10)
-    if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds < 1:
-        raise ConfigError(f"{where}: seconds must be a whole number of at least 1")
-    fail_under = raw.get("fail_under")
-    if fail_under is not None and (
-        not isinstance(fail_under, (int, float)) or isinstance(fail_under, bool) or not 0 <= fail_under <= 100
-    ):
-        raise ConfigError(f"{where}: fail_under must be a percentage from 0 to 100")
-    memory_mb = raw.get("memory_mb", 256)
-    if not isinstance(memory_mb, int) or isinstance(memory_mb, bool) or memory_mb < 1:
-        raise ConfigError(f"{where}: memory_mb must be a whole number of at least 1")
-    for flag in ("coverage", "gate", "full_only", "parallel"):
+    numbers = {field: raw.get(field, default) for field, (default, _, _) in STEP_NUMBERS.items()}
+    for field, (_, holds, what) in STEP_NUMBERS.items():
+        if not holds(numbers[field]):
+            raise ConfigError(f"{where}: {field} must be {what}")
+    for flag in STEP_FLAGS:
         if not isinstance(raw.get(flag, False), bool):
             raise ConfigError(f"{where}: {flag} must be true or false")
+    return numbers
+
+
+def _step(raw, n: int) -> dict:
+    key = _step_key(raw, n)
+    where = f"suites.json: step {key}"
+    numbers = _step_values(raw, where)
     step = {
         "key": key,
         "label": raw["label"].strip(),
         "dir": str(raw.get("dir") or "."),
         "run": raw["run"].strip(),
-        "seconds": seconds,
+        "seconds": numbers["seconds"],
         "gate": raw.get("gate", False),
         "full_only": raw.get("full_only", False),
         "parallel": raw.get("parallel", False),
-        "memory_mb": memory_mb,
+        "memory_mb": numbers["memory_mb"],
         "sources": _texts(raw.get("sources", []), f"{where}: sources"),
         "omit": _texts(raw.get("omit", []), f"{where}: omit"),
-        "fail_under": fail_under,
+        "fail_under": numbers["fail_under"],
         "when": raw.get("when") if isinstance(raw.get("when"), str) else None,
     }
     step["coverage"] = raw.get("coverage", False) or step["gate"]
