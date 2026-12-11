@@ -129,7 +129,7 @@ def _journal_pairs(journal: list[dict]):
 
 
 def answered(
-    root: Path, files: list[tuple[str, bytes | None]], why: str, projects: Path | None = None, vibe_home=None
+    root: Path, files: list[tuple[str, bytes | None]], why: str, *, projects: Path | None = None, vibe_home=None
 ) -> str | None:
     want = _normal(question(files, why))
     said = {}
