@@ -228,7 +228,7 @@ Tests      test_approvals_view.py: the read model from a fixture approvals.json 
 Standards  GOV-ROLE-001, GOV-ROLE-002, TEST-ROLE-003, FE-SEC-006, FE-SEC-003, TEST-BEH-005
 Depends    E12-F2-02, E12-F2-03, E12-F2-04
 
-### E12-F2-06 · Approval only through crissp approve's route: the agent's own question tool, a terminal, a trusted platform's signature [todo] [M]
+### E12-F2-06 · Approval only through crissp approve's route: the agent's own question tool, a terminal, a trusted platform's signature [review] [M]
 Why        D-09 (3), GOV-ROLE-001: an agent never approves its own work. crissp approve already holds this for a
            loosened gate. Approving a test has to go through the same route, so an agent cannot write the approval
            itself.
