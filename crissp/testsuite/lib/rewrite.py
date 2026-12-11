@@ -87,6 +87,10 @@ class Knot(NamedTuple):
         return f"complexity {self.ccn}{cognitive}"
 
 
+# E12-F1-02: what a rewrite PBI loads: simpler code, the refactor phase, tests that pin behaviour, not internals
+STANDARDS = "QA-SIM-001, QA-SIM-002, QA-SIM-003, QA-FLOW-002, TEST-BEH-001, TEST-BEH-002"
+
+
 def _merged(rows: list[tuple]) -> list[Knot]:
     """One knot per function from (file, function, line, measure, score) rows, the worst first."""
     found: dict[str, dict] = {}
@@ -227,6 +231,7 @@ def pbi(knot: Knot, place: Place) -> dict:
         "green.",
         "tests": f"Characterization tests of {knot.function}, then the tests that reach it: "
         f"{_listed(place.tests, 'none on the map yet: write them first')}.",
+        "standards": STANDARDS,
         "depends": "—",
     }
 
@@ -345,7 +350,7 @@ def write(root: Path, proposal: dict, backlog) -> list[str]:
     for feature in proposal["features"]:
         feature_id = _feature_id(root, backlog, epic, feature, said=said)
         for p in feature["pbis"]:
-            fields = {k: p[k] for k in ("title", "size", "why", "what", "done_when", "tests", "depends")}
+            fields = {k: p[k] for k in ("title", "size", "why", "what", "done_when", "tests", "standards", "depends")}
             said.append(backlog.item(root, {"feature": feature_id, **fields}))
     return said
 

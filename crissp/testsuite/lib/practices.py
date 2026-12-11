@@ -9,7 +9,8 @@ The hook's payload comes on stdin, as the agent sends it; the answer goes to std
 nothing to add). What it adds:
 - session_start: the short card (the limits from lib/limits.py, design first, test first, never silenced);
 - the prompt (Claude Code) or pre_agent (Vibe): the card and a request for the PBI's shape, only when the prompt picks up
-  work (a PBI id, "crissp: help me with build"); any other prompt costs nothing;
+  work (a PBI id, "crissp: help me with build"); any other prompt costs nothing; E12-F1-02: the rules of the
+  engineering standard the PBI names in its Standards line, within STANDARDS_BUDGET (lib/standards.py);
 - post_tool: the crissp item tool moving a PBI to doing gets the same; the first file of a kind in a session (Python,
   React, script, CSS) gets that kind's card and the scores of the file's functions over the limits; once per kind per
   session (crissp/testsuite/results/practices/<session>.json);
@@ -31,6 +32,7 @@ import guards
 import limits
 import project
 import quality
+import standards
 import touch
 
 BUDGET = 1600  # what one answer may add to the agent's context, in characters
@@ -56,6 +58,8 @@ CARDS = {
 }
 KINDS = {".py": "python", ".tsx": "react", ".jsx": "react", ".ts": "script", ".js": "script", ".mjs": "script"}
 KINDS |= {".css": "css"}
+PBI = re.compile(r"\bE\d+-F\d+-\d+\b", re.IGNORECASE)
+STANDARDS_BUDGET = 2400  # E12-F1-02: what the standards of the PBI picked up may add, in characters
 PICKUP = re.compile(r"\bE\d+-F\d+-\d+\b|crissp: help me with build", re.IGNORECASE)
 ITEM_TOOL = re.compile(r"crissp\w*[._]item$")
 SHAPE = "Before the first line, name the PBI's shape (stage build says how) and show it."
@@ -119,17 +123,36 @@ def start(payload: dict, root: Path, lizard) -> tuple[str, str] | None:
     return "context", card(root)
 
 
+def item_standards(root: Path, prompt: str) -> str:
+    """E12-F1-02 (D-08): the rules of the standard the PBI in the prompt names, within their budget, and the crissp
+    tool's call for the rest; nothing when it names none."""
+    named = PBI.search(prompt)
+    refs = standards.of_item(root, named.group(0)) if named else None
+    found = standards.select(standards.rules(root), refs)[0] if refs else []
+    if not found:
+        return ""
+    item_id = named.group(0).upper()
+    text, rest = standards.within(found, STANDARDS_BUDGET)
+    more = f"\n{rest} more: the crissp tool standards with item {item_id}." if rest else ""
+    return f"\nThe standards {item_id} names:\n{text}{more}"
+
+
 def pickup(payload: dict, root: Path, lizard) -> tuple[str, str] | None:
-    if not PICKUP.search(str(payload.get("prompt") or "")):
+    prompt = str(payload.get("prompt") or "")
+    if not PICKUP.search(prompt):
         return None
-    return "context", f"{card(root)}\n{SHAPE}"
+    return "context", f"{card(root)}\n{SHAPE}{item_standards(root, prompt)}"
 
 
 def first_of_kind(payload: dict, root: Path, lizard) -> tuple[str, str] | None:
     """The item tool moving a PBI to doing: the card; else the first file of its kind: its card and scores."""
     args = payload.get("tool_input")
     if ITEM_TOOL.search(str(payload.get("tool_name") or "")):
-        return pickup({"prompt": "E0-F0-00"}, root, lizard) if args.get("status") == "doing" else None
+        return (
+            pickup({"prompt": str(args.get("id") or "E0-F0-00")}, root, lizard)
+            if args.get("status") == "doing"
+            else None
+        )
     rel = relative(root, args)
     kind = KINDS.get(Path(rel).suffix) if rel else None
     if kind is None or seen(root, str(payload.get("session_id") or ""), kind):

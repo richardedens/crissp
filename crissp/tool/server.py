@@ -475,6 +475,8 @@ def engine_module(name: str) -> types.ModuleType | None:
 
 
 pin = engine_module("pin")
+standards_lib = engine_module("standards")  # E12-F1-02: the engineering standard's rules, per item
+TOOLS += [standards_lib.TOOL] if standards_lib else []
 guard_policy = engine_module("guard_policy")  # F-172, F-173: the rules every agent gets, and the images tool
 rewrite = engine_module("rewrite")  # E11-F6-01: the complexity tool
 
@@ -525,6 +527,19 @@ def images(root: Path, args: dict, reachable=None) -> str:
     return "\n".join(lines)
 
 
+def checked_item(root: Path, args: dict) -> str:
+    """The item tool: a new PBI's Standards line names only what the engineering standard has (E12-F1-02)."""
+    if args.get("feature") and standards_lib and args.get("standards"):
+        standards_lib.check_refs(root, str(args["standards"]))
+    return backlog_files.item(root, args)
+
+
+def standards(root: Path, args: dict) -> str:
+    if standards_lib is None:
+        raise LookupError("crissp/testsuite/lib/standards.py is missing")
+    return standards_lib.answer(root, args)
+
+
 HANDLERS = {
     "stage": lambda root, args: stage(root, args),
     "backlog": lambda root, args: backlog_files.backlog(root, args),
@@ -532,12 +547,13 @@ HANDLERS = {
     "decision": lambda root, args: backlog_files.decision(root, args),
     "epic": lambda root, args: backlog_files.epic(root, args),
     "feature": lambda root, args: backlog_files.feature(root, args),
-    "item": lambda root, args: backlog_files.item(root, args),
+    "item": lambda root, args: checked_item(root, args),
     "run": lambda root, args: run(root, args),
     "status": lambda root, args: status(root, args),
     "dashboard": lambda root, args: dashboard(root, args),
     "images": lambda root, args: images(root, args),
     "complexity": lambda root, args: complexity(root, args),
+    "standards": lambda root, args: standards(root, args),
 }  # by name at call time, so a test's stand-in for one is the one called
 
 

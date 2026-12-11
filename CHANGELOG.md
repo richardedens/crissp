@@ -15,6 +15,11 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
   gates, supply chain, operations, compliance (DORA, NIS2/Cbw, BIO2, the AI Act, the CRA, GDPR) and AI agents, each
   rule with an ID and a level. It is crissp's own file: the agents' guard refuses their edits of it, a hand edit stops
   the commit, and `crissp repair --yes` puts it back.
+- **Each item names its standards, and the agent gets exactly those (E12-F1-02).** A new PBI written with the crissp
+  tool `item` names the rules that apply (`standards`: rule IDs, families such as `API-SEC-*`, chapters such as `07`,
+  or `—`), and the tool refuses a rule the standard does not have. The new crissp tool `standards` answers exactly
+  those rules for an item. When the agent picks the item up, crissp puts its rules in front of it, within a budget,
+  instead of the whole standard. The rewrite plans of `complexity` and the PBIs of approved UX designs name theirs.
 - The README and the website show readable code, enforced (E11), with the Complexity page.
 
 ## 0.2.8 — 2026-12-11

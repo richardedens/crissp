@@ -24,6 +24,11 @@ MARKER = re.compile(r"UX\s+proposal\s+`([^`]+)`")
 ENGINE_TOOL = Path(__file__).resolve().parent.parent / "tool" / "server.py"  # the framework's own crissp tool
 
 
+# E12-F1-02: what a screen's PBI loads: components that stay small, state, the server repeats every check,
+# accessibility, tests by role and label
+STANDARDS = "FE-CMP-*, FE-STATE-*, FE-SEC-006, FE-A11Y-*, TEST-BEH-005"
+
+
 def tool(suite: Suite):
     """The crissp tool, loaded from its file (it is a script, not a package): the project's own crissp/tool (a
     repository that carries the framework), else the engine's (an installed crissp: the project holds only its data)."""
@@ -125,6 +130,7 @@ def file_pbi(suite: Suite, conf: dict, walk_id: str, version: int, *, proposal: 
                     "and a new round."
                 )
             ),
+            "standards": STANDARDS,
             "depends": f"UX proposal `{key}` (approved {datetime.date.today().isoformat()})",
         },
     )

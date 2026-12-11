@@ -20,7 +20,8 @@ repository so you do not have to read files for them. Each answer is a few lines
 | How a started check is doing | `status`; `wait: true` waits until it ends | wait on the pid |
 | Note something you saw | `finding` (`seen`, `observation`, `goes_to`) | edit FINDINGS.md |
 | A choice for the product owner | `decision` (`question`, `options`, `recommendation`) | decide it yourself |
-| New work | `epic`, `feature`, `item` | edit an epic file |
+| New work | `epic`, `feature`, `item` (with the `standards` that apply: rule IDs, families, chapters) | edit an epic file |
+| The rules of the engineering standard for an item | `standards` with `item` (or `refs`) | read `crissp/standards/` whole |
 | Move an item to doing or review | `item` with `id` and `status` | mark it done: that is the product owner's |
 | See the results | `dashboard` (it answers the address) | start a second server |
 | A base image for a Dockerfile or compose file | `images` (with `image` for one) | pick a floating tag yourself |

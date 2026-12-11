@@ -89,7 +89,16 @@ def test_the_epic_can_be_named_and_a_big_design_is_large(done):
     crissp.feature(done.root, {"epic": "E1", "title": "Checkout", "why": "pay"})  # work that is not from the UX suite
     crissp.item(
         done.root,
-        {"feature": "E1-F1", "title": "Pay", "size": "S", "why": "w", "what": "w", "done_when": "w", "tests": "w"},
+        {
+            "feature": "E1-F1",
+            "title": "Pay",
+            "size": "S",
+            "why": "w",
+            "what": "w",
+            "done_when": "w",
+            "tests": "w",
+            "standards": "—",
+        },
     )
     conf = {**ux_config.load(done), "backlog": {"epic": "E1", "epic_title": "unused"}}
     pid = ux_backlog.file_pbi(

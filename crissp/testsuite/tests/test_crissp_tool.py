@@ -154,6 +154,7 @@ def test_it_speaks_mcp(tmp_path):
         "status",
         "dashboard",
         "images",
+        "standards",
     ]
     call = srv.handle(
         root, {"id": 4, "method": "tools/call", "params": {"name": "backlog", "arguments": {"id": "D-04"}}}
@@ -321,6 +322,7 @@ def test_features_and_their_pbis_are_three_levels(tmp_path):
         "what": "a check",
         "done_when": "it says old",
         "tests": "backend: fixtures",
+        "standards": "—",
     }
     assert srv.item(root, pbi) == "E2-F1-01 written to crissp/backlog/E2-repair.md"
     assert srv.item(root, {**pbi, "title": "The plan", "depends": "E2-F1-01"}).startswith("E2-F1-02 ")
@@ -339,10 +341,11 @@ def test_features_and_their_pbis_are_three_levels(tmp_path):
     block = srv.backlog(root, {"id": "E2-F1-01"}).splitlines()
     assert block[1] == f"{'### E2-F1-01 · Which layout a project has':<88} [todo] [S]" and block[1].index("[") == 89
     assert block[2].startswith("Why        Nobody sees it") and len(block[2]) <= 120 and block[3].startswith(" " * 11)
-    assert block[-4:] == [
+    assert block[-5:] == [
         "What       a check",
         "Done when  it says old",
         "Tests      backend: fixtures",
+        "Standards  —",
         "Depends    —",
     ]
     assert srv.backlog(root, {"id": "E2-F1-02"}).endswith(
@@ -902,7 +905,7 @@ def test_run_status_and_dashboard_answer_over_mcp(tmp_path, monkeypatch):
     assert call("run", {"what": "check-plan"})["content"][0]["text"].endswith("plan")
     assert call("status")["content"][0]["text"].startswith("Lock: free")
     assert call("dashboard")["isError"]  # no crissp/test.sh here
-    assert [t["name"] for t in srv.TOOLS][-4:] == ["run", "status", "dashboard", "images"]
+    assert [t["name"] for t in srv.TOOLS][-5:] == ["run", "status", "dashboard", "images", "standards"]
 
 
 def test_an_installed_project_runs_the_engines_own_scripts(tmp_path, monkeypatch):
@@ -1059,7 +1062,8 @@ def test_the_backlog_files_are_read_and_written_by_their_own_module_the_tool_ans
     assert files.feature(root, {"epic": "E2", "title": "lib", "why": "w"}).startswith("E2-F1 written")
     said = files.item(
         root,
-        {"feature": "E2-F1", "title": "t", "size": "S", "why": "w", "what": "x", "done_when": "d", "tests": "t"},
+        {"feature": "E2-F1", "title": "t", "size": "S", "why": "w", "what": "x", "done_when": "d", "tests": "t"}
+        | {"standards": "—"},
     )
     assert said.startswith("E2-F1-01 written") and "E2-F1-01" in [i["id"] for i in srv.items(root)]
     for name in ("items", "features", "epic_files", "open_epic", "backlog_dir", "EPIC", "ITEM", "read", "item"):
@@ -1087,3 +1091,41 @@ def test_complexity_proposes_the_rewrite_and_writes_it_only_when_asked(tmp_path,
     monkeypatch.setattr(srv, "rewrite", None)
     answer = srv.call(root, "complexity", {})
     assert answer["isError"] and "lib/rewrite.py" in answer["content"][0]["text"]
+
+
+# --- E12-F1-02 (D-08): each item names its standards, and the tool answers exactly those rules ---
+
+STANDARD = """# 07 — Multi-tenancy
+
+- **[MT-DB-001] MUST** Every tenant-owned table has `tenant_id NOT NULL`.
+- **[MT-DB-002] MUST NOT** connect as the table owner.
+"""
+
+
+def test_a_pbi_names_the_standards_that_apply_and_only_existing_ones(tmp_path):
+    root = _repo(tmp_path)
+    (root / "crissp/standards").mkdir(parents=True)
+    (root / "crissp/standards/07-multi-tenancy.md").write_text(STANDARD)
+    srv.epic(root, {"title": "Shop", "why": "sell"})
+    srv.feature(root, {"epic": "E2", "title": "Orders", "why": "orders"})
+    pbi = {"feature": "E2-F1", "title": "Invoices", "size": "S", "why": "w", "what": "x", "done_when": "y"}
+    pbi["tests"] = "test_invoices.py"
+    said = srv.call(root, "item", pbi)
+    assert said["isError"] and said["content"][0]["text"] == "standards is missing"
+    said = srv.call(root, "item", {**pbi, "standards": "MT-DB-*, MT-XX-9, 05"})
+    assert said["isError"] and "not in the standard: MT-XX-9, 05" in said["content"][0]["text"]
+    said = srv.call(root, "item", {**pbi, "standards": "MT-DB-*"})
+    assert said["content"][0]["text"].startswith("E2-F1-01 written")
+    assert "Standards  MT-DB-*" in srv.backlog(root, {"id": "E2-F1-01"})
+    said = srv.call(root, "standards", {"item": "e2-f1-01"})["content"][0]["text"]
+    assert said.startswith("E2-F1-01: 2 rules of the standard") and "[MT-DB-002] MUST NOT" in said
+    said = srv.call(root, "standards", {"refs": "MT-DB-001, XX-1"})["content"][0]["text"]
+    assert "[MT-DB-001]" in said and "MT-DB-002" not in said and "Not in the standard: XX-1." in said
+    assert srv.call(root, "standards", {})["isError"]
+    assert srv.item(root, {"id": "E2-F1-01", "status": "doing"}).startswith("E2-F1-01 [todo] → [doing]")
+
+
+def test_without_the_engines_standards_module_the_tool_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(srv, "standards_lib", None)
+    said = srv.call(_repo(tmp_path), "standards", {"refs": "MT-DB-001"})
+    assert said["isError"] and "lib/standards.py is missing" in said["content"][0]["text"]

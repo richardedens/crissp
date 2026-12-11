@@ -4530,6 +4530,45 @@
     "test_guards.py::test_what_only_crissp_writes_is_refused_with_the_tool_to_use",
     "test_tripwire.py::test_every_known_trick_in_a_shell_command_is_seen"
    ]
+  },
+  {
+   "id": "E12-F1-02",
+   "title": "Each item names its standards; crissp loads exactly those",
+   "problem": "D-08: the standard has 252 rules in 1,600 lines; loading it whole for every item costs every step of a session, and an item did not say which rules applied.",
+   "fix": "lib/standards.py reads the rules (ID, level, text, chapter) and selects them by ID, family or chapter; the item tool requires a Standards line and refuses refs the standard lacks; the new crissp tool standards answers exactly an item's rules; the practices hook adds them when a PBI is picked up, within STANDARDS_BUDGET, and names the tool call for the rest; rewrite and UX PBIs name theirs.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/standards.py",
+     "symbol": "select"
+    },
+    {
+     "file": "crissp/testsuite/lib/standards.py",
+     "symbol": "of_item"
+    },
+    {
+     "file": "crissp/testsuite/lib/practices.py",
+     "symbol": "item_standards"
+    },
+    {
+     "file": "crissp/tool/server.py",
+     "symbol": "checked_item"
+    },
+    {
+     "file": "crissp/tool/server.py",
+     "symbol": "standards"
+    },
+    {
+     "file": "crissp/tool/backlog_files.py",
+     "symbol": "item"
+    }
+   ],
+   "tests": [
+    "test_standards.py",
+    "test_crissp_tool.py::test_a_pbi_names_the_standards_that_apply_and_only_existing_ones",
+    "test_practices.py::test_picking_up_a_pbi_brings_the_standards_it_names",
+    "test_rewrite.py",
+    "test_ux_verdicts.py"
+   ]
   }
  ],
  "gaps": [

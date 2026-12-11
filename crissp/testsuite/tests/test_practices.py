@@ -63,6 +63,42 @@ def test_picking_up_work_brings_the_card_and_asks_for_the_shape_first(repo):
     assert hook(repo, "claude", "prompt", {"hook_event_name": "UserPromptSubmit", "prompt": "what time is it"}) is None
 
 
+# E12-F1-02 (D-08): the PBI picked up brings exactly the rules of the standard it names, within a budget
+RULES = "".join(
+    f"- **[MT-DB-{n:03}] MUST** Rule number {n} of the tenancy chapter, said in a full sentence.\n" for n in range(60)
+)
+ITEM = (
+    "# E2 · Shop\n\n## E2-F1 · Orders  [todo]\n\n### E2-F1-01 · Invoices  [todo] [M]\nWhy        w\n"
+    "Standards  MT-DB-001,\n           MT-DB-002\nDepends    —\n\n### E2-F1-02 · All of them  [todo] [M]\n"
+    "Standards  07\n\n### E2-F1-03 · Old  [todo] [S]\nWhy        w\n"
+)
+
+
+@pytest.fixture
+def planned(repo):
+    (repo / "crissp/standards").mkdir(parents=True)
+    (repo / "crissp/standards/07-multi-tenancy.md").write_text(RULES)
+    (repo / "crissp/backlog").mkdir(parents=True)
+    (repo / "crissp/backlog/E2-shop.md").write_text(ITEM)
+    return repo
+
+
+def test_picking_up_a_pbi_brings_the_standards_it_names(planned):
+    said = context(
+        hook(planned, "claude", "prompt", {"hook_event_name": "UserPromptSubmit", "prompt": "build e2-f1-01"})
+    )
+    assert "The standards E2-F1-01 names:" in said and "[MT-DB-000]" not in said
+    assert "[MT-DB-001] MUST Rule number 1" in said and "[MT-DB-002]" in said and "more: the crissp tool" not in said
+    doing = {"tool_name": "mcp__crissp__item", "tool_input": {"id": "E2-F1-02", "status": "doing"}}
+    said = context(hook(planned, "claude", "post_tool", doing))
+    assert "[MT-DB-000]" in said and "more: the crissp tool standards with item E2-F1-02" in said
+    rules = said.split("The standards E2-F1-02 names:\n")[1].split("\n")
+    assert len("\n".join(rules[:-1])) <= practices.STANDARDS_BUDGET
+    for prompt in ("build E2-F1-03", "build E9-F9-09", "crissp: help me with build"):
+        said = context(hook(planned, "claude", "prompt", {"hook_event_name": "UserPromptSubmit", "prompt": prompt}))
+        assert "The standards" not in said and "shape" in said, prompt
+
+
 def test_moving_an_item_to_doing_brings_the_card_and_asks_for_the_shape_first(repo):
     for tool in ("mcp__crissp__item", "mcp_crissp.item"):  # Claude Code's name for the crissp tool, and Vibe's
         doing = {

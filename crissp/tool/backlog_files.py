@@ -121,7 +121,7 @@ TOOLS = [
     {
         "name": "item",
         "description": "Write a new PBI (backlog item) into a feature (feature, title, size, why, what, done_when, tests, "
-        "depends) under the feature's next number (E8-F1-01) with status todo, or move a PBI or a feature to "
+        "standards, depends) under the feature's next number (E8-F1-01) with status todo, or move a PBI or a feature to "
         "another status (id, status). Never to done: only the product owner accepts." + MAIN,
         "inputSchema": {
             "type": "object",
@@ -138,6 +138,12 @@ TOOLS = [
                 "what": {"type": "string"},
                 "done_when": {"type": "string", "description": "acceptance criteria, observable and testable"},
                 "tests": {"type": "string", "description": "which tests prove it"},
+                "standards": {
+                    "type": "string",
+                    "description": "the rules of the engineering standard that apply (E12-F1-02): IDs (MT-DB-002), "
+                    "families (API-SEC-*), chapters (07); — when none. The agent gets exactly these when it picks the "
+                    "PBI up",
+                },
                 "depends": {"type": "string", "description": "other items or decisions; — when none"},
                 "id": {
                     "type": "string",
@@ -479,6 +485,7 @@ def item(root: Path, args: dict) -> str:
         field("What", cell(args, "what")),
         field("Done when", cell(args, "done_when")),
         field("Tests", cell(args, "tests")),
+        field("Standards", cell(args, "standards")),
         field("Depends", " ".join(str(args.get("depends") or "—").split())),
     ]
     new = next_id(feature_id, [i["id"] for i in items(root) if i["id"].startswith(feature_id + "-")])
