@@ -28,6 +28,7 @@ import sys
 from collections import Counter
 from itertools import pairwise
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sessionview as sv
@@ -89,64 +90,95 @@ def history(record: dict) -> int:
     return u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
 
 
+class Reading(NamedTuple):
+    """What a session's records are read with: the repository its paths are named in, the agents it started."""
+
+    repo: sv.Repo
+    agents: dict
+
+
+def is_request(text: str | None) -> bool:
+    """A prompt you typed (a task notification is Claude's own, not yours)."""
+    return bool(text) and not text.startswith("<task-notification>")
+
+
+def request(path: Path, n: int, text: str, rec: dict) -> dict:
+    """A request as it starts: what you asked and when, nothing spent yet."""
+    return {
+        "session": path.stem,
+        "n": n,
+        "asked": text,
+        "at": rec.get("timestamp"),
+        "trips": [],
+        "agents": 0,
+        "changed": set(),
+    }
+
+
+def tools_used(q: dict, rec: dict, uses: list[dict], reading: Reading) -> None:
+    """A response's tools on the request: the tokens of the agents it started, the files it changed."""
+    for b in uses:
+        if b.get("name") == "Agent":
+            q["agents"] += sum((reading.agents.get(b.get("id")) or {"tokens": Counter()})["tokens"].values())
+        act = sv.action(b, reading.repo, rec.get("cwd"))
+        if act["kind"] == "change":
+            q["changed"] |= act["files"]
+
+
+def round_trip(q: dict, rec: dict, uses: list[dict], seen: set[str]) -> None:
+    """A response on the request, counted once: a new round trip, or more tools for one already counted (a response
+    split over records)."""
+    mid = (rec.get("message") or {}).get("id")
+    if not mid:
+        return
+    names = {b.get("name", "") for b in uses}
+    if mid not in seen:
+        seen.add(mid)
+        q["trips"].append({"history": history(rec), "tokens": sum(sv.usage(rec).values()), "tools": sorted(names)})
+    elif uses:
+        q["trips"][-1]["tools"] = sorted(set(q["trips"][-1]["tools"]) | names)
+
+
+def growth(trips: list[dict]) -> Counter:
+    """What made the history grow from one round trip to the next, put on the tools of the first (a drop: compacted)."""
+    grew: Counter = Counter()
+    for a, b in pairwise(trips):
+        grew[" + ".join(a["tools"]) or "Claude's reply"] += b["history"] - a["history"]
+    return grew
+
+
+def totalled(q: dict) -> dict:
+    """A request with what it cost: its tokens, the history it started and ended with, what made it grow."""
+    trips = q["trips"]
+    q["tokens"] = sum(t["tokens"] for t in trips) + q["agents"]
+    q["start"] = trips[0]["history"] if trips else 0
+    q["end"] = trips[-1]["history"] if trips else 0
+    grew = growth(trips)
+    q["grew_by"] = {k: v for k, v in grew.most_common() if v > 0}
+    q["compacted"] = any(v < 0 for v in grew.values())
+    q["changed"] = sorted(q["changed"])
+    return q
+
+
 def requests_of(path: Path, repo: Path) -> list[dict]:
     """Every request you made in one session, with exactly what it cost and why."""
     r_ = sv.Repo(repo, sv.session_root(path))
-    agents = sv.subagents(path, r_)
+    reading = Reading(r_, sv.subagents(path, r_))
     out: list[dict] = []
     seen: set[str] = set()
     for rec in sv.records(path):
         if rec.get("isSidechain"):
             continue
         text = sv.prompt(rec)
-        if text and not text.startswith("<task-notification>"):
-            out.append(
-                {
-                    "session": path.stem,
-                    "n": len(out) + 1,
-                    "asked": text,
-                    "at": rec.get("timestamp"),
-                    "trips": [],
-                    "agents": 0,
-                    "changed": set(),
-                }
-            )
+        if is_request(text):
+            out.append(request(path, len(out) + 1, text, rec))
             continue
-        mid = (rec.get("message") or {}).get("id")
         if not out or rec.get("type") != "assistant":
             continue
         uses = sv.tool_uses(rec)
-        for b in uses:
-            if b.get("name") == "Agent":
-                out[-1]["agents"] += sum((agents.get(b.get("id")) or {"tokens": Counter()})["tokens"].values())
-            act = sv.action(b, r_, rec.get("cwd"))
-            if act["kind"] == "change":
-                out[-1]["changed"] |= act["files"]
-        if mid and mid not in seen:
-            seen.add(mid)
-            out[-1]["trips"].append(
-                {
-                    "history": history(rec),
-                    "tokens": sum(sv.usage(rec).values()),
-                    "tools": sorted({b.get("name", "") for b in uses}),
-                }
-            )
-        elif mid and uses:  # a response split over records: its tools belong to the round trip already counted
-            out[-1]["trips"][-1]["tools"] = sorted(
-                set(out[-1]["trips"][-1]["tools"]) | {b.get("name", "") for b in uses}
-            )
-    for q in out:
-        trips = q["trips"]
-        q["tokens"] = sum(t["tokens"] for t in trips) + q["agents"]
-        q["start"] = trips[0]["history"] if trips else 0
-        q["end"] = trips[-1]["history"] if trips else 0
-        grew: Counter = Counter()
-        for a, b in pairwise(trips):
-            grew[" + ".join(a["tools"]) or "Claude's reply"] += b["history"] - a["history"]
-        q["grew_by"] = {k: v for k, v in grew.most_common() if v > 0}
-        q["compacted"] = any(v < 0 for v in grew.values())
-        q["changed"] = sorted(q["changed"])
-    return out
+        tools_used(out[-1], rec, uses, reading)
+        round_trip(out[-1], rec, uses, seen)
+    return [totalled(q) for q in out]
 
 
 def git(root: Path, *args: str) -> str:

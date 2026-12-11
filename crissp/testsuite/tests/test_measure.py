@@ -94,6 +94,16 @@ def test_each_request_is_measured_from_the_usage(tmp_path):
     assert (unanswered["tokens"], unanswered["start"], unanswered["end"]) == (0, 0, 0)
 
 
+def test_a_response_without_an_id_is_no_round_trip_but_its_changes_count(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    path = ms.sv.project_dir(repo, tmp_path / "p") / "s2.jsonl"
+    no_id = _r(None, 9, 1, _tool("Write", {"file_path": f"{repo}/b.py"}), cwd=str(repo))
+    _write(path, [_u("write b"), no_id, _r("m1", 100, 2)])
+    (only,) = ms.requests_of(path, repo)
+    assert [t["tools"] for t in only["trips"]] == [[]] and only["tokens"] == 102 and only["changed"] == ["b.py"]
+
+
 def test_numbers_read_as_people_say_them():
     assert (ms.words(940), ms.words(58_400), ms.words(12_600_000)) == ("940", "58 thousand", "12.6 million")
     assert ms.history({}) == 0
