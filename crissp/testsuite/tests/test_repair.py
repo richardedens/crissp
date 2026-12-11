@@ -11,6 +11,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "crissp" / "testsuite" / "lib"))
 import repair
+import repair_git
 import repair_kit
 
 OLD_STEPS = [
@@ -245,7 +246,7 @@ def test_without_git_there_is_no_commit(tmp_path, monkeypatch):
     def gone(*args, **kwargs):
         raise FileNotFoundError("git")
 
-    monkeypatch.setattr(repair.subprocess, "run", gone)
+    monkeypatch.setattr(repair_git.subprocess, "run", gone)
     assert any(line.startswith("no commit yet") for line in repair.needs(tmp_path))
 
 
@@ -642,7 +643,7 @@ def test_without_git_a_vibe_config_is_not_said_to_be_in_git(tmp_path, monkeypatc
     def no_git(*args, **kwargs):
         raise OSError("no git")
 
-    monkeypatch.setattr(repair.subprocess, "run", no_git)
+    monkeypatch.setattr(repair_git.subprocess, "run", no_git)
     assert repair.vibe_needs(root) == []
 
 
