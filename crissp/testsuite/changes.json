@@ -3723,6 +3723,252 @@
     "test_python_lint.py::test_crissps_lint_is_red_on_a_new_knot_and_holds_the_ones_its_baseline_names",
     "test_package.py::test_init_makes_a_crissp_project_that_is_green"
    ]
+  },
+  {
+   "id": "E11-F4-01",
+   "title": "\"Readable code\" in the framework and every agent's rules",
+   "problem": "The limits were only refused after the code was written: no agent was told them, or how to stay within them, before its first line.",
+   "fix": "CRISSP.md and the template's agreement carry one section, Readable code — right the first time (design before code, the limits, guard clauses and tables, React, touched means simpler, never silenced). limits.readable_code() builds the rule from the one table and guards.rules adds it, so brief ends with it for Claude Code and Vibe alike; the tool's instructions name it. The crissp skill and AGENTS.md (template and this repository) carry it; crissp repair --yes brings CRISSP.md and the skill into an existing project.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/limits.py",
+     "symbol": "readable_code"
+    },
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "rules"
+    },
+    {
+     "file": "crissp/tool/server.py",
+     "symbol": "handle"
+    },
+    {
+     "file": "crissp/CRISSP.md",
+     "symbol": "Readable code"
+    },
+    {
+     "file": "crissp/template/crissp/CLAUDE.md",
+     "symbol": "Readable code"
+    },
+    {
+     "file": "crissp/template/agents/skills/crissp/SKILL.md",
+     "symbol": "Readable code"
+    },
+    {
+     "file": "crissp/template/AGENTS.md",
+     "symbol": "8"
+    }
+   ],
+   "tests": [
+    "test_guards.py::test_every_agent_is_told_the_limits_of_readable_code_from_the_one_table",
+    "test_template.py::test_the_framework_and_every_agent_s_rules_carry_readable_code",
+    "test_crissp_tool.py::test_the_brief_says_where_the_work_stands"
+   ]
+  },
+  {
+   "id": "E11-F1-06",
+   "title": "Upgrading never blocks on old code (F-207)",
+   "problem": "With the readable-code rules every product's lint ratchet went red after an upgrade: an unchanged file with an old nested ternary (its baseline written before the rule), and a one-line fix in a file with one old complex function (a changed file had to be fully clean), against D-06.",
+   "fix": "The limits per function lib/touch.py judges (complexity, cognitive complexity, function length, parameters) are left to the commit hook and the quality ratchet outside clean-paths.json's parts (lint_ratchet.per_function); inside a clean part they count. The other rules crissp brought (lint_ratchet.TAKEN_IN) are taken into a baseline written before them once: frontend_lint --take-in, run by crissp repair --yes through lint_start, adds their findings in the files as they are and records the folder's rules; every other finding must already be held. frontend_lint.main and lint_start.start were split on the way.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/lint_ratchet.py",
+     "symbol": "per_function"
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_ratchet.py",
+     "symbol": "take_in"
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_ratchet.py",
+     "symbol": "untaken"
+    },
+    {
+     "file": "crissp/testsuite/lib/frontend_lint.py",
+     "symbol": "take_in"
+    },
+    {
+     "file": "crissp/testsuite/lib/frontend_lint.py",
+     "symbol": "judged_per_function"
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_start.py",
+     "symbol": "action"
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_start.py",
+     "symbol": "untaken"
+    },
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": "fix_lint_baseline"
+    }
+   ],
+   "tests": [
+    "test_lint_ratchet.py::test_the_per_function_limits_are_the_commit_hooks_outside_a_clean_part_and_count_inside_one",
+    "test_lint_ratchet.py::test_the_rules_a_newer_crissp_brings_are_taken_into_a_baseline_once",
+    "test_lint_ratchet.py::test_a_fresh_baseline_names_the_rules_it_holds",
+    "test_lint_ratchet.py::test_take_in_needs_a_baseline_and_a_lint_that_ran",
+    "test_lint_ratchet.py::test_a_file_changed_since_its_entry_takes_nothing_in",
+    "test_lint_start.py::test_an_upgrade_takes_the_new_rules_into_a_baseline_from_before_them_once"
+   ]
+  },
+  {
+   "id": "E11-F7-01",
+   "title": "The backend map from the code",
+   "problem": "Before splitting a function nobody could see what depends on it: there was no map of the backend's modules, imports, layers and HTTP endpoints, and no check for import cycles or layer breaches.",
+   "fix": "lib/architecture.py builds results/architecture.json (--backend to name folders). lib/arch_backend.py reads the Python of suites.json architecture.backend with ast: modules, imports, functions with cognitive complexity, and the layer from architecture.layers or the names. lib/arch_endpoints.py reads FastAPI, Flask and Django endpoints with their full prefixes. lib/arch_graph.py finds cycles (Tarjan) and layer breaches and matches paths in any parameter style. project.py reads suites.json architecture.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/architecture.py",
+     "symbol": "build"
+    },
+    {
+     "file": "crissp/testsuite/lib/arch_backend.py",
+     "symbol": "backend"
+    },
+    {
+     "file": "crissp/testsuite/lib/arch_endpoints.py",
+     "symbol": "endpoints"
+    },
+    {
+     "file": "crissp/testsuite/lib/arch_graph.py",
+     "symbol": "cycles"
+    },
+    {
+     "file": "crissp/testsuite/lib/project.py",
+     "symbol": "_architecture"
+    }
+   ],
+   "tests": [
+    "crissp/testsuite/tests/test_architecture_backend.py",
+    "test_project.py::test_the_architecture_names_its_parts_and_their_layers"
+   ]
+  },
+  {
+   "id": "E11-F7-02",
+   "title": "The frontend map and its calls to the backend",
+   "problem": "How the screens and the endpoints work together could only be seen by reading both: there was no map of the TypeScript/React modules, components, routes and API calls, and nothing matched a call to its endpoint.",
+   "fix": "lib/arch_lexer.py tokenizes TS/JS/JSX (standard library, its limits stated); lib/arch_frontend.py maps modules, imports, rendered components, layers and breaches; lib/arch_routes.py reads react-router JSX and router objects; lib/arch_calls.py reads fetch, axios and wrapper calls with method and path; architecture.py links each call to its endpoint, finds unmatched calls and unused endpoints, and draws flows per screen down to the endpoints.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/arch_lexer.py",
+     "symbol": "tokens"
+    },
+    {
+     "file": "crissp/testsuite/lib/arch_frontend.py",
+     "symbol": "frontend"
+    },
+    {
+     "file": "crissp/testsuite/lib/arch_routes.py",
+     "symbol": "jsx_routes"
+    },
+    {
+     "file": "crissp/testsuite/lib/arch_calls.py",
+     "symbol": "requests"
+    },
+    {
+     "file": "crissp/testsuite/lib/architecture.py",
+     "symbol": "link"
+    },
+    {
+     "file": "crissp/testsuite/lib/architecture.py",
+     "symbol": "flows"
+    }
+   ],
+   "tests": [
+    "crissp/testsuite/tests/test_architecture_frontend.py",
+    "crissp/testsuite/tests/test_architecture_links.py"
+   ]
+  },
+  {
+   "id": "E11-F7-03",
+   "title": "The tests on the map",
+   "problem": "A part is only safe to rewrite when you can see which tests prove it: the map did not say which tests reach a module, endpoint, screen or component, nor which parts no test reaches.",
+   "fix": "lib/arch_tests.py attaches tests to the map: from per-test coverage contexts when present, else from the tests' imports, the files they name, the endpoints they call and the frontend tests' imports and visits; tests of importing modules count as reached. Findings: untested, and risky (a function over the limit with fewer than two tests).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/arch_tests.py",
+     "symbol": "attach"
+    },
+    {
+     "file": "crissp/testsuite/lib/arch_tests.py",
+     "symbol": "contexts"
+    },
+    {
+     "file": "crissp/testsuite/lib/arch_graph.py",
+     "symbol": "closure"
+    }
+   ],
+   "tests": [
+    "crissp/testsuite/tests/test_architecture_tests.py"
+   ]
+  },
+  {
+   "id": "E11-F8-01",
+   "title": "The uxsuite's script and Python below crissp's limits",
+   "problem": "The UX suite's page was one 600-line function with a click handler of complexity 62, reviewTab 45 and mapTab 19; measure.js's crisspMeasure 41; ux_verdicts.record 27 (cognitive 36), ux_map.build 32 (cognitive 37), the captures cognitive 22 and 19 and untested, ux_review.screen 20, ux_team.start 18, ux_config.walk 17, ux_team.py 519 code lines; the page and measure.js had no behavioural tests.",
+   "fix": "Behaviour pinned first (the page in node with a browser stand-in, measure.js on a stand-in page, the shoot and crawl with a stand-in for Playwright), then split by responsibility: one script per tab sharing window.UX, a table of click handlers, one function per check in measure.js, one check per kind of item, one merge per source, a step table per device, the prompts in ux_prompts.py with one typed Run, keyword-only arguments past four. Same DOM, texts and writes; crissp/uxsuite is a clean part.",
+   "sources": [
+    {
+     "file": "crissp/uxsuite/web/ux.js",
+     "symbol": "(anonymous)"
+    },
+    {
+     "file": "crissp/uxsuite/web/ux-actions.js",
+     "symbol": "CLICKS"
+    },
+    {
+     "file": "crissp/uxsuite/measure.js",
+     "symbol": "window.crisspMeasure"
+    },
+    {
+     "file": "crissp/uxsuite/ux_verdicts.py",
+     "symbol": "record"
+    },
+    {
+     "file": "crissp/uxsuite/ux_map.py",
+     "symbol": "build"
+    },
+    {
+     "file": "crissp/uxsuite/ux_map.py",
+     "symbol": "capture"
+    },
+    {
+     "file": "crissp/uxsuite/ux_shoot.py",
+     "symbol": "capture"
+    },
+    {
+     "file": "crissp/uxsuite/ux_review.py",
+     "symbol": "screen"
+    },
+    {
+     "file": "crissp/uxsuite/ux_config.py",
+     "symbol": "walk"
+    },
+    {
+     "file": "crissp/uxsuite/cli.py",
+     "symbol": "main"
+    },
+    {
+     "file": "crissp/uxsuite/ux_team.py",
+     "symbol": "start"
+    },
+    {
+     "file": "crissp/uxsuite/ux_prompts.py",
+     "symbol": "Run"
+    },
+    {
+     "file": "crissp/uxsuite/ux_backlog.py",
+     "symbol": "file_pbi"
+    }
+   ],
+   "tests": [
+    "crissp/uxsuite/tests/test_ux_page.py",
+    "crissp/uxsuite/tests/test_ux_measure_page.py",
+    "crissp/uxsuite/tests/test_ux_capture.py",
+    "crissp/uxsuite/tests/test_ux_api.py::test_the_page_is_served_in_the_shared_look"
+   ]
   }
  ],
  "gaps": [
