@@ -1,0 +1,208 @@
+"""The building practices, put in front of the agent when it starts to write (E11-F4-03), not only refused after.
+
+    crissp practices --claude <event>     Claude Code's hooks (.claude/settings.json): session_start, prompt, post_tool
+    crissp practices --vibe <event>       Mistral Vibe's hooks (.vibe/hooks.toml): session_start, pre_agent, post_tool
+
+The hook's payload comes on stdin, as the agent sends it; the answer goes to stdout in the agent's own format (nothing:
+nothing to add). What it adds:
+- session_start: the short card (the limits from lib/limits.py, design first, test first, never silenced);
+- the prompt (Claude Code) or pre_agent (Vibe): the card and a request for the PBI's shape, only when the prompt picks up
+  work (a PBI id, "crissp: help me with build"); any other prompt costs nothing;
+- post_tool: the crissp item tool moving a PBI to doing gets the same; the first file of a kind in a session (Python,
+  React, script, CSS) gets that kind's card and the scores of the file's functions over the limits; once per kind per
+  session (crissp/testsuite/results/practices/<session>.json).
+A project adds its own practices to a card in crissp/practices/<kind>.md; crissp's own are never removed. Everything
+crissp cannot read is left to the agent: exit 0, nothing said.
+"""
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guards
+import limits
+import project
+import quality
+import touch
+
+BUDGET = 1600  # what one answer may add to the agent's context, in characters
+CARDS = {
+    "python": (
+        "Python, by layer: a route reads the request and calls one service; a service runs one use case; the domain "
+        "is pure logic without I/O, tested without stand-ins; a repository alone talks to the database. Guard "
+        "clauses, a table instead of an if/elif chain, a typed object (dataclass, NamedTuple) past 4 parameters."
+    ),
+    "react": (
+        "React: one component, one job, at most 150 lines; state next to where it is used; a render function inside a "
+        "component becomes a component; logic and effects in a custom hook, one concern each; data through an API "
+        "client, never fetch in a component; JSX at most 6 deep; measure before memo."
+    ),
+    "script": (
+        "TypeScript and JavaScript: small pure functions, one job each; a lookup table instead of a switch or an "
+        "if/else chain; no nested ternary; at most 3 nested callbacks; I/O at the edges."
+    ),
+    "css": (
+        "CSS: classes only, never an id; at most 3 rules deep, 4 compound selectors and specificity 0,4,0; one "
+        "component's styles together."
+    ),
+}
+KINDS = {".py": "python", ".tsx": "react", ".jsx": "react", ".ts": "script", ".js": "script", ".mjs": "script"}
+KINDS |= {".css": "css"}
+PICKUP = re.compile(r"\bE\d+-F\d+-\d+\b|crissp: help me with build", re.IGNORECASE)
+ITEM_TOOL = re.compile(r"crissp\w*[._]item$")
+SHAPE = "Before the first line, name the PBI's shape (stage build says how) and show it."
+SPLIT = "Over the limits already: touched means simpler; take one job out, pinned by a test first."
+
+
+def card(root: Path) -> str:
+    """The short card: the limits (the project's own if stricter) and how to stay within them."""
+    return f"C.R.I.S.S.P. building practices (crissp/CRISSP.md, Readable code). {limits.readable_code()}"
+
+
+def held(root: Path) -> dict:
+    """The project's limits: crissp's, or its stricter ones (suites.json complexity); crissp's when it cannot tell."""
+    try:
+        return project.load(root)["complexity"]["limits"]
+    except (project.ConfigError, ValueError):
+        return limits.CRISSP
+
+
+def kind_card(root: Path, kind: str) -> str:
+    own = root / "crissp" / "practices" / f"{kind}.md"
+    extra = own.read_text(encoding="utf-8").strip() if own.is_file() else ""
+    return CARDS[kind] + (f"\nThis project: {extra}" if extra else "")
+
+
+def scores(root: Path, rel: str, lizard) -> list[str]:
+    """The file's functions over the limits, worst first, at most five; none when lizard cannot run."""
+    path = root / rel
+    if not path.is_file():
+        return []
+    try:
+        return touch.over_limits(rel, path.read_text(encoding="utf-8", errors="replace"), held(root), lizard)[:5]
+    except quality.QualityError:
+        return []
+
+
+def seen(root: Path, session: str, kind: str) -> bool:
+    """Whether the session had this kind's card already; marks it as had."""
+    path = project.results(root) / "practices" / f"{re.sub(r'[^\w.-]', '_', session or 'none')}.json"
+    had = json.loads(path.read_text()) if path.is_file() else []
+    if kind in had:
+        return True
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps([*had, kind]))
+    return False
+
+
+def relative(root: Path, tool_input) -> str | None:
+    """The project path of the file a tool call names, or None."""
+    name = tool_input.get("file_path") or tool_input.get("path") if isinstance(tool_input, dict) else None
+    if not name:
+        return None
+    path = Path(name) if Path(name).is_absolute() else root / name
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return None
+
+
+def start(payload: dict, root: Path, lizard) -> tuple[str, str] | None:
+    return "context", card(root)
+
+
+def pickup(payload: dict, root: Path, lizard) -> tuple[str, str] | None:
+    if not PICKUP.search(str(payload.get("prompt") or "")):
+        return None
+    return "context", f"{card(root)}\n{SHAPE}"
+
+
+def first_of_kind(payload: dict, root: Path, lizard) -> tuple[str, str] | None:
+    """The item tool moving a PBI to doing: the card; else the first file of its kind: its card and scores."""
+    args = payload.get("tool_input")
+    if ITEM_TOOL.search(str(payload.get("tool_name") or "")):
+        return pickup({"prompt": "E0-F0-00"}, root, lizard) if args.get("status") == "doing" else None
+    rel = relative(root, args)
+    kind = KINDS.get(Path(rel).suffix) if rel else None
+    if kind is None or seen(root, str(payload.get("session_id") or ""), kind):
+        return None
+    found = scores(root, rel, lizard)
+    return "context", "\n".join([kind_card(root, kind), *found, *([SPLIT] if found else [])])[:BUDGET]
+
+
+HANDLERS = {
+    "session_start": start,
+    "prompt": pickup,
+    "pre_agent": pickup,
+    "post_tool": first_of_kind,
+}
+AGENTS = ("--claude", "--vibe")
+
+
+def say(agent: str, payload: dict, found: tuple[str, str]) -> dict:
+    """The answer in the agent's own format."""
+    _, text = found
+    if agent == "--vibe":
+        return {"hook_specific_output": {"additional_context": text}}
+    return {
+        "hookSpecificOutput": {"hookEventName": str(payload.get("hook_event_name") or ""), "additionalContext": text}
+    }
+
+
+def root_of(payload: dict, env: dict) -> Path:
+    """The project: the payload's folder or the nearest one above it with crissp/ in it, else CRISSP_ROOT."""
+    here = Path(str(payload.get("cwd") or env.get("CRISSP_ROOT") or os.getcwd())).resolve()
+    found = next((p for p in (here, *here.parents) if (p / "crissp").is_dir()), None)
+    return found or Path(env.get("CRISSP_ROOT") or here).resolve()
+
+
+def main(argv: list[str], env: dict, *, stdin=None, out=None, lizard=None) -> int:
+    out = out or sys.stdout
+    if len(argv) != 2 or argv[0] not in AGENTS or argv[1] not in HANDLERS:
+        out.write(f"usage: crissp practices {'|'.join(AGENTS)} {'|'.join(HANDLERS)}\n")
+        return 2
+    try:
+        payload = json.loads((stdin or sys.stdin).read() or "{}")
+    except ValueError:
+        return 0
+    if not isinstance(payload, dict):
+        return 0
+    found = HANDLERS[argv[1]](payload, root_of(payload, env), lizard)
+    if found:
+        out.write(json.dumps(say(argv[0], payload, found)) + "\n")
+    return 0
+
+
+# --- the hooks, written by crissp init and crissp repair --yes next to crissp's guard ---
+
+CLAUDE_EVENTS = {
+    "SessionStart": ("session_start", None),
+    "UserPromptSubmit": ("prompt", None),
+    "PostToolUse": ("post_tool", "Read|Write|Edit|MultiEdit|mcp__crissp__item"),
+}
+
+
+def line_for(guard_line: str, agent: str, event: str) -> str:
+    """The shell line of a practices hook: the guard's own crissp, as the project starts it."""
+    return f"{guard_line.removesuffix(' guard')} practices --{agent} {event}"
+
+
+def _is_practices(entry) -> bool:
+    return isinstance(entry, dict) and any(
+        isinstance(h, dict) and " practices --" in str(h.get("command", "")) for h in entry.get("hooks") or []
+    )
+
+
+def claude_settings(data: dict, guard_line: str) -> dict:
+    """.claude/settings.json with crissp's guard (guards.py) and the practices hooks; the project's own stay, crissp's
+    are replaced, never doubled."""
+    out = guards.claude_settings(data, guard_line)
+    hooks = dict(out["hooks"])
+    for name, (event, matcher) in CLAUDE_EVENTS.items():
+        entry = {"hooks": [{"type": "command", "command": line_for(guard_line, "claude", event), "timeout": 60}]}
+        mine = [h for h in hooks.get(name) or [] if not _is_practices(h)]
+        hooks[name] = [*mine, {**({"matcher": matcher} if matcher else {}), **entry}]
+    return {**out, "hooks": hooks}

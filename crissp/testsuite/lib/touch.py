@@ -102,6 +102,15 @@ def _with_cognitive(rel: str, text: str, functions: list[dict]) -> list[dict]:
     ]
 
 
+def over_limits(rel: str, text: str, held: dict, lizard=None) -> list[str]:
+    """E11-F4-03: each function in this file over the limits, worst first: "rel::name is cyclomatic complexity 21
+    (limit 15)"."""
+    rows = (lizard or run_lizard)({rel: text}).get(rel, [])
+    functions = keyed(_with_cognitive(rel, text, rows))
+    over = [(f["ccn"], name, _over(f, held)) for name, f in functions.items()]
+    return [f"{rel}::{name} is {_said(what)}" for _, name, what in sorted(over, key=lambda x: -x[0]) if what]
+
+
 def _over(f: dict, held: dict) -> list[tuple[str, int, int]]:
     return [(m, f[m], held[m].hard) for m in MEASURES if m in f and f[m] > held[m].hard]
 

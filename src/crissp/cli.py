@@ -31,6 +31,8 @@
                               signed the product owner's yes with the key crissp/testsuite/approvers.json trusts (F-203)
     crissp guard              the pre-tool hook of Vibe (.vibe/hooks.toml) and Claude Code (.claude/settings.json):
                               refuses a write into what crissp owns, its engine run by hand, and deleting data
+    crissp practices --claude|--vibe <event>
+                              the agents' practices hooks: the building practices when work starts (E11-F4-03)
     crissp version            which crissp runs and from where, the project's pin (.mcp.json), the newest on PyPI and
                               every other crissp on PATH (F-170)
     crissp --version          the crissp that runs: `crissp <version>`
@@ -60,7 +62,7 @@ ENGINE = HERE / "engine" if (HERE / "engine").is_dir() else HERE.parents[1] / "c
 TEMPLATE = ENGINE / "template"
 DEPLOY_TEMPLATE = ("helm", "terraform", "deploy.json", ".env.production.example", "README.md")
 SCRIPTS = {"check": "check.sh", "check-all": "check-all.sh", "deploy": "deploy.sh", "ux": "ux.sh"}
-PASSED = {"approve": "gatekeep.py"}  # F-176: its arguments pass on untouched, like a guard's
+PASSED = {"approve": "gatekeep.py", "practices": "practices.py"}  # F-176, E11-F4-03: arguments pass on untouched
 SKIP = {"__pycache__", ".DS_Store", "results"}
 
 
@@ -78,6 +80,7 @@ lint_start = engine_module("lint_start")  # F-155: the lint baseline of every fr
 upgrade = engine_module("upgrade")  # F-145: the steps a newer crissp brings, also used by repair
 pin = engine_module("pin")  # F-170: the one pin (.mcp.json) and what to say when the running crissp is another
 guards = engine_module("guards")  # F-171 to F-175: what an agent may not change on its own, and the agents' guard
+practices = engine_module("practices")  # E11-F4-03: the practices hooks next to the guard
 gatekeep = engine_module("gatekeep")  # F-176: what crissp init writes into the gates is crissp's own
 
 
@@ -309,9 +312,9 @@ def guard_files(root: Path) -> list[str]:
         have = json.loads(settings.read_text()) if settings.is_file() else {}
     except ValueError:
         return made  # not JSON: `crissp repair` says nothing is guessed
-    if isinstance(have, dict) and guards.claude_settings(have, line) != have:
+    if isinstance(have, dict) and practices.claude_settings(have, line) != have:
         settings.parent.mkdir(parents=True, exist_ok=True)
-        settings.write_text(json.dumps(guards.claude_settings(have, line), indent=1) + "\n")
+        settings.write_text(json.dumps(practices.claude_settings(have, line), indent=1) + "\n")
         made.append(".claude/settings.json (crissp's guard for Claude Code)")
     return made
 
@@ -436,6 +439,7 @@ def parser() -> argparse.ArgumentParser:
         "approve", help="the product owner approves a change to a gate: <file>... --why (F-176)", add_help=False
     )
     sub.add_parser("guard", help="the agents' pre-tool hook: refuses writes into what crissp owns (F-175)")
+    sub.add_parser("practices", help="the agents' practices hooks: --claude|--vibe <event> (E11-F4-03)", add_help=False)
     sub.add_parser("version", help="which crissp runs, the project's pin, the newest on PyPI, other crissps on PATH")
     return p
 
@@ -459,13 +463,13 @@ def split(argv: list[str]) -> tuple[list[str], list[str]]:
 
 
 def quiet(command: str, root: Path, passed: list[str], env: dict) -> int:
-    """The commands that say no versions first: guard (every tool call of an agent: no stderr, no network), approve
-    (F-176, F-187: the product owner's yes, its output the question to ask) and version (it is the version talk)."""
+    """The commands that say no versions first: guard and practices (an agent's hooks: no stderr, no network),
+    approve (F-176, F-187: the product owner's yes, its output the question to ask) and version (the version talk)."""
     if command == "guard":
         return guard(root)
-    if command == "approve":
+    if command in PASSED:
         return subprocess.run(
-            [sys.executable, str(ENGINE / "testsuite" / "lib" / "gatekeep.py"), *passed],
+            [sys.executable, str(ENGINE / "testsuite" / "lib" / PASSED[command]), *passed],
             cwd=root,
             env=engine_env(root, env),
             check=False,
@@ -488,7 +492,7 @@ def main(argv: list[str] | None = None, env: dict | None = None) -> int:
         say_versions(root, env)
         return init(root, args, env)
     root = Path(args.root).resolve() if args.root else find_root(Path(os.getcwd()).resolve(), env)
-    if args.command in ("guard", "approve", "version"):
+    if args.command in ("guard", "approve", "practices", "version"):
         return quiet(args.command, root, passed, env)
     say_versions(root, env)
     if args.command == "dashboard":

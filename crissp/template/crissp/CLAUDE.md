@@ -93,6 +93,10 @@ stricter, and the commit hook, the lint steps and the quality ratchet refuse wha
   (`orders.py::price 33 → under 10`).
 - **Never silenced**: no disable comment, noqa, per-file ignore or raised limit. A rule that is wrong for the project
   is the product owner's to switch off, with why (`crissp approve`).
+- **In front of the agent**: the agents' hooks (`crissp practices`, written by `crissp repair --yes` for Claude Code
+  and Vibe) give this card when a session starts and when a PBI is picked up, and the card of a kind of file (Python by
+  layer, React, script, CSS) with the scores of its functions the first time a session reads or writes one. A project
+  adds its own in `crissp/practices/<kind>.md`.
 
 ## Fixing — every fix proves itself
 

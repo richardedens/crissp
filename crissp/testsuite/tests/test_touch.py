@@ -2,14 +2,13 @@
 function meets the limits; a clean one stays clean; one that was already over them leaves simpler; an untouched one is
 the ratchet's. Lizard is stood in (never a real run in a test); cognitive complexity is the real lib/cognitive.py."""
 
-import ast
 import importlib.util
 import json
 import sys
 from pathlib import Path
 
 import pytest
-from lizard_kit import planted
+from lizard_kit import planted, python_lizard
 
 LIB = Path(__file__).resolve().parents[1] / "lib"
 sys.path.insert(0, str(LIB))
@@ -17,43 +16,7 @@ spec = importlib.util.spec_from_file_location("touch_under_test", LIB / "touch.p
 touch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(touch)
 
-BRANCHES = (ast.If, ast.For, ast.While, ast.BoolOp, ast.IfExp)
-
-
-def _rows(text: str) -> list[dict]:
-    """A small lizard for Python: complexity 1 + the branches, length its lines, its parameters; names as lizard gives
-    them (a method by its own name, a nested function as outer.inner)."""
-    found = []
-
-    def walk(node, prefix):
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, ast.FunctionDef):
-                name = prefix + child.name
-                ccn = 1 + sum(isinstance(n, BRANCHES) for n in ast.walk(child))
-                nloc = child.end_lineno - child.lineno + 1
-                found.append(
-                    {
-                        "name": name,
-                        "line": child.lineno,
-                        "end": child.end_lineno,
-                        "ccn": ccn,
-                        "nloc": nloc,
-                        "params": len(child.args.args),
-                    }
-                )
-                walk(child, name + ".")
-            else:
-                walk(child, prefix)
-
-    walk(ast.parse(text), "")
-    return found
-
-
-def _python_lizard(files: dict[str, str]) -> dict[str, list[dict]]:
-    return {path: _rows(text) for path, text in files.items()}
-
-
-lizard = planted(_python_lizard)
+lizard = python_lizard
 
 
 def branchy(name: str, branches: int, extra: str = "") -> str:

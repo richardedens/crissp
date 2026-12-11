@@ -1,6 +1,8 @@
 """A stand-in for lizard that also measures crissp's planted knots (lib/canary.py) as the real one does: the helper the
 hook, check and touch tests share, so no test makes a real lizard run (E11-F3-02)."""
 
+import ast
+
 PLANTED = {"name": "knot", "line": 1, "end": 40, "ccn": 20, "nloc": 40, "params": 1}
 
 
@@ -9,3 +11,42 @@ def planted(measure):
     return lambda files: {
         p: [PLANTED] if p.startswith("crissp-canary/") else measure({p: t})[p] for p, t in files.items()
     }
+
+
+BRANCHES = (ast.If, ast.For, ast.While, ast.BoolOp, ast.IfExp)
+
+
+def _rows(text: str) -> list[dict]:
+    """A small lizard for Python: complexity 1 + the branches, length its lines, its parameters; names as lizard gives
+    them (a method by its own name, a nested function as outer.inner)."""
+    found = []
+
+    def walk(node, prefix):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.FunctionDef):
+                name = prefix + child.name
+                ccn = 1 + sum(isinstance(n, BRANCHES) for n in ast.walk(child))
+                nloc = child.end_lineno - child.lineno + 1
+                found.append(
+                    {
+                        "name": name,
+                        "line": child.lineno,
+                        "end": child.end_lineno,
+                        "ccn": ccn,
+                        "nloc": nloc,
+                        "params": len(child.args.args),
+                    }
+                )
+                walk(child, name + ".")
+            else:
+                walk(child, prefix)
+
+    walk(ast.parse(text), "")
+    return found
+
+
+def _python_lizard(files: dict[str, str]) -> dict[str, list[dict]]:
+    return {path: _rows(text) if path.endswith(".py") else [] for path, text in files.items()}  # Python only
+
+
+python_lizard = planted(_python_lizard)  # Python measured, the knots planted

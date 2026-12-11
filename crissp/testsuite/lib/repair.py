@@ -73,6 +73,7 @@ import hook  # F-50: the lint before every commit, shared with crissp init
 import level  # F-160 to F-162: the template's steps, every stale pin, scans the project runs itself
 import lint_start  # F-155: the lint baseline of every frontend_lint step, shared with crissp lint
 import pin  # F-170: the one pin; a pin only moves up
+import practices  # E11-F4-03: the practices hooks next to the agents' guard
 import upgrade  # F-145: the steps a newer crissp brings, shared with crissp init
 import vibe  # F-26: Vibe's trusted folders, shared with crissp init
 
@@ -801,11 +802,10 @@ def fix_guard(root: Path, version: str | None) -> Repair | None:
     line = guard_line(root, version) if brought_in(root) else None
     if line is None:
         return None
-    hooks = root / ".vibe" / "hooks.toml"
+    hooks, settings = root / ".vibe" / "hooks.toml", root / ".claude" / "settings.json"
     vibe_text = guards.vibe_hooks(line)
-    settings = root / ".claude" / "settings.json"
     have = read(settings) if settings.is_file() else {}
-    claude = guards.claude_settings(have, line) if have is not None else None
+    claude = practices.claude_settings(have, line) if have is not None else None
     for_vibe = not hooks.is_file() or hooks.read_text() != vibe_text
     for_claude = claude is not None and claude != have
     parts = [".vibe/hooks.toml → crissp's pre_tool guard for Vibe"] * for_vibe + [
@@ -821,7 +821,7 @@ def fix_guard(root: Path, version: str | None) -> Repair | None:
         if for_claude:
             settings.parent.mkdir(parents=True, exist_ok=True)
             # read again: a fix done before this one (the pins) may have changed the file since the plan (F-201)
-            write(settings, guards.claude_settings(read(settings) or have, line))
+            write(settings, practices.claude_settings(read(settings) or have, line))
 
     return Repair("guard", "; ".join(parts), do)
 

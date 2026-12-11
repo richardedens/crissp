@@ -407,6 +407,7 @@ def test_init_names_the_products_python_and_puts_the_guards_in_place(tmp_path, m
     assert "guard" in (project / ".vibe/hooks.toml").read_text()
     settings = json.loads((project / ".claude/settings.json").read_text())
     assert "Edit(crissp/backlog/**)" in settings["permissions"]["deny"]
+    assert "practices --claude session_start" in json.dumps(settings["hooks"]["SessionStart"])  # E11-F4-03
     assert ".claude/settings.json (crissp's guard for Claude Code)" in capsys.readouterr().out
 
 
@@ -460,6 +461,18 @@ def test_approve_runs_the_gatekeeper_with_its_arguments_untouched(tmp_path, monk
     cmd, kw = seen[0]
     assert cmd[1].endswith("gatekeep.py") and cmd[2:] == ["pyproject.toml", "--why", "ruff 0.17"]
     assert kw["cwd"] == tmp_path.resolve()
+
+
+def test_practices_runs_the_engine_s_practices_with_its_arguments_untouched(tmp_path, monkeypatch):
+    """E11-F4-03: the agents' hooks call crissp practices --claude|--vibe <event>; the payload stays on stdin."""
+    seen = []
+    monkeypatch.setattr(
+        cli.subprocess, "run", lambda cmd, **kw: seen.append((cmd, kw)) or subprocess.CompletedProcess(cmd, 0)
+    )
+    assert cli.main(["--root", str(tmp_path), "practices", "--claude", "session_start"], env={}) == 0
+    cmd, kw = seen[0]
+    assert cmd[1].endswith("practices.py") and cmd[2:] == ["--claude", "session_start"]
+    assert kw["cwd"] == tmp_path.resolve() and "stdin" not in kw  # the hook's payload reaches it
 
 
 def test_init_with_a_signed_baseline_lets_the_scaffolds_first_commit_through(tmp_path, monkeypatch, capsys):
