@@ -40,6 +40,12 @@ def git(root: Path, *args: str) -> subprocess.CompletedProcess:
     )
 
 
+@pytest.fixture(autouse=True)
+def no_real_lizard(monkeypatch):
+    """The staged functions are measured by a stand-in (E11-F2-01): never a real lizard in a test."""
+    monkeypatch.setattr(hook.touch, "run_lizard", lambda files: {p: [] for p in files})
+
+
 @pytest.fixture
 def shop(tmp_path) -> Path:
     root = tmp_path / "shop"
@@ -274,3 +280,21 @@ def test_crissps_own_checkout_is_not_held_by_the_gatekeeper(shop, capfd):
     git(shop, "add", "-A")
     assert hook.run(shop, env={"PATH": "/usr/bin:/bin"}) == 0
     assert "NOT COMMITTED" not in capfd.readouterr().out
+
+
+def test_a_staged_function_over_the_limits_stops_the_commit_with_how_to_split(shop, capfd, monkeypatch):
+    """E11-F2-01: the hook judges each staged function (lib/touch.py), in crissp's own checkout too (D-06)."""
+    knot = "def knot(a):\n" + "".join(f"    if a == {n}:\n        a += 1\n" for n in range(16)) + "    return a\n"
+    monkeypatch.setattr(
+        hook.touch,
+        "run_lizard",
+        lambda files: {p: [{"name": "knot", "line": 1, "end": 34, "ccn": 17, "nloc": 34, "params": 1}] for p in files},
+    )
+    git(shop, "init", "-q")
+    (shop / "app").mkdir()
+    (shop / "app/shop.py").write_text(knot)
+    git(shop, "add", "-A")
+    assert hook.run(shop, env={"PATH": "/usr/bin:/bin"}) == 1
+    out = capfd.readouterr().out
+    assert "app/shop.py::knot is new and over the limit: cyclomatic complexity 17 (limit 15)" in out
+    assert "take one job out" in out and "lint-ran" not in out

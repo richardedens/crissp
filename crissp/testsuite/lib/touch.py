@@ -1,0 +1,186 @@
+"""Each changed function judged before it lands (E11-F2-01): legacy code can neither block a fix nor grow.
+
+The commit hook (lib/hook.py: the staged changes against HEAD) and crissp check (every change since the last green
+commit) hand their changes here. For every changed code file that the quality step measures (suites.json
+audit.quality.paths, without tests and vendored code), both versions are measured in one run of the pinned lizard
+(cyclomatic complexity, lines, parameters) and, for Python, by lib/cognitive.py (cognitive complexity). Functions are
+matched by file and name (a renamed function is a new one; the same name twice is told apart by its place: f, f#2):
+
+- a new function must be within the hard limits (lib/limits.py, or the project's stricter ones);
+- a changed function that was within them must stay within them;
+- a changed function that was already over them must get strictly simpler on one measure and worse on none (with
+  suites.json complexity.on_touch "strict": within the limits);
+- an untouched function is the quality step's ratchet's, not this.
+
+What cannot be measured stops the commit: never a silent pass. A refusal says how to split, never how to silence.
+Standard library only (lizard runs through uv, as the quality step runs it).
+"""
+
+import csv
+import fnmatch
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cognitive
+import project
+import quality
+
+MEASURES = {  # what the hook judges per function: its name in limits.py → how a person reads it
+    "ccn": "cyclomatic complexity",
+    "cognitive": "cognitive complexity",
+    "nloc": "lines",
+    "params": "parameters",
+}
+SIMPLER = ("ccn", "cognitive", "nloc")  # one of these must go down for a touched legacy function
+ADVICE = (
+    "Split it along its responsibilities: take one job out (a step, a case, a part of the screen) into its own "
+    "function, component or hook, with a test that pins its behaviour first; guard clauses instead of nesting, a table "
+    "instead of a chain of branches. Raising a limit or a disable comment is refused: the agreement's Readable code."
+)
+
+
+def run_lizard(files: dict[str, str]) -> dict[str, list[dict]]:
+    """Every function in each file (its path → its text), measured by the pinned lizard in one run."""
+    with tempfile.TemporaryDirectory(prefix="crissp-touch-") as tmp:
+        for path, text in files.items():
+            (Path(tmp) / path).parent.mkdir(parents=True, exist_ok=True)
+            (Path(tmp) / path).write_text(text, encoding="utf-8")
+        argv = ["uv", "tool", "run", "--quiet", "--from", quality.LIZARD, "lizard", "--csv", *files]
+        status, out, err = quality.runner(argv, Path(tmp))
+    rows = [r for r in csv.reader(out.splitlines()) if len(r) >= 11]
+    if status and not rows:
+        raise quality.QualityError(f"lizard could not run (exit {status}): {(err or out).strip()[-300:]}")
+    found: dict[str, list[dict]] = {path: [] for path in files}
+    for r in rows:
+        found.setdefault(r[6].removeprefix("./"), []).append(
+            {
+                "name": r[7],
+                "line": int(r[9]),
+                "end": int(r[10]),
+                "ccn": int(r[1]),
+                "nloc": int(r[0]),
+                "params": int(r[3]),
+            }
+        )
+    return found
+
+
+def keyed(functions: list[dict]) -> dict[str, dict]:
+    """Each function under its name; the second of a name is name#2, in the order of the file."""
+    out, seen = {}, {}
+    for f in sorted(functions, key=lambda f: f["line"]):
+        seen[f["name"]] = seen.get(f["name"], 0) + 1
+        out[f["name"] if seen[f["name"]] == 1 else f"{f['name']}#{seen[f['name']]}"] = f
+    return out
+
+
+def _cognitive(rel: str, text: str) -> dict[int, int]:
+    """Each Python function's cognitive complexity by its first line; nothing for other languages or broken code."""
+    if not rel.endswith(".py"):
+        return {}
+    try:
+        return {f["line"]: f["cognitive"] for f in cognitive.functions(text)}
+    except SyntaxError:
+        return {}
+
+
+def _with_cognitive(rel: str, text: str, functions: list[dict]) -> list[dict]:
+    """The functions with their cognitive complexity (Python) and their own text, to tell a touched one."""
+    lines, scores = text.splitlines(), _cognitive(rel, text)
+    return [
+        {
+            **f,
+            **({"cognitive": scores[f["line"]]} if f["line"] in scores else {}),
+            "body": lines[f["line"] - 1 : f["end"]],
+        }
+        for f in functions
+    ]
+
+
+def _over(f: dict, held: dict) -> list[tuple[str, int, int]]:
+    return [(m, f[m], held[m].hard) for m in MEASURES if m in f and f[m] > held[m].hard]
+
+
+def _said(over: list[tuple[str, int, int]]) -> str:
+    return ", ".join(f"{MEASURES[m]} {v} (limit {limit})" for m, v, limit in over)
+
+
+def _simpler(old: dict, new: dict) -> bool:
+    shared = [m for m in MEASURES if m in old and m in new]
+    better = any(new[m] < old[m] for m in shared if m in SIMPLER)
+    return better and not any(new[m] > old[m] for m in shared)
+
+
+def _legacy(name: str, old: dict, new: dict, held: dict, on_touch: str) -> str | None:
+    now = _over(new, held)
+    if on_touch == "strict" and now:
+        return f"{name} was changed and is still {_said(now)}; on_touch is strict: a touched function must be within the limits."
+    if _simpler(old, new):
+        return None
+    was = ", ".join(f"{MEASURES[m]} {old[m]}" for m in MEASURES if m in old)
+    return f"{name} was changed and is still {_said(now or _over(old, held))} (was {was}). Touched it, so leave it simpler."
+
+
+def verdict(name: str, old: dict | None, new: dict, held: dict, on_touch: str) -> str | None:
+    """What stops this function, or None."""
+    if old is None:
+        return f"{name} is new and over the limit: {_said(_over(new, held))}." if _over(new, held) else None
+    if old["body"] == new["body"]:
+        return None  # untouched: the ratchet's
+    if _over(old, held):
+        return _legacy(name, old, new, held, on_touch)
+    now = _over(new, held)
+    return f"{name} was within the limits and now is not: {_said(now)}." if now else None
+
+
+def judged(rel: str, conf: dict) -> bool:
+    """A file the quality step measures: code, under its paths, no test and nothing vendored."""
+    skip = quality.EXCLUDE + tuple(conf.get("exclude", []))
+    inside = any(rel == p or rel.startswith(p.rstrip("/") + "/") for p in quality._paths(conf))
+    return inside and Path(rel).suffix in quality.CODE and not any(fnmatch.fnmatch("/" + rel, g) for g in skip)
+
+
+def _sides(changes, conf: dict) -> dict[str, tuple[str, str | None, str]]:
+    """The changed files to judge: rel → (rel, its text before or None, its text now)."""
+    out = {}
+    for rel, old, new in changes:
+        if new is None or old == new or not judged(rel, conf):
+            continue
+        out[rel] = (rel, None if old is None else old.decode(errors="replace"), new.decode(errors="replace"))
+    return out
+
+
+def _measured(sides: dict, lizard) -> dict[str, tuple[dict, dict]]:
+    """rel → (its functions before, now), each keyed by name."""
+    texts = {f"new/{rel}": new for rel, (_, _, new) in sides.items()}
+    texts.update({f"old/{rel}": old for rel, (_, old, _) in sides.items() if old is not None})
+    found = lizard(texts)
+    return {
+        rel: (
+            keyed(_with_cognitive(rel, old or "", found.get(f"old/{rel}", []))),
+            keyed(_with_cognitive(rel, new, found.get(f"new/{rel}", []))),
+        )
+        for rel, (_, old, new) in sides.items()
+    }
+
+
+def check(root: Path, changes, lizard=None) -> list[str]:
+    """What stops it: each changed function the limits refuse, then how to split; [] when all is well."""
+    conf = project.load(root)
+    sides = _sides(changes, (conf["audit"] or {}).get("quality") or {})
+    if not sides:
+        return []
+    held, on_touch = conf["complexity"]["limits"], conf["complexity"]["on_touch"]
+    try:
+        measured = _measured(sides, lizard or run_lizard)
+    except quality.QualityError as e:
+        return [f"the changed functions could not be measured: {e}", ADVICE]
+    refused = [
+        line
+        for rel, (before, now) in measured.items()
+        for name, f in now.items()
+        if (line := verdict(f"{rel}::{name}", before.get(name), f, held, on_touch))
+    ]
+    return [*refused, ADVICE] if refused else []

@@ -8,7 +8,8 @@ It runs the project's lint steps (crissp/testsuite/suites.json): the step `lint`
 and the pinned tools at hand, as a run does. Only what is staged (F-154): a part's step with nothing staged in its
 folder is skipped, and crissp's lint helpers (frontend_lint, ruff_check) lint the staged files only (CRISSP_STAGED).
 crissp check and CI still lint everything. First (F-171 to F-173, lib/guards.py): crissp's own files unchanged, the
-project's one Python everywhere, every image pinned by digest from an allowed registry; any of them stops the commit.
+project's one Python everywhere, every image pinned by digest from an allowed registry; and each staged function within
+crissp's limits, or simpler than it was (E11-F2-01, lib/touch.py); any of them stops the commit.
 It writes no results: the checks still run every step. A red lint stops
 the commit; skipping it (--no-verify) gets nothing past crissp check and CI, which run the same.
 
@@ -22,11 +23,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gatekeep  # F-176: the gates are the product owner's
+import guards  # F-171 to F-173: what an agent may not change on its own
+import project
+import touch  # E11-F2-01: each staged function judged against crissp's limits
+
 ENGINE = Path(__file__).resolve().parent
-sys.path.insert(0, str(ENGINE))
-import gatekeep  # noqa: E402  F-176: the gates are the product owner's
-import guards  # noqa: E402  F-171 to F-173: what an agent may not change on its own
-import project  # noqa: E402
 
 TEMPLATE = ENGINE.parents[1] / "template"  # .githooks/pre-commit is the template's githooks/pre-commit
 TOOLS = ENGINE.parent / "requirements.txt"
@@ -69,6 +72,7 @@ def run(root: Path, env: dict, runner=subprocess.run) -> int:
     held = guards.commit_problems(root, ENGINE.parents[1])
     if not guards.is_engine(root):  # F-176: crissp's own checkout is held by its own review, not by this
         held += gatekeep.check(root, gatekeep.staged(root))
+    held += touch.check(root, gatekeep.staged(root))  # D-06: crissp's own checkout too
     if held:
         print("crissp hook: NOT COMMITTED. The project's rules say no (an agent: this is for you):")
         for line in held:

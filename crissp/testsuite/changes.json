@@ -3447,6 +3447,40 @@
     "test_quality::test_a_baseline_from_before_takes_the_new_measures_as_they_are",
     "test_quality::test_a_python_file_that_does_not_parse_is_a_problem_never_a_pass"
    ]
+  },
+  {
+   "id": "E11-F2-01-each-changed-function-judged",
+   "title": "E11-F2-01: the commit hook and crissp check judge each changed function against crissp's limits",
+   "problem": "Linting a touched file in full would refuse every one-line fix in a file with debt (and push agents to silence the lint); not judging functions at all let a function grow from 80 branches to 81 unseen until the ratchet's next run.",
+   "fix": "lib/touch.py measures both versions of each changed code file (the pinned lizard in one run; lib/cognitive.py for Python), matches functions by file and name (a renamed one is new, the same name twice is f, f#2), and judges them: a new function within the hard limits, a clean one stays clean, a legacy one strictly simpler on one measure and worse on none (or within the limits with on_touch strict), an untouched one left to the ratchet. What cannot be measured stops the commit. The refusal says how to split, never how to silence. hook.run judges the staged changes, check.py's say_loosened every change since the last green commit; crissp's own checkout too (D-06).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/touch.py",
+     "symbol": "def check("
+    },
+    {
+     "file": "crissp/testsuite/lib/touch.py",
+     "symbol": "def verdict("
+    },
+    {
+     "file": "crissp/testsuite/lib/hook.py",
+     "symbol": "def run("
+    },
+    {
+     "file": "crissp/testsuite/lib/check.py",
+     "symbol": "def say_loosened("
+    }
+   ],
+   "tests": [
+    "test_touch::test_a_new_function_within_the_limits_passes_and_one_over_them_is_refused",
+    "test_touch::test_a_clean_function_that_is_changed_must_stay_clean",
+    "test_touch::test_a_legacy_function_that_is_touched_must_leave_simpler",
+    "test_touch::test_an_untouched_legacy_function_is_the_ratchets_not_the_hooks",
+    "test_touch::test_a_renamed_function_counts_as_new",
+    "test_touch::test_what_cannot_be_measured_stops_the_commit_never_passes_it",
+    "test_hook::test_a_staged_function_over_the_limits_stops_the_commit_with_how_to_split",
+    "test_check_scripts::test_a_function_over_the_limits_since_the_last_green_state_keeps_check_sh_red"
+   ]
   }
  ],
  "gaps": [

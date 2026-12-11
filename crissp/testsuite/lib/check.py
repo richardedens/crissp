@@ -23,15 +23,17 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import clean  # F-179: only a clean checkout of the commit is graded
+import gatekeep  # F-176: the gates are the product owner's
+import guards
+import impact
+import project
+import release
+import touch  # E11-F2-01: each changed function judged against crissp's limits
+import workers
+
 ENGINE = Path(__file__).resolve().parent
-sys.path.insert(0, str(ENGINE))
-import clean  # noqa: E402  F-179: only a clean checkout of the commit is graded
-import gatekeep  # noqa: E402  F-176: the gates are the product owner's
-import guards  # noqa: E402
-import impact  # noqa: E402
-import project  # noqa: E402
-import release  # noqa: E402
-import workers  # noqa: E402
 
 GENERATED = ":(exclude)crissp/testsuite/coverage-baseline.json"
 NOT_GIT = (
@@ -166,9 +168,12 @@ def graded(root: Path, run, args: list[str], out) -> tuple[int, str]:
 
 
 def say_loosened(root: Path, since: str, out) -> list[str]:
-    """F-176: every gate loosened since the last green state without the product owner's approval, said (crissp's own
-    checkout is held by its review instead)."""
-    loosened = [] if guards.is_engine(root) else gatekeep.check(root, gatekeep.since(root, since))
+    """What the project's rules refuse since the last green state, said: F-176, every gate loosened without the product
+    owner's approval (crissp's own checkout is held by its review instead); E11-F2-01, every changed function over
+    crissp's limits that did not get simpler (lib/touch.py; crissp's own checkout too)."""
+    changes = gatekeep.since(root, since)
+    loosened = [] if guards.is_engine(root) else gatekeep.check(root, changes)
+    loosened += touch.check(root, changes)
     for line in loosened:
         print(f"  ✗ {line}", file=out)
     return loosened

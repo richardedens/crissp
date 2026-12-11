@@ -65,6 +65,9 @@ def product(tmp_path: Path) -> Path:
         "release.py",
         "project.py",
         "limits.py",  # project.py reads its limits from it (E11-F1-01)
+        "touch.py",  # the hook and check judge each changed function (E11-F2-01)
+        "quality.py",
+        "cognitive.py",
         "workers.py",
         "gatekeep.py",
         "asked.py",
@@ -121,6 +124,7 @@ def sh(capfd, monkeypatch):
     """What the script does, run in this process (so coverage sees lib/check.py), with the product's stand-ins for
     run.sh and setup.sh; its output and that of the stand-ins, as the script would print it."""
     check = _check()
+    monkeypatch.setattr(check.touch, "run_lizard", lambda files: {p: [] for p in files})  # never a real lizard
 
     def call(root: Path, script: str, *args: str, **env: str) -> subprocess.CompletedProcess:
         monkeypatch.setattr(check, "SCRIPTS", root / "crissp/testsuite")
@@ -482,6 +486,25 @@ def test_a_loosened_gate_since_the_last_green_state_keeps_check_sh_red(repo, sh)
     assert r.returncode == 1 and "✗ app/backend/pyproject.toml changed (ruff, pytest and coverage settings)" in r.stdout
     r = sh(repo, "check.sh")
     assert r.returncode == 1 and "crissp approve app/backend/pyproject.toml" in r.stdout
+    assert cert(repo)["commit"] == before
+
+
+def test_a_function_over_the_limits_since_the_last_green_state_keeps_check_sh_red(repo, sh, monkeypatch):
+    """E11-F2-01: check.sh judges every function changed since the last green commit (lib/touch.py)."""
+    first_commit(repo)
+    assert sh(repo, "check-all.sh").returncode == 0
+    before = cert(repo)["commit"]
+    touch = _check().touch
+    monkeypatch.setattr(
+        touch,
+        "run_lizard",
+        lambda files: {p: [{"name": "knot", "line": 1, "end": 70, "ccn": 3, "nloc": 70, "params": 1}] for p in files},
+    )
+    commit(repo, "app/backend/knot.py", "def knot(a):\n    return a\n")
+    r = sh(repo, "check.sh", "--plan")
+    assert (
+        r.returncode == 1 and "✗ app/backend/knot.py::knot is new and over the limit: lines 70 (limit 60)" in r.stdout
+    )
     assert cert(repo)["commit"] == before
 
 
