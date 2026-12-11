@@ -164,6 +164,22 @@ def test_a_baseline_may_get_stricter_but_never_looser(tmp_path):
     assert gatekeep.check(tmp_path, [(lint, old, old)]) == []  # nothing changed
 
 
+def test_the_clean_paths_may_only_grow(tmp_path):  # E11-F2-02
+    clean = "crissp/testsuite/clean-paths.json"
+    old = json.dumps({"clean": ["app/backend/shop", "app/frontend"]}).encode()
+    wider = json.dumps({"clean": ["app/backend/shop", "app/frontend", "app/worker"]}).encode()
+    parent = json.dumps({"clean": ["app"]}).encode()
+    fewer = json.dumps({"clean": ["app/frontend"]}).encode()
+    assert gatekeep.check(tmp_path, [(clean, old, wider)]) == []
+    assert gatekeep.check(tmp_path, [(clean, old, parent)]) == []  # a parent holds its children
+    assert gatekeep.check(tmp_path, [(clean, None, old)]) == []  # the first clean part
+    assert (
+        gatekeep.check(tmp_path, [(clean, old, fewer)])[0] == f"{clean} changed (a baseline (it may only get stricter))"
+    )
+    assert gatekeep.check(tmp_path, [(clean, old, b'{"clean": "app"}')]) != []
+    assert gatekeep.check(tmp_path, [(clean, old, None)]) != []
+
+
 def test_a_removed_gate_file_and_its_approval(tmp_path):
     root = repo(tmp_path)
     write(root / ".semgrepignore", "app/\n")

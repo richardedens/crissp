@@ -82,11 +82,12 @@ GATES = (
     ("CODEOWNERS", "who reviews the gates"),
 )
 # baselines: tighter passes without an approval. "down": a number per entry that may only go down (findings,
-# complexity); "up": one that may only go up (coverage)
+# complexity); "up": one that may only go up (coverage); "grows": a list of parts that may only grow (clean parts)
 BASELINES = {
     "crissp/testsuite/lint-baseline.json": "down",
     "crissp/testsuite/quality-baseline.json": "down",
     "crissp/testsuite/coverage-baseline.json": "up",
+    "crissp/testsuite/clean-paths.json": "grows",  # E11-F2-02: a clean part stays clean
 }
 SUPPRESS = re.compile(
     r"#\s*noqa\b|#\s*nosec\b|\bnosemgrep\b|gitleaks:allow|#\s*type:\s*ignore|pragma:\s*no\s*(?:cover|branch)|"
@@ -161,21 +162,41 @@ def numbers(data, path: str = "") -> dict[str, float]:
     return {}
 
 
+def _no_new_reason(before: dict, after: dict) -> bool:
+    return len(after.get("accepted") or []) <= len(before.get("accepted") or [])
+
+
+def _down(before: dict, after: dict) -> bool:
+    """No number went up and none appeared (a new entry is a new finding)."""
+    was, now = numbers(before), numbers(after)
+    return _no_new_reason(before, after) and all(k in was and v <= was[k] for k, v in now.items())
+
+
+def _up(before: dict, after: dict) -> bool:
+    """No number went down and none disappeared (a file's coverage left out)."""
+    was, now = numbers(before), numbers(after)
+    return _no_new_reason(before, after) and all(k in now and now[k] >= v for k, v in was.items())
+
+
+def _grows(before: dict, after: dict) -> bool:
+    """Every part that was clean still is: there itself, or under a wider part now."""
+    now = after.get("clean")
+    if not isinstance(now, list):
+        return False
+    return all(any(p == q or p.startswith(f"{q}/") for q in now) for p in before.get("clean") or [])
+
+
+STRICTER = {"down": _down, "up": _up, "grows": _grows}
+
+
 def stricter(rel: str, old: bytes | None, new: bytes | None) -> bool:
-    """A baseline that only got stricter: no number moved the wrong way, none appeared ("down": a new entry is a new
-    finding) or disappeared ("up": a file's coverage left out), and no accepted reason was added."""
+    """A baseline that only got stricter, by its kind (BASELINES), and no accepted reason added."""
     try:
         before, after = json.loads(old or b"{}"), json.loads(new or b"null")
     except ValueError:
         return False
-    if not isinstance(after, dict) or not isinstance(before, dict):
-        return False
-    if len(after.get("accepted") or []) > len(before.get("accepted") or []):
-        return False
-    was, now = numbers(before), numbers(after)
-    if BASELINES[rel] == "down":
-        return all(k in was and v <= was[k] for k, v in now.items())
-    return all(k in now and now[k] >= v for k, v in was.items())
+    both = isinstance(after, dict) and isinstance(before, dict)
+    return both and STRICTER[BASELINES[rel]](before, after)
 
 
 def added_suppressions(old: bytes | None, new: bytes | None) -> list[str]:

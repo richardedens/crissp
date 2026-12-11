@@ -308,6 +308,7 @@ def render(report: dict) -> str:
             *(f"PROBLEM  {p}" for p in report["problems"]),
             *_found(report),
             *(f"REGRESSION {r}" for r in report["regressions"]),
+            *([f"clean parts: {', '.join(report['clean'])}"] if report.get("clean") else []),
             _verdict(report),
         ]
     )
@@ -329,6 +330,47 @@ def _measure(root: Path, conf: dict, held: dict) -> tuple[list[str], dict, dict,
         "duplication": duplication(root, code, conf.get("duplicate_lines", DUPLICATE_LINES)),
     }
     return code, functions, measured, problems + not_python
+
+
+CLEAN = "crissp/testsuite/clean-paths.json"  # E11-F2-02: the parts with nothing over the limits; the list only grows
+
+
+def widest(paths) -> list[str]:
+    """The parts that are not inside another one of them."""
+    return sorted(p for p in set(paths) if not any(p.startswith(f"{q}/") for q in paths))
+
+
+def _over(measured: dict) -> list[tuple[str, str]]:
+    """Each function or file over the limits: (how it is named, its file)."""
+    return [(key, entry["file"]) for kind in RATCHETED for key, entry in measured.get(kind, {}).items()]
+
+
+def clean_parts(code: list[str], measured: dict) -> list[str]:
+    """The widest folders whose code has nothing over the limits."""
+    dirty = {file for _, file in _over(measured)}
+    folders = {str(p) for f in code for p in Path(f).parents if str(p) != "."}
+    return widest(d for d in folders if not any(f.startswith(f"{d}/") for f in dirty))
+
+
+def _not_clean(recorded: list[str], measured: dict) -> list[str]:
+    return [
+        f"{key} is in {part}, a clean part, and a clean part stays clean (an accepted reason does not take it): "
+        "simplify it"
+        for key, file in _over(measured)
+        for part in recorded
+        if file.startswith(f"{part}/")
+    ]
+
+
+def keep_clean(root: Path, code: list[str], measured: dict) -> tuple[list[str], list[str]]:
+    """What spoils a clean part, and the clean parts now (written when they grew)."""
+    path = root / CLEAN
+    recorded = json.loads(path.read_text())["clean"] if path.is_file() else []
+    spoiled = _not_clean(recorded, measured)
+    now = widest([*recorded, *clean_parts(code, measured)]) if not spoiled else recorded
+    if now != recorded:
+        path.write_text(json.dumps({"clean": now}, indent=1) + "\n")
+    return spoiled, now
 
 
 def _said(baseline: dict | None, keep: dict, new: list[str]) -> str:
@@ -392,14 +434,17 @@ def main(argv: list[str], root: Path | None = None) -> int:
     conf = (loaded["audit"] or {}).get("quality") or {}
     held = loaded["complexity"]["limits"]  # E11-F1-01: crissp's, or the project's stricter ones
     code, functions, measured, problems = _measure(root, conf, held)
-    regressions, said = [], "held"
+    regressions, said, clean = [], "held", []
     if not problems:
         regressions, said = _ratchet(root / "crissp/testsuite/quality-baseline.json", measured, held, reason)
+        spoiled, clean = keep_clean(root, code, measured)
+        regressions += spoiled
     report = {
         **_report(root, conf, code, functions, measured, held),
         "regressions": regressions,
         "problems": problems,
         "baseline": said,
+        "clean": clean,
         "ok": not regressions and not problems,
     }
     results = project.results(root)

@@ -265,6 +265,38 @@ def test_a_python_file_that_does_not_parse_is_a_problem_never_a_pass(repo, monke
     assert "PROBLEM  app/backend/broken.py is not Python" in capsys.readouterr().out
 
 
+def test_a_clean_part_is_recorded_and_stays_clean_even_against_accept(repo, monkeypatch, capsys):  # E11-F2-02
+    suites(repo, {"paths": ["app"]})
+    clean = repo / "crissp/testsuite/clean-paths.json"
+    monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 18)]))
+    assert quality.main(["quality.py"], repo) == 0
+    assert json.loads(clean.read_text()) == {"clean": ["app/frontend"]}
+    assert "clean parts: app/frontend" in capsys.readouterr().out
+
+    knot = Lizard([row("app/backend/shop.py", "price", 18), row("app/frontend/src/cart.js", "cart", 16)])
+    monkeypatch.setattr(quality, "runner", knot)
+    for call in (["quality.py"], ["quality.py", "--accept", "a deadline"]):
+        assert quality.main(call, repo) == 1
+        said = capsys.readouterr().out
+        assert (
+            "REGRESSION app/frontend/src/cart.js::cart is in app/frontend, a clean part, and a clean part stays clean"
+            in said
+        )
+
+    monkeypatch.setattr(quality, "runner", Lizard([]))
+    assert quality.main(["quality.py"], repo) == 0
+    assert json.loads(clean.read_text()) == {"clean": ["app"]}  # all clean: the widest part holds the rest
+
+
+def test_without_a_clean_part_nothing_is_written(repo, monkeypatch):  # E11-F2-02
+    suites(repo, {"paths": ["app"]})
+    monkeypatch.setattr(
+        quality, "runner", Lizard([row("app/backend/shop.py", "price", 18), row("app/frontend/src/cart.js", "c", 16)])
+    )
+    assert quality.main(["quality.py"], repo) == 0
+    assert not (repo / "crissp/testsuite/clean-paths.json").exists()
+
+
 def test_main_says_a_problem_and_a_wrong_call(repo, monkeypatch, capsys):
     suites(repo, {"paths": ["app"]})
     monkeypatch.setattr(quality, "runner", Lizard(code=1, err="uv: command not found"))

@@ -3508,6 +3508,36 @@
     "test_gaming::test_a_function_that_only_hands_its_arguments_to_another_new_one_is_refused",
     "test_touch::test_a_split_that_only_games_the_counter_is_refused"
    ]
+  },
+  {
+   "id": "E11-F2-02-clean-parts-stay-clean",
+   "title": "E11-F2-02: clean-paths.json, a part with nothing over the limits stays clean",
+   "problem": "A part that reached zero knots could get a new one back through an accepted reason (quality.py --accept), and nothing recorded which parts were clean.",
+   "fix": "The quality step writes crissp/testsuite/clean-paths.json: the widest folders whose code has no function or file over the limits. A knot in a recorded clean part is a regression even with --accept. The list only grows (a wider part may replace its children): gatekeep holds it as a third kind of baseline, 'grows', so removing an entry is a loosened gate. gatekeep.stricter split into one judge per kind of baseline (16 -> 6) while touched.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "def keep_clean("
+    },
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "def clean_parts("
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def _grows("
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def stricter("
+    }
+   ],
+   "tests": [
+    "test_quality::test_a_clean_part_is_recorded_and_stays_clean_even_against_accept",
+    "test_quality::test_without_a_clean_part_nothing_is_written",
+    "test_gatekeep::test_the_clean_paths_may_only_grow",
+    "test_gatekeep::test_a_baseline_may_get_stricter_but_never_looser"
+   ]
   }
  ],
  "gaps": [
