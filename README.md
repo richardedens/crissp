@@ -32,10 +32,10 @@ release.
 | Colleague | What they do | What they never do |
 |---|---|---|
 | **Claude, the lead** (your main Claude Code session) | Reads the agreement first in every session. Keeps the backlog (findings, decisions, epics, features, items), builds test-first, hands parts to agents, reviews and merges their work, runs the checks, writes the release notes and reports to you per item | Pushes, deploys or publishes without your explicit yes; reports green what did not run; moves work to *done* |
-| **Agents** (Claude Code subagents) | Take one part each (a backend, a frontend, a chart) in their own git worktree, write the failing test first, make it green, run their part's suite and report | Edit the backlog, the release notes or the version; touch secrets or production |
+| **Agents** (Claude Code subagents) | Take one part each (a backend, a frontend, a chart) in their own git worktree, name the shape of the work first (the functions, their layer, their tests), write the failing test, make it green, run their part's suite and report | Edit the backlog, the release notes or the version; touch secrets or production |
 | **The UX team** (five personas and a moderator) | Walk the running product on a laptop and a phone: an engineer, someone who rarely uses a computer, a student on a phone, a product owner, and a UX expert who moderates. They review, debate each other, and turn it into advice: *must · should · could* | Decide anything: their advice waits for your verdict |
 | **The designer** | Makes a design on request: a mockup of the screen after the advice, shown **next to the screen as it is now**. One click on *Approve* (with a remark, if you like) makes it a backlog item | Change the product: a design is a proposal |
-| **The crissp tool** (an MCP server) | The team's shared memory and hands: answers Claude with exactly the lines it needs (`brief`, `backlog`), writes the backlog in its own format under the next free number, starts the checks | Deploy, or mark work as done |
+| **The crissp tool** (an MCP server) | The team's shared memory and hands: answers Claude with exactly the lines it needs (`brief`, `backlog`), writes the backlog in its own format under the next free number, starts the checks, and turns code that is too complex into rewrite work (`complexity`) | Deploy, or mark work as done |
 
 **And you, the product owner**: you take the decisions (each comes as options with a recommendation), ask for UX
 rounds, accept work, push and deploy. Every change to production asks you y/N.
@@ -51,6 +51,7 @@ Guards are plain scripts, with no AI in them. They decide what is green.
 - **The release gate** lets a deploy through only with a green full run at most 7 days old, plus a green check for
   every change since, on the commit being deployed. It has no bypass.
 - **Secrets** never go into git, an image, a log or a chat. Only their presence is ever printed.
+- **Readable code**: limits on how complex a function may get, held by the lint, the git hook and the full run (below).
 
 ### Guardrails for AI agents
 
@@ -94,11 +95,43 @@ crissp's own suite proves this: a stand-in agent tries every known trick on a sa
 layer that catches it (`crissp/testsuite/tests/test_redteam.py`). On your machine, an agent with a shell can still
 write a file by hand; CI on the pushed commit and the review of the pull request are the graders no agent reaches.
 
+### Readable code, enforced
+
+Agents tend to add the next branch to the function that already has eighty, because it is the shortest way to green;
+after a while nobody can change that code safely, the agent that wrote it included. crissp holds every product, and
+itself, to limits for readable code:
+
+| Limit | At most |
+|---|---|
+| Cyclomatic and cognitive complexity of a function | 15 (aim for 10) |
+| Length of a function | 60 lines (aim for 40) |
+| Nesting, parameters | 4 deep, 6 parameters (more: one typed object) |
+| A file, a React component | 500 code lines, 150 lines and one job |
+
+- **The lint holds them**: ruff's complexity rules for a backend, ESLint's and stylelint's for a frontend, on top of
+  the project's own configuration, with thresholds no configuration can loosen. Each rule proves itself on every run on
+  a planted knot: when the lint misses it, the lint is red.
+- **Upgrading never blocks on old code**: what a project already had is held per function in
+  `crissp/testsuite/lint-baseline.json`. A new function must be within the limits; an old one a change touches must get
+  simpler, and a split that only moves the knot is refused (the git hook, judged per function). The baseline only
+  shrinks. A part with nothing over the limits is written into `crissp/testsuite/clean-paths.json` and stays clean.
+- **Never silenced**: a disable comment, a `noqa` or a raised limit is refused like any loosened gate.
+- **Right the first time**: before an agent picks up work and before its first edit, crissp gives it the practices
+  (design the shape first, small layered units, a test for each); at the end of every turn a function that grew over
+  the limits is sent back to the agent to split before you see it (Claude Code's and Mistral Vibe's hooks, written by
+  `crissp init` and `crissp repair --yes`).
+- **The old debt becomes work**: the crissp tool `complexity` proposes the rewrite as an epic, a feature per area and a
+  backlog item per function, the ones users feel most first, each with its target shape and the tests to pin first. It
+  writes them only when you say so. Deadlines (`complexity.steps` in `suites.json`: a ceiling by a date) make the old
+  knots go, and a deadline may only come sooner or lower.
+
+crissp holds itself to the same limits: no function and no file in the engine is over them.
+
 ## See it
 
 One local server (`crissp dashboard`, on 127.0.0.1) shows where the work is, the tests, the backlog board, the UX team,
-the workers and what Claude is doing now, under one top bar (Stages · Tests · Backlog · UX · Workers · Activity ·
-Sessions) in one dark look (a light theme is one click away). It never runs a test and loads nothing from the internet.
+the workers, the code's complexity and architecture, and what Claude is doing now, under one top bar (Stages · Tests ·
+Backlog · UX · Workers · Complexity · Architecture · Activity · Sessions) in one dark look (a light theme is one click away). It never runs a test and loads nothing from the internet.
 
 **Where the work is**: the six stages, Discover, Plan, Build, Verify, Review and Release, on the Stages page
 (`/stages`), each with what is in it and whose move it is, read from the backlog, the checks, git and the UX team. Ask
@@ -127,6 +160,15 @@ design.
 
 **The workers**: a parallel step's tests spread over what this machine has (CPUs, memory), worker by worker, live.
 ![The workers page](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/workers.jpg)
+
+**Complexity** (`/complexity`), like SonarQube: does the code pass the gate, a rating per part, how the functions are
+spread over the limits and how that moved, every function over a limit with its tests and the backlog item that takes
+it (or *Plan a rewrite*), a treemap of the files, and the clean parts.
+![The Complexity page](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/complexity.jpg)
+
+**Architecture** (`/architecture`): how the frontend and the backend work together, read from the code and the tests:
+the layers, the screens and the endpoints they call, what each part calls and is called by, its tests and its
+complexity, and what has no test. Zoom from the parts to the modules to the functions; rebuilt once per commit.
 
 **The UX team's advice**: scores per persona, what they agreed on, where they disagree, and advice you answer with
 *Agree · Disagree · Later*.
@@ -157,7 +199,7 @@ each with its area, how it was found and its gaps: a screen no link reaches, or 
 ![The UX rules](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/ux-rules.jpg)
 
 <sub>The pictures show a demo project, a small sample shop made with `crissp init`. Its backlog and its moves,
-test runs, workers, screenshots and map are real; the text of the UX rounds, the designs and the discovery round, and
+test runs, workers, screenshots and map are real (the Complexity page shows crissp's own code); the text of the UX rounds, the designs and the discovery round, and
 the Claude session on the Activity page, are samples, because a real round runs on your own Claude login and costs
 tokens.</sub>
 
@@ -194,7 +236,7 @@ diff first.
 | `crissp check [--plan]` | Runs only what the changes since the last green state can affect, then moves the certificate to this commit |
 | `crissp check-all` | The full run, with the coverage gate |
 | `crissp deploy [--plan \| --cluster \| --cluster-plan]` | Deploys only behind the release gate; `--cluster-plan` shows what it would do and changes nothing |
-| `crissp dashboard` | Where the work is in the six stages (`/stages`), the Tests dashboard, the backlog board, the UX team, the workers and what Claude is doing now (`/activity`) on 127.0.0.1 |
+| `crissp dashboard` | Where the work is in the six stages (`/stages`), the Tests dashboard, the backlog board, the UX team, the workers, the code's complexity (`/complexity`) and architecture (`/architecture`), and what Claude is doing now (`/activity`) on 127.0.0.1 |
 | `crissp ux [--list \| --status \| --shoot \| --round \| --propose]` | The UX team: screenshots of a walk, a round, a design |
 | `crissp repair [--yes]` | Says what a project brought in earlier has out of place (old steps, the steps a newer crissp brings such as `quality`, `licenses` and `dast`, the UX suite's address, files in `crissp/uxsuite/`, missing template files, plain-path sources in `changes.json`, an older crissp pinned in `.mcp.json` or `.vibe/config.toml`, an older sessions section in `crissp/CLAUDE.md`, a missing `.vibe/config.toml` or an untrusted folder for Vibe, a missing `.githooks/pre-commit` or a `core.hooksPath` that is not set, template steps or the audit block missing from `suites.json`, an older `crissp==<version>` in any tracked file); `--yes` puts it in place, never deleting or committing. It also says when a scan of the project's own (bandit, gitleaks, Grype) does what a crissp step does, and recommends one. Run it after an update: `uvx crissp@latest repair --yes` (see *One version*) |
 | `crissp hook` | The project's lint steps (`lint` and every `*-lint` step), as git runs them before every commit from `.githooks/pre-commit`; skipping it gets nothing past `crissp check` and CI |

@@ -84,7 +84,7 @@ Release gate: <span class="ok">green</span> · deploying 3f2a9c1</pre>
 
   <section id="see" class="block">
     <p class="eyebrow">See it</p>
-    <h2>One local dashboard for where the work is, the tests, the board, the UX team and what Claude is doing now.</h2>
+    <h2>One local dashboard for where the work is, the tests, the board, the UX team, the code's complexity and architecture, and what Claude is doing now.</h2>
     <div class="shots">
       <figure class="card shot wide"><img src="images/stages.jpg" alt="The Stages page: the six stages, Discover, Plan, Build, Verify, Review and Release, each with what is in it, whose move it is, and Ask Claude or Ask Vibe" loading="lazy"><figcaption><b>Where the work is.</b> The six stages, what is in each and whose move it is, with Ask Claude and Ask Vibe per stage.</figcaption></figure>
       <figure class="card shot"><img src="images/dashboard.jpg" alt="The Tests dashboard: Green, ready to release, with the tests, the lint tile, the security tile, coverage and the gate, and every step of the run" loading="lazy"><figcaption><b>Ready to release?</b> The answer first, then the tests, lint, security, coverage and every step.</figcaption></figure>
@@ -97,10 +97,11 @@ Release gate: <span class="ok">green</span> · deploying 3f2a9c1</pre>
       <figure class="card shot wide"><img src="images/activity.jpg" alt="The Activity page: a busy Claude session, its orchestrator's current step and three agents, two running and one finished" loading="lazy"><figcaption><b>What Claude is doing now.</b> Per session the orchestrator's current step and every agent it started, running first, live.</figcaption></figure>
       <figure class="card shot"><img src="images/board.jpg" alt="The backlog board: moved recently, from where to where and in which commit, above the lanes per status" loading="lazy"><figcaption><b>The board and how it moved:</b> from where to where, when, in which commit or not committed yet. Only you move work to done.</figcaption></figure>
       <figure class="card shot"><img src="images/workers.jpg" alt="The workers page: this machine's CPUs and memory, and a step's tests spread over three workers" loading="lazy"><figcaption><b>The workers:</b> a step's tests spread over what this machine has, worker by worker.</figcaption></figure>
+      <figure class="card shot wide"><img src="images/complexity.jpg" alt="The Complexity page: the gate, a rating per part, the functions spread over the limits and their trend, the candidates and a treemap of the files" loading="lazy"><figcaption><b>Complexity,</b> like SonarQube: the gate, a rating per part, the trend, every function over a limit with its tests and its backlog item.</figcaption></figure>
       <figure class="card shot"><img src="images/ux-team.jpg" alt="The UX team: five personas with their device and what they look for" loading="lazy"><figcaption><b>The team:</b> who they are and what they look for, per product, edited in the Team tab.</figcaption></figure>
       <figure class="card shot"><img src="images/ux-rules.jpg" alt="The UX rules: what every screen must do, checked on each round" loading="lazy"><figcaption><b>The rules:</b> what every screen must do, edited in the Rules tab.</figcaption></figure>
     </div>
-    <p class="small muted">A demo project, a small sample shop made with <code>crissp init</code>: its backlog, test runs, screenshots and map are real; the text of the UX rounds, the designs and the discovery round, and the Claude session on the Activity page, are samples (a real round runs on your own Claude login).</p>
+    <p class="small muted">A demo project, a small sample shop made with <code>crissp init</code>: its backlog, test runs, screenshots and map are real (the Complexity page shows crissp's own code); the text of the UX rounds, the designs and the discovery round, and the Claude session on the Activity page, are samples (a real round runs on your own Claude login).</p>
   </section>
 
   <section id="letters" class="block">
@@ -121,12 +122,23 @@ Release gate: <span class="ok">green</span> · deploying 3f2a9c1</pre>
     <p class="eyebrow">What you get</p>
     <h2>One package. Everything a repository needs to work this way.</h2>
     <div class="box">
-      <article class="card"><span class="tag">MCP</span><h3>The crissp tool</h3><p>Claude asks for the lines it needs instead of reading whole files: <code>brief</code>, <code>backlog</code>. It writes findings, decisions, epics, features and items in the backlog's own format, and starts the checks. It never deploys and never marks work as done.</p></article>
+      <article class="card"><span class="tag">MCP</span><h3>The crissp tool</h3><p>Claude asks for the lines it needs instead of reading whole files: <code>brief</code>, <code>backlog</code>. It writes findings, decisions, epics, features and items in the backlog's own format, starts the checks, and turns code that is too complex into rewrite work (<code>complexity</code>). It never deploys and never marks work as done.</p></article>
       <article class="card"><span class="tag">Guards</span><h3>Check, gate, certificate</h3><p>The impact plan tests what a change can affect; the full run tests everything; the coverage gate only goes up; the certificate names the commit that was proven.</p></article>
-      <article class="card"><span class="tag">Dashboard</span><h3>Tests and the board</h3><p>What the last runs proved, the coverage per suite, and the backlog board, on one local server. It never runs a test.</p></article>
+      <article class="card"><span class="tag">Dashboard</span><h3>Tests, the board, the code</h3><p>What the last runs proved, the coverage per suite, the backlog board, and the code's complexity and architecture, on one local server. It never runs a test.</p></article>
       <article class="card"><span class="tag">UX suite</span><h3>People who are not us</h3><p>Fictional users walk your running product on a laptop and a phone, debate it, and a moderator turns it into advice. An approved design becomes a backlog item.</p></article>
       <article class="card"><span class="tag">Deploy</span><h3>Helm and Terraform</h3><p>A chart for a backend, a frontend and PostgreSQL with a nightly backup, behind Traefik: non-root, read-only, with NetworkPolicies. Terraform for the cluster side.</p></article>
       <article class="card"><span class="tag">Template</span><h3>The agreement and the backlog</h3><p>How your product is built, tested, released and run, read first in every Claude session, with a backlog in plain Markdown next to the code.</p></article>
+    </div>
+  </section>
+
+  <section id="readable" class="block">
+    <p class="eyebrow">Readable code, enforced</p>
+    <h2>Code an agent can still change next month, held by the tools.</h2>
+    <div class="rules">
+      <div class="card rule"><h3>Limits in the lint</h3><p>Complexity 15, 60 lines, nesting 4, six parameters, 500 lines a file: ruff, ESLint and stylelint hold them, and each rule proves itself on a planted knot every run.</p></div>
+      <div class="card rule"><h3>Judged per function</h3><p>A new function meets the limits; an old one a change touches gets simpler. What a project had is held, so upgrading never blocks. A clean part stays clean.</p></div>
+      <div class="card rule"><h3>Right the first time</h3><p>Before an agent picks up work it gets the practices: the shape first, small tested units. A function that grew is sent back before you see it.</p></div>
+      <div class="card rule"><h3>Debt becomes work</h3><p>The <code>complexity</code> tool turns the old knots into an epic, features and items, the ones users feel first, with deadlines that only come sooner.</p></div>
     </div>
   </section>
 
