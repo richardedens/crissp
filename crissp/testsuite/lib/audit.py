@@ -401,15 +401,6 @@ def local_images(root: Path, conf: dict, run, problems: list) -> dict[str, dict]
     return out
 
 
-def scan_images(root: Path, conf: dict, run, problems: list, scan, roles: dict, trivy: list[str]) -> list[dict]:
-    """trivy image on every image, each named by its role and, for a local copy, its build date (F-163, F-164)."""
-    local = local_images(root, conf, run, problems) if roles else {}
-    for image, role in roles.items():
-        target = image_target(image, role, local.get(image))
-        scan(f"trivy image {image}", [*trivy, "--format", "json", image], root, from_trivy, target)
-    return [{"image": i, "role": r, **local.get(i, {})} for i, r in roles.items()]
-
-
 def image_target(image: str, role: str, local: dict | None) -> str:
     """How a finding names its image: build stage or not, and when it is this machine's copy, from when."""
     notes = ["build stage, never ships"] if role == "build" else []
@@ -426,50 +417,47 @@ def own_images(root: Path, conf: dict) -> list[str]:
     return sorted(f"{repo}:{part}-{version}" for repo, version in found for part in own.get("parts", []))
 
 
-def _scanner(run, findings: list, problems: list, scanned: list):
-    """scan(label, argv, cwd, parse, target): run one scanner, its JSON parsed into findings, or a problem."""
+def _scanner(run, found: Found):
+    """scan(label, argv, cwd, parse, *, target): run one scanner, its JSON parsed into found's findings, or a
+    problem."""
 
-    def scan(label: str, argv: list[str], cwd: Path, parse, target: str) -> None:
+    def scan(label: str, argv: list[str], cwd: Path, parse, *, target: str) -> None:
         code, out, err = run(argv, cwd)
         try:
             data = json.loads(out)
         except ValueError:
-            problems.append(f"{label} could not run (exit {code}): {(err or out).strip()[-300:]}")
+            found.problems.append(f"{label} could not run (exit {code}): {(err or out).strip()[-300:]}")
             return
-        findings.extend(parse(data, target))
-        scanned.append(label)
+        found.findings.extend(parse(data, target))
+        found.scanned.append(label)
 
     return scan
 
 
-def _report(
-    kind: str, on: datetime.date, scanned: list, problems: list, findings: list, accepted: dict, **more
-) -> dict:
-    findings, invalid = apply_accepted(findings, accepted, on)
+def _report(kind: str, found: Found, on: datetime.date, accepted: dict, **more) -> dict:
+    """A scan's report: what it scanned and found, the accepted risks applied on that day, and what blocks."""
+    findings, invalid = apply_accepted(found.findings, accepted, on)
     return {
         "kind": kind,
         "date": on.isoformat(),
-        "scanned": scanned,
+        "scanned": found.scanned,
         "not_scanned": [],
-        "absent": [],
+        "absent": found.absent,
         **more,
-        "problems": problems + invalid,
+        "problems": found.problems + invalid,
         "findings": findings,
         "blocking": [f for f in findings if f["blocks"]],
     }
 
 
-class Audit:
+class Audit(Found):
     """One audit run: where it runs, how it runs a scanner, its configuration, and what it found so far."""
 
     def __init__(self, root: Path, run, conf: dict) -> None:
+        super().__init__()
         self.root, self.run, self.conf = root, run, conf
         self.skip = conf.get("missing") == "skip"
-        self.findings: list[dict] = []
-        self.problems: list[str] = []
-        self.scanned: list[str] = []
-        self.absent: list[str] = []
-        self.scan = _scanner(run, self.findings, self.problems, self.scanned)
+        self.scan = _scanner(run, self)
 
     def missing(self, place: str, problem: str) -> None:
         """A place the audit names that is not there: listed as absent (missing: skip), or a problem."""
@@ -478,11 +466,11 @@ class Audit:
         else:
             self.problems.append(problem)
 
-    def there(self, label: str, path: str) -> bool:
-        """A place the audit names: there, or said missing."""
+    def there(self, label: str, path: str, said: str = "") -> bool:
+        """A place the audit names: there, or said missing (said: how, else "<label>: <path> is not there")."""
         if (self.root / path).exists():
             return True
-        self.missing(path, f"{label}: {path} is not there")
+        self.missing(path, said or f"{label}: {path} is not there")
         return False
 
 
@@ -525,7 +513,9 @@ def audit_requirements(audit: Audit, req: str, python: str) -> None:
                 f"pip-audit {req}: could not resolve the requirements (exit {code}): {err.strip()[-300:]}"
             )
             return
-        audit.scan(f"pip-audit {req}", pip_audit_argv(resolved), audit.root, from_pip_audit, str(Path(req).parent))
+        audit.scan(
+            f"pip-audit {req}", pip_audit_argv(resolved), audit.root, from_pip_audit, target=str(Path(req).parent)
+        )
 
 
 def audit_pip(audit: Audit) -> None:
@@ -539,7 +529,7 @@ def audit_npm(audit: Audit) -> None:
     """npm audit in every app the configuration names, on its package-lock.json."""
     for app in audit.conf.get("npm", []):
         if (audit.root / app / "package-lock.json").is_file():
-            audit.scan(f"npm audit {app}", ["npm", "audit", "--json"], audit.root / app, from_npm_audit, app)
+            audit.scan(f"npm audit {app}", ["npm", "audit", "--json"], audit.root / app, from_npm_audit, target=app)
         else:
             audit.missing(f"{app}/package-lock.json", f"npm audit {app}: no package-lock.json to audit")
 
@@ -573,14 +563,23 @@ def audit_trivy(audit: Audit, roles: dict[str, str]) -> list[dict]:
         return []
     for app in fs:
         argv = [trivy, "fs", "--quiet", "--scanners", "vuln", *UNBUILT_TRIVY, "--format", "json", app]
-        audit.scan(f"trivy fs {app}", argv, root, from_trivy, app)
+        audit.scan(f"trivy fs {app}", argv, root, from_trivy, target=app)
     for target in configs:
         argv = [trivy, "config", "--quiet", "--format", "json", target]
-        audit.scan(f"trivy config {target}", argv, root, from_trivy, target)
-    return scan_images(root, audit.conf, audit.run, audit.problems, audit.scan, roles, [trivy, "image", "--quiet"])
+        audit.scan(f"trivy config {target}", argv, root, from_trivy, target=target)
+    return scan_images(audit, roles, [trivy, "image", "--quiet"])
 
 
-def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> dict:
+def scan_images(audit: Audit, roles: dict, trivy: list[str]) -> list[dict]:
+    """trivy image on every image, each named by its role and, for a local copy, its build date (F-163, F-164)."""
+    local = local_images(audit.root, audit.conf, audit.run, audit.problems)
+    for image, role in roles.items():
+        target = image_target(image, role, local.get(image))
+        audit.scan(f"trivy image {image}", [*trivy, "--format", "json", image], audit.root, from_trivy, target=target)
+    return [{"image": i, "role": r, **local.get(i, {})} for i, r in roles.items()]
+
+
+def run_all(root: Path, run, on: datetime.date, *, accepted: dict, conf: dict) -> dict:
     """Every scan the project's audit configuration names (suites.json, audit), and what they found."""
     audit = Audit(root, run, conf)
     audit_pip(audit)
@@ -590,17 +589,7 @@ def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> d
     audit.problems += rule_problems(root, conf, list(roles))
     if not audit.skip and not any(conf.get(k) for k in AUDITED):
         audit.problems.append("nothing to audit: name what to scan in crissp/testsuite/suites.json (audit)")
-    return _report(
-        "audit",
-        on,
-        audit.scanned,
-        audit.problems,
-        audit.findings,
-        accepted,
-        not_scanned=own_images(root, conf),
-        absent=audit.absent,
-        images=found,
-    )
+    return _report("audit", audit, on, accepted, not_scanned=own_images(root, conf), images=found)
 
 
 def project_python(root: Path, conf: dict) -> str:
@@ -656,39 +645,38 @@ def from_gitleaks(data: list, target: str) -> list[dict]:
     return out
 
 
+def gitleaks_argv(gitleaks: str, history: bool) -> list[str]:
+    """gitleaks over the git history (or the files), redacted, its JSON report on stdout, never failing on a find."""
+    return [
+        gitleaks,
+        "git" if history else "dir",
+        "--no-banner",
+        "--redact",
+        "--report-format",
+        "json",
+        "--report-path",
+        "-",
+        "--exit-code",
+        "0",
+        "--log-level",
+        "warn",
+        ".",
+    ]
+
+
 def secrets_all(root: Path, run, on: datetime.date, accepted: dict) -> dict:
     """The pinned gitleaks over the git history (over the files when there is no git). The project's own gitleaks
     configuration counts as gitleaks reads it: .gitleaks.toml, .gitleaksignore, gitleaks:allow."""
-    findings, problems, scanned = [], [], []
-    scan = _scanner(run, findings, problems, scanned)
+    found = Found()
     try:
         gitleaks = binary("gitleaks")
     except tools.ToolError as e:
-        problems.append(f"gitleaks: {e}")
-    else:
-        history = (root / ".git").exists()
-        scan(
-            "gitleaks git history" if history else "gitleaks files",
-            [
-                gitleaks,
-                "git" if history else "dir",
-                "--no-banner",
-                "--redact",
-                "--report-format",
-                "json",
-                "--report-path",
-                "-",
-                "--exit-code",
-                "0",
-                "--log-level",
-                "warn",
-                ".",
-            ],
-            root,
-            from_gitleaks,
-            "git history" if history else "files",
-        )
-    return _report("secrets", on, scanned, problems, findings, accepted)
+        found.problems.append(f"gitleaks: {e}")
+        return _report("secrets", found, on, accepted)
+    history = (root / ".git").exists()
+    label, target = ("gitleaks git history", "git history") if history else ("gitleaks files", "files")
+    _scanner(run, found)(label, gitleaks_argv(gitleaks, history), root, from_gitleaks, target=target)
+    return _report("secrets", found, on, accepted)
 
 
 ZAP = "ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af"
@@ -973,7 +961,7 @@ def dast_all(root: Path, run, on: datetime.date, *, accepted: dict, conf: dict, 
         _scans(zap, dast, probes.post or post_json, found)
     if started:
         _take_down(stack, found)
-    return {**_report("dast", on, found.scanned, found.problems, found.findings, accepted), "absent": found.absent}
+    return _report("dast", found, on, accepted)
 
 
 def npm_licences(audit: Audit) -> list[dict]:
@@ -1028,11 +1016,8 @@ def licenses_all(root: Path, run, on: datetime.date, *, accepted: dict, conf: di
     audit = Audit(root, run, conf)
     components = npm_licences(audit) + pip_licences(audit, lookup)
     policy = conf.get("licenses") or {}
-    report = {
-        **_report("licenses", on, audit.scanned, audit.problems, licence_findings(components, policy), accepted),
-        "absent": audit.absent,
-        "components": len(components),
-    }
+    audit.findings += licence_findings(components, policy)
+    report = _report("licenses", audit, on, accepted, components=len(components))
     version = (root / "VERSION").read_text().strip() if (root / "VERSION").is_file() else ""
     return report, sbom(components, policy.get("product") or root.resolve().name, version, on)
 
@@ -1062,26 +1047,16 @@ def semgrep(*args: str) -> list[str]:
     return ["uv", "run", "--quiet", "--no-project", "--with", SEMGREP, "semgrep", *args]
 
 
-def sast_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> dict:
-    """The pinned Semgrep, offline, with crissp's rules and the project's own (audit.sast_rules), on the code the
-    project names (audit.sast). The project's .semgrepignore counts; without one, Semgrep's defaults apply."""
-    findings, problems, scanned, absent = [], [], [], []
-    skip = conf.get("missing") == "skip"
-    paths, own = [], []
-    for path in conf.get("sast", []):
-        if (root / path).exists():
-            paths.append(path)
-        elif skip:
-            absent.append(path)
-        else:
-            problems.append(f"semgrep: {path} is not there")
-    for rules in conf.get("sast_rules", []):
-        if (root / rules).exists():
-            own.append(rules)
-        elif skip:
-            absent.append(rules)
-        else:
-            problems.append(f"semgrep: no rules at {rules}")
+def semgrep_scan(own: list[str], paths: list[str]) -> list[str]:
+    """Semgrep on the paths with crissp's rules and the project's own, offline, never in a build folder."""
+    configs = [x for rules in (str(RULES), *own) for x in ("--config", rules)]
+    return semgrep(
+        "scan", *configs, *UNBUILT_SEMGREP, "--json", "--metrics", "off", "--disable-version-check", "--quiet", *paths
+    )
+
+
+def semgrep_reader(problems: list[str]):
+    """parse(data, target): Semgrep's findings, and each of its errors as a problem."""
 
     def parse(data: dict, target: str) -> list[dict]:
         problems.extend(
@@ -1091,28 +1066,21 @@ def sast_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> 
         )
         return from_semgrep(data, target)
 
+    return parse
+
+
+def sast_all(root: Path, run, on: datetime.date, *, accepted: dict, conf: dict) -> dict:
+    """The pinned Semgrep, offline, with crissp's rules and the project's own (audit.sast_rules), on the code the
+    project names (audit.sast). The project's .semgrepignore counts; without one, Semgrep's defaults apply."""
+    audit = Audit(root, run, conf)
+    paths = [p for p in conf.get("sast", []) if audit.there("semgrep", p)]
+    own = [r for r in conf.get("sast_rules", []) if audit.there("semgrep", r, f"semgrep: no rules at {r}")]
     if paths:
-        configs = [x for rules in (str(RULES), *own) for x in ("--config", rules)]
-        _scanner(run, findings, problems, scanned)(
-            f"semgrep {' '.join(paths)}",
-            semgrep(
-                "scan",
-                *configs,
-                *UNBUILT_SEMGREP,
-                "--json",
-                "--metrics",
-                "off",
-                "--disable-version-check",
-                "--quiet",
-                *paths,
-            ),
-            root,
-            parse,
-            "code",
-        )
-    elif not conf.get("sast") and not skip:
-        problems.append("nothing to scan: name the code in crissp/testsuite/suites.json (audit, sast)")
-    return _report("sast", on, scanned, problems, findings, accepted, absent=absent)
+        label = f"semgrep {' '.join(paths)}"
+        audit.scan(label, semgrep_scan(own, paths), root, semgrep_reader(audit.problems), target="code")
+    elif not conf.get("sast") and not audit.skip:
+        audit.problems.append("nothing to scan: name the code in crissp/testsuite/suites.json (audit, sast)")
+    return _report("sast", audit, on, accepted)
 
 
 def rules_test(root: Path, run) -> tuple[int, str]:
@@ -1123,7 +1091,7 @@ def rules_test(root: Path, run) -> tuple[int, str]:
 
 def scan_audit(root: Path, conf: dict, accepted: dict) -> tuple[dict, dict]:
     """audit.py run: the CVE audit; no other file."""
-    return run_all(root, runner, today(), accepted, conf), {}
+    return run_all(root, runner, today(), accepted=accepted, conf=conf), {}
 
 
 def scan_secrets(root: Path, _conf: dict, accepted: dict) -> tuple[dict, dict]:
@@ -1133,7 +1101,7 @@ def scan_secrets(root: Path, _conf: dict, accepted: dict) -> tuple[dict, dict]:
 
 def scan_sast(root: Path, conf: dict, accepted: dict) -> tuple[dict, dict]:
     """audit.py sast: Semgrep on the code; no other file."""
-    return sast_all(root, runner, today(), accepted, conf), {}
+    return sast_all(root, runner, today(), accepted=accepted, conf=conf), {}
 
 
 def scan_dast(root: Path, conf: dict, accepted: dict) -> tuple[dict, dict]:

@@ -712,7 +712,9 @@ def test_a_build_stage_image_is_labelled_apart_from_the_runtime_ones(tmp_path):
         ]
     }
     runner = Runner({**CLEAN, "json node:22-alpine": (0, trivy)})
-    report = audit.run_all(tmp_path, runner, TODAY, {"accepted": []}, {"dockerfiles": ["app/frontend/Dockerfile"]})
+    report = audit.run_all(
+        tmp_path, runner, TODAY, accepted={"accepted": []}, conf={"dockerfiles": ["app/frontend/Dockerfile"]}
+    )
     assert report["blocking"][0]["target"] == "image node:22-alpine (build stage, never ships)"  # it still counts
     assert {"image": "node:22-alpine", "role": "build"} in report["images"]
     assert "note     build stage only, never ships: node:22-alpine (its CVEs still count)" in audit.render(report)
@@ -753,7 +755,7 @@ def test_a_local_image_is_labelled_with_its_build_date_and_how_to_scan_it_fresh(
             "inspect --format {{.Created}} redis": (0, "2026-11-02T08:00:00.1Z\n"),
         }
     )
-    report = audit.run_all(tmp_path, runner, TODAY, {"accepted": []}, conf)
+    report = audit.run_all(tmp_path, runner, TODAY, accepted={"accepted": []}, conf=conf)
     assert report["images"] == [
         {"image": "redis:8", "role": "runtime", "built": "2026-11-02", "compose": None, "service": None},
         {
@@ -784,8 +786,8 @@ def test_build_images_builds_a_compose_files_own_images_fresh_first(tmp_path):
         tmp_path,
         runner,
         TODAY,
-        {"accepted": []},
-        {"images": ["docker-compose.yml"], "build_images": True, "image_policy": CONF["image_policy"]},
+        accepted={"accepted": []},
+        conf={"images": ["docker-compose.yml"], "build_images": True, "image_policy": CONF["image_policy"]},
     )
     calls = [" ".join(a) for a, _ in runner.calls]
     assert calls.index("docker compose -f docker-compose.yml build db") < next(
@@ -796,8 +798,8 @@ def test_build_images_builds_a_compose_files_own_images_fresh_first(tmp_path):
         tmp_path,
         failed,
         TODAY,
-        {"accepted": []},
-        {"images": ["docker-compose.yml"], "build_images": True, "image_policy": CONF["image_policy"]},
+        accepted={"accepted": []},
+        conf={"images": ["docker-compose.yml"], "build_images": True, "image_policy": CONF["image_policy"]},
     )
     assert report["problems"] == ["docker compose -f docker-compose.yml build: could not build (exit 1): stderr text"]
 
