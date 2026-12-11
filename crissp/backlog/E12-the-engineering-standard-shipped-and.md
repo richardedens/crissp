@@ -70,7 +70,7 @@ Done when  A new function with complexity 11 is refused; an old one at 12 is hel
 Tests      test_limits.py, test_ruff_limits.py, test_hook.py, the planted knots (lint/planted.py)
 Depends    E12-F1-01
 
-### E12-F1-05 · The standard ships with crissp and lands in every project                [todo] [S]
+### E12-F1-05 · The standard ships with crissp and lands in every project                [review] [S]
 Why        D-08: crissp ships the standard to every project.
 What       The wheel carries crissp/standards; crissp init lays it down in a new project and crissp repair --yes puts it
            back or brings a newer one, like CRISSP.md; the package test proves it is in the wheel and in a fresh
