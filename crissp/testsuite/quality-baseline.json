@@ -1,15 +1,8 @@
 {
  "complex": {},
- "cognitive": {
-  "crissp/testsuite/lib/audit.py::built_here": 18,
-  "crissp/testsuite/lib/audit.py::image_roles": 19,
-  "crissp/testsuite/lib/audit.py::licenses_all": 22,
-  "crissp/testsuite/lib/audit.py::local_images": 16,
-  "crissp/testsuite/lib/audit.py::main": 16,
-  "crissp/testsuite/lib/check.py::everything": 17
- },
+ "cognitive": {},
  "long_files": {
-  "crissp/testsuite/lib/audit.py": 1061,
+  "crissp/testsuite/lib/audit.py": 936,
   "crissp/testsuite/lib/guards.py": 759,
   "crissp/testsuite/lib/repair.py": 751,
   "crissp/testsuite/lib/sessionview.py": 509

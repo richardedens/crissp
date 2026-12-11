@@ -128,18 +128,17 @@ def verify(
     trust: bytes | None,
     files: list[tuple[str, bytes | None]],
     why: str,
-    by: str,
-    via: str,
-    answer: str,
+    *,
+    signer: dict,
     now: datetime.datetime,
 ) -> datetime.datetime:
     """When the product owner said yes, if the signed answer approves exactly these files' contents now, for this
-    reason, by this person, via this platform; else RefusedError, with why."""
+    reason, by this person, via this platform; else RefusedError, with why. signer: by, via and the signed answer."""
     if any(rel == APPROVERS for rel, _ in files):
         raise RefusedError(
             f"{APPROVERS} is approved only by the product owner in their own question or at their terminal, never "
             "with a signed answer."
         )
-    payload = _signed_payload(trust, via, answer)
-    _same_question(payload, files, why, by=by, via=via)
+    payload = _signed_payload(trust, signer["via"], signer["answer"])
+    _same_question(payload, files, why, by=signer["by"], via=signer["via"])
     return _when(payload["at"], now)

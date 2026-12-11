@@ -565,15 +565,7 @@ def platform_yes(request: Request, yes: Yes) -> list[dict] | None:
                 f"{APPROVERS} as committed is not approved by the product owner: no approver is trusted yet."
             )
         current = (yes.now or (lambda: datetime.datetime.now(datetime.UTC)))()
-        at = approvers.verify(
-            trust,
-            request.contents,
-            request.why,
-            platform["by"],
-            platform["via"],
-            platform["answer"],
-            current.astimezone(),
-        )
+        at = approvers.verify(trust, request.contents, request.why, signer=platform, now=current.astimezone())
     except approvers.RefusedError as e:
         print(f"Not approved: {e}", file=request.out)
         return None
