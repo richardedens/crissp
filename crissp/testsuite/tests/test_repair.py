@@ -4,6 +4,7 @@ in place only with --yes; it never deletes, never overwrites, never touches the 
 import json
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "crissp" / "testsuite" / "lib"))
 import repair
+import repair_agents
 import repair_git
 import repair_kit
 
@@ -588,7 +590,7 @@ def test_a_vibe_config_that_does_not_name_the_folder_is_written_anew(tmp_path):
     fix = next(r for r in repair.find(root, "9.9.9") if r.key == "vibe")
     assert "does not name this folder" in fix.what
     fix.do()
-    server = repair.tomllib.loads((root / ".vibe/config.toml").read_text())["mcp_servers"][0]
+    server = tomllib.loads((root / ".vibe/config.toml").read_text())["mcp_servers"][0]
     assert server["cwd"] == str(root) and server["env"] == {
         "CRISSP_ROOT": str(root),
         "PATH": repair.vibe.steady(repair.os.environ["PATH"]),
@@ -629,7 +631,7 @@ def test_the_frameworks_own_checkout_gets_a_vibe_config_for_its_own_server(tmp_p
     write(tmp_path / "eng/crissp/tool/server.py", "")
     fix = next(r for r in repair.find(tmp_path / "eng") if r.key == "vibe")
     fix.do()
-    server = repair.tomllib.loads((tmp_path / "eng/.vibe/config.toml").read_text())["mcp_servers"][0]
+    server = tomllib.loads((tmp_path / "eng/.vibe/config.toml").read_text())["mcp_servers"][0]
     assert server["command"] == sys.executable
     assert server["args"] == ["-I", str(tmp_path / "eng/crissp/tool/server.py")]
     assert not any("vibe" in n for n in repair.needs(tmp_path / "eng"))
@@ -797,11 +799,11 @@ def test_a_pin_that_moves_says_to_restart_the_open_sessions(tmp_path, capsys):
 
 
 def test_a_pin_moves_up_only(tmp_path):
-    assert repair.up("crissp==0.2.2", "0.2.3") and repair.up("crissp==oops", "0.2.3")
-    assert not repair.up("crissp==0.2.3", "0.2.3") and not repair.up("crissp==0.2.4", "0.2.3")
-    assert not repair.up("crissp==0.2.2", "0+unknown")
-    assert repair.newest("0.2.3", "0.2.2") == "0.2.3" and repair.newest("0.1.9", "0.2.2") == "0.2.2"
-    assert repair.newest(None, "0.2.2") == "0.2.2" and repair.newest("0.2.3", None) == "0.2.3"
+    assert repair_agents.up("crissp==0.2.2", "0.2.3") and repair_agents.up("crissp==oops", "0.2.3")
+    assert not repair_agents.up("crissp==0.2.3", "0.2.3") and not repair_agents.up("crissp==0.2.4", "0.2.3")
+    assert not repair_agents.up("crissp==0.2.2", "0+unknown")
+    assert repair_agents.newest("0.2.3", "0.2.2") == "0.2.3" and repair_agents.newest("0.1.9", "0.2.2") == "0.2.2"
+    assert repair_agents.newest(None, "0.2.2") == "0.2.2" and repair_agents.newest("0.2.3", None) == "0.2.3"
 
 
 def test_a_crissp_file_changed_by_hand_is_crissps_own_again(tmp_path, monkeypatch):
