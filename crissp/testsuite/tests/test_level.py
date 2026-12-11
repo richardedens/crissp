@@ -210,6 +210,19 @@ def test_scans_of_the_projects_own_are_said_with_the_one_to_keep(tmp_path, capsy
     assert lines[1].startswith("gitleaks on the files (.github/workflows/ci.yml, scripts/scan.sh)")
     assert lines[2].startswith("gitleaks on the history (.gitlab-ci.yml) and crissp's secrets step")
     assert lines[3].startswith("Grype (.github/workflows/ci.yml) and crissp's audit step")
+    # E11-F8-02: each advice in full, pinned before overlaps became a table
+    assert [line.split(") ", 1)[1] for line in lines] == [
+        "and crissp's backend-lint run the same checks: ruff's S rules are bandit's. Recommended: keep ruff S (one "
+        "tool and one configuration, much faster) and drop bandit",
+        "and crissp's secrets step: the step scans the whole git history, which also finds a secret committed once "
+        "and deleted later. Recommended: keep the secrets step and drop the scan of the files (a pre-commit "
+        "`gitleaks git --staged` can stay: it stops a secret before it lands)",
+        "and crissp's secrets step scan the same commits. Recommended: keep one; crissp's is pinned and reads your "
+        ".gitleaks.toml and .gitleaksignore",
+        "and crissp's audit step scan the same images (trivy). Recommended: keep trivy (pinned and checksum-checked, "
+        "and it also checks the Dockerfiles and the chart) and drop Grype; or keep Grype and set audit.images to [] "
+        "in crissp/testsuite/suites.json",
+    ]
     repair.main([], {"CRISSP_ROOT": str(root)})
     assert "  - bandit (.bandit" in capsys.readouterr().out
 

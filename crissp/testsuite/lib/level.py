@@ -141,38 +141,33 @@ HISTORY_SCAN = re.compile(r"gitleaks/gitleaks-action|gitleaks\s+(git\b(?![^\n]*-
 GRYPE = re.compile(r"\bgrype\b|anchore/scan-action")
 
 
+SCANS = (("bandit", BANDIT), ("tree", TREE), ("history", HISTORY_SCAN), ("grype", GRYPE))
+# per scan a project runs again, what crissp's step does of it and the one to keep ({files}: where the project runs it)
+OVERLAP = {
+    "bandit": "bandit ({files}) and crissp's backend-lint run the same checks: ruff's S rules are bandit's. "
+    "Recommended: keep ruff S (one tool and one configuration, much faster) and drop bandit",
+    "tree": "gitleaks on the files ({files}) and crissp's secrets step: the step scans the whole git history, which "
+    "also finds a secret committed once and deleted later. Recommended: keep the secrets step and drop the scan of the "
+    "files (a pre-commit `gitleaks git --staged` can stay: it stops a secret before it lands)",
+    "history": "gitleaks on the history ({files}) and crissp's secrets step scan the same commits. Recommended: keep "
+    "one; crissp's is pinned and reads your .gitleaks.toml and .gitleaksignore",
+    "grype": "Grype ({files}) and crissp's audit step scan the same images (trivy). Recommended: keep trivy (pinned and "
+    "checksum-checked, and it also checks the Dockerfiles and the chart) and drop Grype; or keep Grype and set "
+    "audit.images to [] in crissp/testsuite/suites.json",
+}
+
+
+def scans_in(rel: str, text: str) -> list[str]:
+    """The scans (SCANS) a file where a project runs its tools runs; a .bandit file is bandit's own."""
+    return [name for name, pattern in SCANS if pattern.search(text) or (name == "bandit" and rel.endswith(".bandit"))]
+
+
 def overlaps(root: Path) -> list[str]:
     """What the project's own scans do again of what crissp's steps do, with the one to keep."""
-    hits: dict[str, list[str]] = {"bandit": [], "tree": [], "history": [], "grype": []}
+    hits: dict[str, list[str]] = {name: [] for name, _ in SCANS}
     for rel in tracked(root):
         if rel.startswith("crissp/") or not RUNS.search(rel):
             continue
-        text = text_of(root / rel) or ""
-        for name, pattern in (("bandit", BANDIT), ("tree", TREE), ("history", HISTORY_SCAN), ("grype", GRYPE)):
-            if pattern.search(text) or (name == "bandit" and rel.endswith(".bandit")):
-                hits[name].append(rel)
-    out = []
-    if hits["bandit"]:
-        out.append(
-            f"bandit ({', '.join(hits['bandit'])}) and crissp's backend-lint run the same checks: ruff's S rules are "
-            "bandit's. Recommended: keep ruff S (one tool and one configuration, much faster) and drop bandit"
-        )
-    if hits["tree"]:
-        out.append(
-            f"gitleaks on the files ({', '.join(hits['tree'])}) and crissp's secrets step: the step scans the whole "
-            "git history, which also finds a secret committed once and deleted later. Recommended: keep the secrets "
-            "step and drop the scan of the files (a pre-commit `gitleaks git --staged` can stay: it stops a secret "
-            "before it lands)"
-        )
-    if hits["history"]:
-        out.append(
-            f"gitleaks on the history ({', '.join(hits['history'])}) and crissp's secrets step scan the same "
-            "commits. Recommended: keep one; crissp's is pinned and reads your .gitleaks.toml and .gitleaksignore"
-        )
-    if hits["grype"]:
-        out.append(
-            f"Grype ({', '.join(hits['grype'])}) and crissp's audit step scan the same images (trivy). Recommended: "
-            "keep trivy (pinned and checksum-checked, and it also checks the Dockerfiles and the chart) and drop "
-            "Grype; or keep Grype and set audit.images to [] in crissp/testsuite/suites.json"
-        )
-    return out
+        for name in scans_in(rel, text_of(root / rel) or ""):
+            hits[name].append(rel)
+    return [OVERLAP[name].format(files=", ".join(files)) for name, files in hits.items() if files]
