@@ -65,7 +65,9 @@ def project(tmp_path: Path, trust: str | None = None, approve_trust: bool = True
         (root / approvers.APPROVERS).parent.mkdir(parents=True)
         (root / approvers.APPROVERS).write_text(trust)
         if approve_trust:
-            gatekeep.approve(root, [approvers.APPROVERS], "trust DevOS", ask=lambda q: True, out=io.StringIO())
+            gatekeep.approve(
+                root, [approvers.APPROVERS], "trust DevOS", yes=gatekeep.Yes(ask=lambda q: True), out=io.StringIO()
+            )
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "start")
     (root / "pyproject.toml").write_bytes(GATE)
@@ -87,7 +89,11 @@ def payload(**changes) -> dict:
 def run(root: Path, answer: str, files=("pyproject.toml",), why=WHY, by=BY, via="DevOS") -> tuple[int, str]:
     out = io.StringIO()
     code = gatekeep.approve(
-        root, list(files), why, out=out, now=lambda: NOW, platform={"by": by, "via": via, "answer": answer}
+        root,
+        list(files),
+        why,
+        gatekeep.Yes(now=lambda: NOW, platform={"by": by, "via": via, "answer": answer}),
+        out=out,
     )
     return code, out.getvalue()
 
@@ -293,13 +299,15 @@ def test_the_command_line_takes_the_platforms_flags(tmp_path, monkeypatch):
     monkeypatch.setattr(gatekeep, "approve", lambda root, files, why, **kw: calls.append((files, why, kw)) or 0)
     argv = ["pyproject.toml", "--why", WHY, "--by", BY, "--via", "DevOS", "--answer", "x.y"]
     assert gatekeep.main(argv, tmp_path) == 0
-    assert calls == [(["pyproject.toml"], WHY, {"platform": {"by": BY, "via": "DevOS", "answer": "x.y"}})]
+    assert calls == [
+        (["pyproject.toml"], WHY, {"yes": gatekeep.Yes(platform={"by": BY, "via": "DevOS", "answer": "x.y"})})
+    ]
 
 
 def test_some_of_the_platforms_flags_without_the_rest_is_a_usage_error(tmp_path):
     root = project(tmp_path, trust_file(DEVOS))
     out = io.StringIO()
-    assert gatekeep.approve(root, ["pyproject.toml"], WHY, out=out, platform={"via": "DevOS"}) == 2
+    assert gatekeep.approve(root, ["pyproject.toml"], WHY, gatekeep.Yes(platform={"via": "DevOS"}), out=out) == 2
     assert "--by" in out.getvalue() and gatekeep.approvals(root) == approvals_of(root, approvers.APPROVERS)
     assert gatekeep.main(["pyproject.toml", "--why", WHY, "--via", "DevOS"], root) == 2
 
@@ -310,6 +318,8 @@ def test_without_a_clock_given_it_checks_against_now(tmp_path):
     out = io.StringIO()
     answer = answer_of(DEVOS, payload(at=at))
     assert (
-        gatekeep.approve(root, ["pyproject.toml"], WHY, out=out, platform={"by": BY, "via": "DevOS", "answer": answer})
+        gatekeep.approve(
+            root, ["pyproject.toml"], WHY, gatekeep.Yes(platform={"by": BY, "via": "DevOS", "answer": answer}), out=out
+        )
         == 0
     )

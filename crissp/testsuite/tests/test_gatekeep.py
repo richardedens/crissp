@@ -74,7 +74,11 @@ def test_a_loosened_lint_setting_stops_until_the_product_owner_approves_it(tmp_p
     assert "An agent: undo it" in said[-1] and "crissp approve app/backend/pyproject.toml --why" in said[-1]
     assert (
         gatekeep.approve(
-            root, ["app/backend/pyproject.toml"], "tests may assert", ask=lambda q: True, out=io.StringIO()
+            root,
+            ["app/backend/pyproject.toml"],
+            "tests may assert",
+            yes=gatekeep.Yes(ask=lambda q: True),
+            out=io.StringIO(),
         )
         == 0
     )
@@ -206,7 +210,12 @@ def test_a_removed_gate_file_and_its_approval(tmp_path):
     (root / ".semgrepignore").unlink()
     git(root, "add", "-A")
     assert gatekeep.check(root, gatekeep.staged(root))[0] == ".semgrepignore removed (the code scan (Semgrep))"
-    assert gatekeep.approve(root, [".semgrepignore"], "no longer needed", ask=lambda q: True, out=io.StringIO()) == 0
+    assert (
+        gatekeep.approve(
+            root, [".semgrepignore"], "no longer needed", yes=gatekeep.Yes(ask=lambda q: True), out=io.StringIO()
+        )
+        == 0
+    )
     assert gatekeep.check(root, gatekeep.staged(root)) == []
 
 
@@ -232,12 +241,18 @@ def test_approve_needs_the_owners_yes_and_a_reason(tmp_path):
     assert gatekeep.approve(root, ["pyproject.toml"], "  ", out=io.StringIO()) == 2
     assert gatekeep.approve(root, ["/etc/passwd"], "why", out=io.StringIO()) == 2
     out = io.StringIO()
-    assert gatekeep.approve(root, ["pyproject.toml"], "why", ask=lambda q: False, out=out) == 1
+    assert gatekeep.approve(root, ["pyproject.toml"], "why", yes=gatekeep.Yes(ask=lambda q: False), out=out) == 1
     assert "Not approved yet" in out.getvalue() and gatekeep.approvals(root) == []
     asked = []
     at = lambda: datetime.datetime(2026, 11, 28, 16, 0, tzinfo=datetime.UTC)  # noqa: E731
     assert (
-        gatekeep.approve(root, ["pyproject.toml"], "ruff 0.17", ask=lambda q: asked.append(q) or True, now=at, out=out)
+        gatekeep.approve(
+            root,
+            ["pyproject.toml"],
+            "ruff 0.17",
+            yes=gatekeep.Yes(ask=lambda q: asked.append(q) or True, now=at),
+            out=out,
+        )
         == 0
     )
     assert "pyproject.toml (its content now)" in asked[0] and "Why: ruff 0.17" in asked[0]
@@ -250,7 +265,10 @@ def test_approve_needs_the_owners_yes_and_a_reason(tmp_path):
         "at": "2026-11-28T16:00:00+00:00",
         "via": "terminal",
     }
-    assert gatekeep.approve(root, ["pyproject.toml"], "again", ask=lambda q: True, out=io.StringIO()) == 0
+    assert (
+        gatekeep.approve(root, ["pyproject.toml"], "again", yes=gatekeep.Yes(ask=lambda q: True), out=io.StringIO())
+        == 0
+    )
     assert [a["why"] for a in gatekeep.approvals(root)] == ["again"]  # one per file: the newest
 
 
@@ -302,7 +320,7 @@ def test_the_owners_approve_in_their_agents_own_question_is_the_yes(tmp_path, mo
     )
     out = io.StringIO()
     never = lambda q: pytest.fail("the terminal is not asked")  # noqa: E731
-    assert gatekeep.approve(root, ["pyproject.toml"], " ruff 0.17 ", ask=never, out=out) == 0
+    assert gatekeep.approve(root, ["pyproject.toml"], " ruff 0.17 ", yes=gatekeep.Yes(ask=never), out=out) == 0
     assert seen == [(root, [("pyproject.toml", b"[tool.ruff]\n")], "ruff 0.17")]
     (entry,) = gatekeep.approvals(root)
     assert entry["via"] == "Mistral Vibe" and entry["why"] == "ruff 0.17"
@@ -313,7 +331,7 @@ def test_not_asked_yet_says_the_one_question_to_ask(tmp_path):
     root = repo(tmp_path)
     write(root / "pyproject.toml", "[tool.ruff]\n")
     out = io.StringIO()
-    assert gatekeep.approve(root, ["pyproject.toml"], "ruff 0.17", ask=lambda q: False, out=out) == 1
+    assert gatekeep.approve(root, ["pyproject.toml"], "ruff 0.17", yes=gatekeep.Yes(ask=lambda q: False), out=out) == 1
     said = out.getvalue()
     question = gatekeep.asked.question([("pyproject.toml", b"[tool.ruff]\n")], "ruff 0.17")
     assert question in said and "AskUserQuestion" in said and "ask_user_question" in said
@@ -398,7 +416,12 @@ def test_what_crissp_init_and_repair_write_into_the_gates_is_crissps_own(tmp_pat
         "app/backend/pyproject.toml changed (ruff, pytest and coverage settings)",
         "crissp/testsuite/suites.json changed (every step crissp runs)",
     ]
-    assert gatekeep.approve(root, ["crissp/testsuite/suites.json"], "ok", ask=lambda q: True, out=io.StringIO()) == 0
+    assert (
+        gatekeep.approve(
+            root, ["crissp/testsuite/suites.json"], "ok", yes=gatekeep.Yes(ask=lambda q: True), out=io.StringIO()
+        )
+        == 0
+    )
     before = gatekeep.gate_files(root)
     write(root / "crissp/testsuite/suites.json", "{}\n")
     assert gatekeep.vouch(root, before, "crissp repair") == ["crissp/testsuite/suites.json"]  # was approved

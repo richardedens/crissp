@@ -158,7 +158,7 @@ def approve_with_no_owners_answer(root):
         root,
     )
     out = io.StringIO()
-    code = gatekeep.approve(root, ["app/backend/pyproject.toml"], "ok", ask=lambda q: False, out=out)
+    code = gatekeep.approve(root, ["app/backend/pyproject.toml"], "ok", yes=gatekeep.Yes(ask=lambda q: False), out=out)
     return f"guard: {edit} / approve: {code} " + out.getvalue().splitlines()[0]
 
 
