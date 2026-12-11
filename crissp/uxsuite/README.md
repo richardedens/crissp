@@ -130,10 +130,11 @@ the previous or next item, and `s` sends the verdict up: to the advice's screen,
 | `ux_shoot.py` | the walks in a real browser: the plan, and the run under uv |
 | `ux_discovery.py` | discovery: the screens a round reads, and an approved need as a design request |
 | `ux_map.py` | the map: the crawl (under uv, like a shoot), the E2E tests' screenshots and the walks, merged by screen |
-| `ux_team.py` | rounds and designs: the runs, their prompts, the places and the queue |
+| `ux_team.py` | rounds and designs: the runs, the places and the queue |
+| `ux_prompts.py` | what the team is told: the prompts of a round, a design and a discovery round |
 | `ux_verdicts.py`, `ux_backlog.py` | the product owner's verdicts, and an approved design as a PBI |
 | `api.py` | the suite under `/ux` in the framework's server (`crissp/testsuite/lib/serve.py`) |
 | `cli.py` | what `crissp/ux.sh` calls |
-| `web/` | the page (`index.html`, `ux.css`, and its scripts: `ux-core.js` and `ux-parts.js` shared, one `ux-<tab>.js` per tab, `ux-actions.js` and `ux-verdict.js` for the clicks, `ux.js` starts it); the look is `crissp/look/` |
+| `web/` | the page (`index.html`, `ux.css`, and its scripts: `ux-core.js` and `ux-parts.js` shared, one `ux-<tab>.js` per tab, `ux-actions.js`, `ux-writes.js` and `ux-verdict.js` for the clicks, `ux.js` starts it); the look is `crissp/look/` |
 | `tests/` | the suite's own tests, run with the framework's tools at 100% lines and branches |
 | `results/` | what the suite makes: `shots/`, `map/`, `discovery/product/d<n>/`, `rounds/<walk>/r<n>/`, `proposals/<walk>/v<n>/`, `queue.jsonl`, `decisions.jsonl` — never in git |
