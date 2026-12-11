@@ -226,6 +226,25 @@ def test_every_recommendation_names_its_measurement():
     assert "Nothing to recommend" in ms.recs_list([])
 
 
+def test_the_growth_of_a_round_trip_is_shared_by_its_tools_and_says_what_to_do():
+    asked = [
+        {"start": 1, "tokens": 1, "trips": [{}], "grew_by": {"Read + Grep": 4_000, "WebFetch": 2_500}},
+        {"start": 1, "tokens": 1, "trips": [{}], "grew_by": {"Read": 1_000}},
+        {"start": 1, "tokens": 1, "trips": [], "grew_by": {"WebFetch": 9_000}},  # no round trip: not counted
+    ]
+    recs = ms.recommendations(asked, {"E1-01": ["review", "done"]}, [{"name": "only"}])
+    assert recs == [
+        (
+            "Let a subagent search and read, and bring back only its conclusion; cut long command output.",
+            "Read added the most to the history: 3 thousand tokens over all requests.",
+        ),
+        (
+            "Write the next way of working down with its start date in crissp/testsuite/ways-of-working.json.",
+            "Only one way of working is recorded: without a second there is nothing to compare.",
+        ),
+    ]
+
+
 def test_the_report_and_the_details_read_in_plain_english(tmp_path, monkeypatch):
     """The pages are the dashboard's own (stylesheet, water, cards, rings), in plain words, with where they come from."""
     repo = tmp_path / "repo"
