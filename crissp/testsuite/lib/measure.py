@@ -245,25 +245,41 @@ def way_of(at: str | None, listed: list[dict]) -> str:
     return next((w["name"] for w in reversed(listed) if (at or "") >= w["since"]), listed[0]["name"])
 
 
+def medians(mine: list[dict]) -> dict:
+    """The middle request of a way of working: its tokens, the history it started with, its round trips (0 without
+    any)."""
+    if not mine:
+        return {"median": 0, "start": 0, "trips": 0}
+    return {
+        "median": statistics.median([q["tokens"] for q in mine]),
+        "start": statistics.median([q["start"] for q in mine]),
+        "trips": statistics.median([len(q["trips"]) for q in mine]),
+    }
+
+
+def asked_in(way: dict, requests: list[dict], listed: list[dict]) -> list[dict]:
+    """The requests with round trips that were asked while this way of working held."""
+    return [q for q in requests if way_of(q["at"], listed) == way["name"] and q["trips"]]
+
+
 def compare(requests: list[dict], items: dict[str, list[str]], costs: dict[str, int], listed: list[dict]) -> list[dict]:
     """Per way of working: what a request costs, how long a history it carries, and how often work is right first time."""
+    verdicts = [first_time_right(s) for s in items.values()]  # items are not dated yet: shown under every way
+    judged = [v for v in verdicts if v is not None]
+    per_item = statistics.median(list(costs.values())) if costs else 0
     out = []
     for w in listed:
-        mine = [q for q in requests if way_of(q["at"], listed) == w["name"] and q["trips"]]
-        verdicts = [first_time_right(s) for s in items.values()]  # items are not dated yet: shown under every way
-        judged = [v for v in verdicts if v is not None]
+        mine = asked_in(w, requests, listed)
         out.append(
             {
                 **w,
                 "requests": len(mine),
                 "tokens": sum(q["tokens"] for q in mine),
-                "median": statistics.median([q["tokens"] for q in mine]) if mine else 0,
-                "start": statistics.median([q["start"] for q in mine]) if mine else 0,
-                "trips": statistics.median([len(q["trips"]) for q in mine]) if mine else 0,
+                **medians(mine),
                 "long": sum(q["start"] > LONG for q in mine),
                 "accepted": len(judged),
                 "right": sum(judged),
-                "per_item": statistics.median(list(costs.values())) if costs else 0,
+                "per_item": per_item,
             }
         )
     return out
