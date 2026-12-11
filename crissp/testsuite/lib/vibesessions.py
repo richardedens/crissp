@@ -74,25 +74,43 @@ def belongs(meta: dict, root: Path) -> bool:
     return False
 
 
+def _place(name: str, args: dict, repo: sv.Repo) -> str:
+    """A read or a change: the file it was about, relative to the repository; the tool's name without one."""
+    where = args.get("path") or args.get("file_path")
+    return (repo.rel(where) or where) if where else name
+
+
+def _command(name: str, args: dict, repo: sv.Repo) -> str:
+    """A run: its command's first line, masked and cut."""
+    return sv.mask((args.get("command", "").splitlines() or [""])[0][:120])
+
+
+def _started(name: str, args: dict, repo: sv.Repo) -> str:
+    return f"started an agent: {args.get('description') or args.get('task', '')[:120]}"
+
+
+def _tools_used(args: dict) -> str:
+    """The tools a run_typescript program calls, per server ("" when it calls none)."""
+    groups: dict[str, list[str]] = {}
+    for space, tool in CALLS.findall(str(args.get("code", ""))):
+        names = groups.setdefault(space.removeprefix("mcp_"), [])
+        if tool not in names:
+            names.append(tool)
+    return "; ".join(f"{space}: {', '.join(names)}" for space, names in groups.items())
+
+
+def _other(name: str, args: dict, repo: sv.Repo) -> str:
+    """Any other tool: its name, or for a run_typescript program the tools it calls."""
+    return (name == "run_typescript" and _tools_used(args)) or name
+
+
+TEXT = {"read": _place, "change": _place, "run": _command, "agent": _started}  # what a step of each kind was about
+
+
 def step(name: str, args: dict, repo: sv.Repo, since: str | None) -> dict:
     """One of Vibe's tool calls as the Activity page shows a step: its kind and what it was about."""
     kind = KIND.get(name, "other")
-    if kind in ("read", "change") and (args.get("path") or args.get("file_path")):
-        where = args.get("path") or args.get("file_path")
-        text = repo.rel(where) or where
-    elif kind == "run":
-        text = sv.mask((args.get("command", "").splitlines() or [""])[0][:120])
-    elif kind == "agent":
-        text = f"started an agent: {args.get('description') or args.get('task', '')[:120]}"
-    elif name == "run_typescript" and (used := CALLS.findall(str(args.get("code", "")))):
-        groups: dict[str, list[str]] = {}
-        for space, tool in used:
-            names = groups.setdefault(space.removeprefix("mcp_"), [])
-            if tool not in names:
-                names.append(tool)
-        text = "; ".join(f"{space}: {', '.join(names)}" for space, names in groups.items())
-    else:
-        text = name
+    text = TEXT.get(kind, _other)(name, args, repo)
     return {"tool": name, "kind": kind, "text": text, "since": since}
 
 
