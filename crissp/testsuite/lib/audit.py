@@ -79,6 +79,7 @@ import guards  # F-171 to F-174: crissp's own files, the one Python, the image p
 import project
 import sources
 import tools
+from audit_finding import Finding  # one finding, as every scanner's is said
 from audit_report import render  # the report as the person reads it
 
 BLOCKING = ("CRITICAL", "HIGH")
@@ -112,21 +113,6 @@ def runner(argv: list[str], cwd: Path) -> tuple[int, str, str]:
     return done.returncode, done.stdout, done.stderr
 
 
-def _finding(source, target, package, installed, id_, severity, fixed, title, blocks, aliases=()) -> dict:
-    return {
-        "source": source,
-        "target": target,
-        "package": package,
-        "installed": installed,
-        "id": id_,
-        "aliases": list(aliases),
-        "severity": severity,
-        "fixed": fixed,
-        "title": title,
-        "blocks": blocks,
-    }
-
-
 def from_pip_audit(data: dict, target: str) -> list[dict]:
     out, seen = [], set()
     for dep in data.get("dependencies", []):
@@ -135,7 +121,7 @@ def from_pip_audit(data: dict, target: str) -> list[dict]:
                 continue
             seen.add((dep["name"], v["id"]))
             out.append(
-                _finding(
+                Finding(
                     "pip-audit",
                     target,
                     dep["name"],
@@ -146,7 +132,7 @@ def from_pip_audit(data: dict, target: str) -> list[dict]:
                     (v.get("description") or "").splitlines()[0][:160],
                     True,
                     v.get("aliases", []),
-                )
+                ).said()
             )
     return out
 
@@ -159,7 +145,7 @@ def from_npm_audit(data: dict, target: str) -> list[dict]:
                 continue
             severity = via.get("severity", vuln.get("severity", "")).upper().replace("MODERATE", "MEDIUM")
             out.append(
-                _finding(
+                Finding(
                     "npm audit",
                     target,
                     name,
@@ -169,7 +155,7 @@ def from_npm_audit(data: dict, target: str) -> list[dict]:
                     "fix available" if vuln.get("fixAvailable") else "no fix",
                     via.get("title", ""),
                     severity in BLOCKING,
-                )
+                ).said()
             )
     return out
 
@@ -180,7 +166,7 @@ def from_trivy(data: dict, target: str) -> list[dict]:
         for v in result.get("Vulnerabilities") or []:
             fixed = v.get("FixedVersion") or ""
             out.append(
-                _finding(
+                Finding(
                     "trivy",
                     target,
                     v["PkgName"],
@@ -190,12 +176,12 @@ def from_trivy(data: dict, target: str) -> list[dict]:
                     fixed or "no fix",
                     v.get("Title", ""),
                     v["Severity"] in BLOCKING and bool(fixed),
-                )
+                ).said()
             )
         for m in result.get("Misconfigurations") or []:
             if m.get("Status") == "FAIL":
                 out.append(
-                    _finding(
+                    Finding(
                         "trivy",
                         target,
                         result["Target"],
@@ -205,7 +191,7 @@ def from_trivy(data: dict, target: str) -> list[dict]:
                         "change the config",
                         m.get("Title", ""),
                         m["Severity"] in BLOCKING,
-                    )
+                    ).said()
                 )
     return out
 
@@ -646,7 +632,7 @@ def from_gitleaks(data: list, target: str) -> list[dict]:
         where = f"line {leak['StartLine']}" + (f" in {commit}" if commit else "")
         out.append(
             {
-                **_finding(
+                **Finding(
                     "gitleaks",
                     target,
                     leak["File"],
@@ -656,7 +642,7 @@ def from_gitleaks(data: list, target: str) -> list[dict]:
                     TEST_FAKE if in_tests(leak["File"]) else "rotate it, then remove it from the history",
                     leak.get("Description", ""),
                     True,
-                ),
+                ).said(),
                 "fingerprint": leak.get("Fingerprint", ""),
             }
         )
@@ -734,7 +720,7 @@ def from_zap(data: dict, target: str, fail: set[str]) -> list[dict]:
             uris = [i.get("uri", "") for i in a.get("instances", [])]
             name = a.get("alert") or a.get("name", "")
             out.append(
-                _finding(
+                Finding(
                     "zap",
                     target,
                     site.get("@name", target),
@@ -744,7 +730,7 @@ def from_zap(data: dict, target: str, fail: set[str]) -> list[dict]:
                     "",
                     f"{name} (first at {uris[0]})" if uris else name,
                     severity in ("HIGH", "MEDIUM") or str(a.get("pluginid")) in fail,
-                )
+                ).said()
             )
     return out
 
@@ -1133,7 +1119,7 @@ def licence_findings(components: list[dict], policy: dict) -> list[dict]:
         blocks = found in ("forbidden", "copyleft") and not c["dev"] and not why
         out.append(
             {
-                **_finding(
+                **Finding(
                     "licence",
                     c["target"],
                     c["name"],
@@ -1143,7 +1129,7 @@ def licence_findings(components: list[dict], policy: dict) -> list[dict]:
                     f"allowed: {why}" if why else "dev only, never shipped" if c["dev"] else "",
                     f"{found} licence",
                     blocks,
-                )
+                ).said()
             }
         )
     return out
@@ -1209,7 +1195,7 @@ SEVERITY = {"ERROR": "HIGH", "WARNING": "MEDIUM"}
 def from_semgrep(data: dict, target: str) -> list[dict]:
     """A finding names the file, the line, the rule and why; never the code it matched."""
     return [
-        _finding(
+        Finding(
             "semgrep",
             target,
             r["path"],
@@ -1219,7 +1205,7 @@ def from_semgrep(data: dict, target: str) -> list[dict]:
             "change the code",
             r["extra"].get("message", ""),
             r["extra"]["severity"] == "ERROR",
-        )
+        ).said()
         for r in data.get("results", [])
     ]
 
