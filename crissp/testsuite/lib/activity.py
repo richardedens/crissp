@@ -70,75 +70,108 @@ def _subagents(path: Path) -> dict[str, tuple[dict, Path]]:
     return out
 
 
-def session(path: Path, root: Path, now: float) -> dict:
-    repo = sv.Repo(root, sv.session_root(path))
-    records = list(sv.records(path))
-    main = [r for r in records if not r.get("isSidechain")]
+def _last_prompt(main: list[dict]) -> str:
+    """What the person last typed in the main thread (a task notification is none), masked and cut."""
     prompts = [p for r in main if (p := sv.prompt(r)) and not p.startswith("<task-notification>")]
+    return sv.mask(prompts[-1][:300]) if prompts else ""
+
+
+def _title(records: list[dict]) -> str:
     titles = [r["aiTitle"] for r in records if r.get("type") == "ai-title" and r.get("aiTitle")]
-    answered = {
+    return sv.mask(titles[-1]) if titles else ""
+
+
+def _answered(main: list[dict]) -> set:
+    """The ids of the tool calls that got a result in the main thread."""
+    return {
         b.get("tool_use_id")
         for r in main
         for b in ((r.get("message") or {}).get("content") or [])
         if isinstance(b, dict) and b.get("type") == "tool_result"
     }
-    own = _subagents(path)
-    updated = path.stat().st_mtime
-    agents = []
+
+
+def _transcript(transcript: Path | None) -> tuple[list[dict], float]:
+    """A subagent's own records and when it last wrote them (0: no transcript, or an empty one)."""
+    mine = list(sv.records(transcript)) if transcript and transcript.is_file() else []
+    return mine, (transcript.stat().st_mtime if mine else 0.0)
+
+
+def _agent(record: dict, call: dict, found: tuple[dict, list[dict]], *, answered: set, repo: sv.Repo) -> dict:
+    """One subagent as the page lists it: what it is, whether it runs, and its own latest step."""
+    info, mine = found
+    given = call.get("input") or {}
+    idle = {"tool": "", "kind": "", "text": "", "since": record.get("timestamp")}
+    running = not info["finished"] if "finished" in info else call.get("id") not in answered
+    return {
+        "name": info.get("description") or given.get("description", "agent"),
+        "type": info.get("agentType") or given.get("subagent_type", "agent"),
+        "running": running,
+        **(_latest(mine, repo, skip=call.get("id")) or idle),
+    }
+
+
+def _agents(path: Path, main: list[dict], repo: sv.Repo) -> tuple[list[dict], float]:
+    """Every subagent the main thread started, and when the last of their transcripts was written."""
+    own, answered = _subagents(path), _answered(main)
+    agents, written = [], 0.0
     for r in main:
-        for b in sv.tool_uses(r):
-            if b.get("name") != "Agent":
-                continue
-            given = b.get("input") or {}
-            info, transcript = own.get(b.get("id"), ({}, None))
-            mine = list(sv.records(transcript)) if transcript and transcript.is_file() else []
-            if mine:
-                updated = max(updated, transcript.stat().st_mtime)
-            step = _latest(mine, repo, skip=b.get("id")) or {
-                "tool": "",
-                "kind": "",
-                "text": "",
-                "since": r.get("timestamp"),
-            }
-            running = not info["finished"] if "finished" in info else b.get("id") not in answered
-            agents.append(
-                {
-                    "name": info.get("description") or given.get("description", "agent"),
-                    "type": info.get("agentType") or given.get("subagent_type", "agent"),
-                    "running": running,
-                    **step,
-                }
-            )
-    old = [
-        a
-        for a in agents
-        if not a["running"] and a["since"] and now - datetime.fromisoformat(a["since"]).timestamp() > FINISHED_S
-    ]
-    agents = sorted((a for a in agents if a not in old), key=lambda a: not a["running"])
+        for call in (b for b in sv.tool_uses(r) if b.get("name") == "Agent"):
+            info, transcript = own.get(call.get("id"), ({}, None))
+            mine, when = _transcript(transcript)
+            written = max(written, when)
+            agents.append(_agent(r, call, (info, mine), answered=answered, repo=repo))
+    return agents, written
+
+
+def _long_finished(agent: dict, now: float) -> bool:
+    """A finished agent whose last step is more than FINISHED_S ago: counted, not listed."""
+    since = agent["since"]
+    return not agent["running"] and bool(since) and now - datetime.fromisoformat(since).timestamp() > FINISHED_S
+
+
+def _history(main: list[dict]) -> int:
+    """The history the main thread's last measured request carried (measure.history); 0 before any."""
     sized = [r for r in main if r.get("type") == "assistant" and (r.get("message") or {}).get("usage")]
-    history = measure.history(sized[-1]) if sized else 0
+    return measure.history(sized[-1]) if sized else 0
+
+
+def _whole_reads(main: list[dict], repo: sv.Repo, root: Path) -> list[str]:
+    """The big files the main thread read whole (measure.whole), once per read."""
+    reads = [b.get("input") or {} for r in main for b in sv.tool_uses(r) if b.get("name") == "Read"]
+    return [w for given in reads if (w := measure.whole(repo.rel(given.get("file_path", "")), given, root))]
+
+
+def _context(main: list[dict], repo: sv.Repo, root: Path) -> dict:
+    """What the main thread's context carries: the last request's history, its images and big files read whole."""
+    history, wholes = _history(main), _whole_reads(main, repo, root)
     pictures = sum(measure.images((r.get("message") or {}).get("content")) for r in main if r.get("type") == "user")
-    wholes = [
-        w
-        for r in main
-        for b in sv.tool_uses(r)
-        if b.get("name") == "Read"
-        if (w := measure.whole(repo.rel((b.get("input") or {}).get("file_path", "")), b.get("input") or {}, root))
-    ]
     return {
         "images": pictures,
         "whole": sorted(set(wholes)),
         "budget": budget(pictures, wholes),
-        "id": path.stem,
-        "source": "claude",
-        "title": sv.mask(titles[-1]) if titles else "",
         "history": history,
         "long": history > measure.LONG,
-        "prompt": sv.mask(prompts[-1][:300]) if prompts else "",
+    }
+
+
+def session(path: Path, root: Path, now: float) -> dict:
+    repo = sv.Repo(root, sv.session_root(path))
+    records = list(sv.records(path))
+    main = [r for r in records if not r.get("isSidechain")]
+    agents, written = _agents(path, main, repo)
+    updated = max(path.stat().st_mtime, written)
+    old = [a for a in agents if _long_finished(a, now)]
+    return {
+        **_context(main, repo, root),
+        "id": path.stem,
+        "source": "claude",
+        "title": _title(records),
+        "prompt": _last_prompt(main),
         "busy": now - updated < QUIET_S,
         "updated": updated,
         "main": _latest(main, repo),
-        "agents": agents,
+        "agents": sorted((a for a in agents if a not in old), key=lambda a: not a["running"]),
         "earlier": len(old),
     }
 

@@ -173,3 +173,34 @@ def test_screenshots_and_whole_big_files_in_the_main_thread_are_flagged(tmp_path
     s = activity.state(repo, projects, now=NOW, vibe_home=tmp_path / "no-vibe")["sessions"][0]
     assert s["images"] == activity.IMAGES and s["whole"] == ["big.py"]
     assert activity.budget(s["images"] - 1, []) == [] and len(activity.budget(s["images"], ["big.py"])) == 2
+
+
+def test_a_task_notification_a_bare_agent_and_a_subagent_that_wrote_last(tmp_path):
+    """E11-F8-02: what session() did before it was split, pinned: a task notification is no prompt; an agent with no
+    record, no description and no time is a finished "agent" (answered) that is listed, not counted; a subagent that
+    wrote after its session makes the session's updated time."""
+    repo, projects = tmp_path / "repo", tmp_path / "projects"
+    repo.mkdir()
+    path = sv.project_dir(repo, projects) / "s3.jsonl"
+    bare = use("Agent", {}, "b1", 2)
+    del bare["timestamp"]
+    lines(
+        path,
+        [
+            {"type": "user", "timestamp": T.format(1), "message": {"content": "Do the thing"}},
+            {"type": "user", "timestamp": T.format(2), "message": {"content": "<task-notification>done"}},
+            bare,
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "b1"}]}},
+            use("Agent", {"description": "Helper"}, "b2", 3),
+        ],
+        NOW - 100,
+    )
+    agents = path.with_suffix("") / "subagents"
+    agents.mkdir(parents=True)
+    (agents / "agent-b.meta.json").write_text(json.dumps({"toolUseId": "b2"}))
+    lines(agents / "agent-b.jsonl", [use("Grep", {"pattern": "x"}, "g1", 4, True)], NOW - 10)
+    s = activity.state(repo, projects, now=NOW, vibe_home=tmp_path / "no-vibe")["sessions"][0]
+    assert s["prompt"] == "Do the thing" and s["updated"] == NOW - 10 and s["busy"] is True
+    listed = [(a["name"], a["type"], a["running"], a["since"]) for a in s["agents"]]
+    assert listed == [("Helper", "agent", True, T.format(4)), ("agent", "agent", False, None)]
+    assert s["earlier"] == 0 and (s["images"], s["whole"], s["budget"], s["history"]) == (0, [], [], 0)
