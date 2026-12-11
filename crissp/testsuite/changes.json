@@ -3969,6 +3969,106 @@
     "test_ux_capture.py",
     "test_ux_api.py::test_the_page_is_served_in_the_shared_look"
    ]
+  },
+  {
+   "id": "E11-F4-02",
+   "title": "Design before code: stage build asks for the PBI's shape first",
+   "problem": "stage build went straight from picking a PBI to its first test; the shortest path to green won and functions grew one branch at a time.",
+   "fix": "The build prompt asks, before the first line, for the PBI's shape: the components and what each owns, the functions with their inputs and outputs, the layer each sits in as results/architecture.json maps them, the tests for each; a function needing \"and\" twice is two; the commit message keeps the shape.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/stages.py",
+     "symbol": "PROMPTS"
+    }
+   ],
+   "tests": [
+    "test_stages.py::test_build_asks_for_the_pbi_s_shape_before_its_first_line"
+   ]
+  },
+  {
+   "id": "E11-F4-03",
+   "title": "crissp injects the building practices when work is picked up and before the first edit",
+   "problem": "Rules in a file are read once and forgotten: the practices were not in front of the agent at the moment it started to write.",
+   "fix": "lib/practices.py (crissp practices --claude|--vibe <event>): the card at session start, the card and \"shape first\" when a prompt picks up work or the item tool moves a PBI to doing, the card of a kind of file with the file's functions over the limits (touch.over_limits) the first time a session touches that kind; at most 1600 characters; a project adds crissp/practices/<kind>.md. repair and crissp init write Claude Code's SessionStart, UserPromptSubmit and PostToolUse hooks next to the guard.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/practices.py",
+     "symbol": "first_of_kind"
+    },
+    {
+     "file": "crissp/testsuite/lib/practices.py",
+     "symbol": "pickup"
+    },
+    {
+     "file": "crissp/testsuite/lib/practices.py",
+     "symbol": "claude_settings"
+    },
+    {
+     "file": "crissp/testsuite/lib/touch.py",
+     "symbol": "over_limits"
+    },
+    {
+     "file": "crissp/testsuite/lib/repair.py",
+     "symbol": "fix_guard"
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": "guard_files"
+    }
+   ],
+   "tests": [
+    "test_practices.py::test_the_first_file_of_a_kind_brings_its_card_and_its_scores_once_per_session",
+    "test_practices.py::test_picking_up_work_brings_the_card_and_asks_for_the_shape_first",
+    "test_practices.py::test_moving_an_item_to_doing_brings_the_card_and_asks_for_the_shape_first",
+    "test_practices.py::test_claude_code_gets_the_practices_hooks_next_to_its_guard_never_doubled",
+    "test_repair.py::test_the_guard_is_written_for_vibe_and_claude_and_kept_when_only_one_is_off"
+   ]
+  },
+  {
+   "id": "E11-F4-04",
+   "title": "The same injection and checks as Mistral Vibe hooks",
+   "problem": "Vibe got only crissp's pre_tool guard: no practices, no turn judgement, nothing stopping a suppression before it landed.",
+   "fix": "practices.vibe_hooks writes session_start, pre_agent (main), post_tool (the file tools and the item tool), post_agent (main, a deny makes Vibe retry the turn) and a strict pre_tool against added suppressions next to the guard; the suppression deny holds for Claude Code too (PreToolUse). Checked against Vibe 3.1.5's own hook code and strict loader.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/practices.py",
+     "symbol": "vibe_hooks"
+    },
+    {
+     "file": "crissp/testsuite/lib/practices.py",
+     "symbol": "suppression"
+    },
+    {
+     "file": "crissp/testsuite/lib/practices.py",
+     "symbol": "say"
+    }
+   ],
+   "tests": [
+    "test_practices.py::test_vibe_gets_every_hook_in_a_hooks_file_vibe_accepts",
+    "test_practices.py::test_a_write_that_adds_a_suppression_is_denied_before_it_lands",
+    "test_practices.py::test_vibe_gets_the_same_in_its_own_format"
+   ]
+  },
+  {
+   "id": "E11-F4-05",
+   "title": "Claude Code checks each turn too: a Stop hook that sends a grown knot back",
+   "problem": "Claude Code met the per-function judgement only at the commit, after the product owner might have seen the knot.",
+   "fix": "gatekeep.working lists what is not committed yet; practices.turn runs touch.check on it at Stop and SubagentStop (and Vibe's post_agent): a new or grown knot blocks the turn with the refusal and how to split it; the retried turn (stop_hook_active) and old debt go through.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/practices.py",
+     "symbol": "turn"
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "working"
+    }
+   ],
+   "tests": [
+    "test_practices.py::test_a_turn_that_grew_a_function_is_sent_back_with_how_to_split_it",
+    "test_practices.py::test_a_turn_that_leaves_old_debt_alone_goes_through",
+    "test_gatekeep.py::test_working_is_every_change_not_committed_yet_untracked_files_too"
+   ]
   }
  ],
  "gaps": [
