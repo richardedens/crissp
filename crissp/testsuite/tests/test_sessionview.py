@@ -181,6 +181,21 @@ def test_each_tool_call_becomes_one_step(tmp_path):
     assert sv.tool_uses({"type": "user", "message": {"content": [_use("Read", {})]}}) == []
 
 
+def test_a_report_before_the_first_prompt_opens_the_first_column(tmp_path):
+    """E11-F8-02: what parse() did before it was split, pinned: an agent's report before any prompt opens the column
+    before the first prompt; a response without an id is not counted."""
+    path = tmp_path / "s.jsonl"
+    no_id = {"type": "assistant", "message": {"content": [], "usage": {"output_tokens": 9}}}
+    _write(path, [_user("<task-notification><summary>done</summary></task-notification>", ts="t0"), no_id])
+    (column,) = sv.parse(path, sv.Repo(tmp_path))
+    assert (column["prompt"], column["ts"], column["reports"], column["total"]) == (
+        "(before the first prompt)",
+        "t0",
+        ["done"],
+        0,
+    )
+
+
 def test_a_session_becomes_columns_with_agents_findings_and_decisions(tmp_path):
     repo = _repo(tmp_path)
     s = sv.summary(_session(tmp_path, repo), repo)

@@ -271,80 +271,79 @@ def session_root(path: Path) -> str | None:
     return next((r["cwd"] for r in records(path) if r.get("cwd")), None)
 
 
+def _column(ts: str | None, said: str) -> dict:
+    """One column of the pipeline: a prompt and what followed it."""
+    return {"ts": ts, "prompt": said, "acts": [], "agents": [], "reports": [], "F": [], "D": [], "tokens": Counter()}
+
+
+def _report(text: str) -> str:
+    """What an agent's task notification says: its summary."""
+    found = re.search(r"<summary>(.*?)</summary>", text, re.DOTALL)
+    return mask(found.group(1).strip() if found else "an agent reported")
+
+
+def _unrecorded(given: dict) -> dict:
+    """An agent without its own record: what the call that started it said."""
+    empty = {"kinds": Counter(), "changed": [], "acts": [], "done": False, "tokens": Counter()}
+    return {"name": given.get("description", "agent"), "type": given.get("subagent_type", "agent"), **empty}
+
+
+class _Columns:
+    """The session's columns, built record by record: what was said, what it cost and what was done."""
+
+    def __init__(self, agents: dict[str, dict], repo: Repo):
+        self.agents, self.repo, self.turns = agents, repo, []
+        self.seen: set[str] = set()  # the F- and D- rows shown already
+        self.counted: set[str] = set()  # the responses counted already
+
+    def current(self, ts: str | None) -> dict:
+        if not self.turns:
+            self.turns.append(_column(ts, "(before the first prompt)"))
+        return self.turns[-1]
+
+    def said(self, record: dict) -> None:
+        """A prompt opens a column; an agent's report goes into the current one."""
+        text = prompt(record)
+        if text and text.startswith("<task-notification>"):
+            self.current(record.get("timestamp"))["reports"].append(_report(text))
+        elif text:
+            self.turns.append(_column(record.get("timestamp"), text))
+
+    def cost(self, record: dict) -> None:
+        """A response's tokens, once (a response is split over several records)."""
+        mid = (record.get("message") or {}).get("id")
+        if record.get("type") != "assistant" or not mid or mid in self.counted:
+            return
+        self.counted.add(mid)
+        self.current(record.get("timestamp"))["tokens"].update(usage(record))
+
+    def work(self, record: dict) -> None:
+        """Each tool call: an agent it started, or a step with the rows it wrote."""
+        for b in tool_uses(record):
+            column = self.current(record.get("timestamp"))
+            if b.get("name") == "Agent":
+                column["agents"].append(self.agents.get(b.get("id")) or _unrecorded(b.get("input") or {}))
+            else:
+                self.step(column, action(b, self.repo, record.get("cwd")))
+
+    def step(self, column: dict, act: dict) -> None:
+        column["acts"].append(act)
+        for kind, new in act["rows"].items():
+            column[kind] += [x for x in new if x["id"] not in self.seen]
+            self.seen.update(x["id"] for x in new)
+
+
 def parse(path: Path, repo: Repo) -> list[dict]:
     """The session as columns: one per prompt, with the agents, the work, the findings and the decisions that followed."""
-    agents = subagents(path, repo)
-    turns: list[dict] = []
-    seen: set[str] = set()
-    counted: set[str] = set()
-
-    def turn(ts):
-        if not turns:
-            turns.append(
-                {
-                    "ts": ts,
-                    "prompt": "(before the first prompt)",
-                    "acts": [],
-                    "agents": [],
-                    "reports": [],
-                    "F": [],
-                    "D": [],
-                    "tokens": Counter(),
-                }
-            )
-        return turns[-1]
-
+    columns = _Columns(subagents(path, repo), repo)
     for r in records(path):
-        if r.get("isSidechain"):
-            continue
-        text = prompt(r)
-        if text and text.startswith("<task-notification>"):
-            summary = re.search(r"<summary>(.*?)</summary>", text, re.DOTALL)
-            turn(r.get("timestamp"))["reports"].append(
-                mask(summary.group(1).strip() if summary else "an agent reported")
-            )
-        elif text:
-            turns.append(
-                {
-                    "ts": r.get("timestamp"),
-                    "prompt": text,
-                    "acts": [],
-                    "agents": [],
-                    "reports": [],
-                    "F": [],
-                    "D": [],
-                    "tokens": Counter(),
-                }
-            )
-        mid = (r.get("message") or {}).get("id")
-        if r.get("type") == "assistant" and mid and mid not in counted:
-            counted.add(mid)
-            turn(r.get("timestamp"))["tokens"].update(usage(r))
-        for b in tool_uses(r):
-            t = turn(r.get("timestamp"))
-            if b.get("name") == "Agent":
-                given = b.get("input") or {}
-                t["agents"].append(
-                    agents.get(b.get("id"))
-                    or {
-                        "name": given.get("description", "agent"),
-                        "type": given.get("subagent_type", "agent"),
-                        "kinds": Counter(),
-                        "changed": [],
-                        "acts": [],
-                        "done": False,
-                        "tokens": Counter(),
-                    }
-                )
-                continue
-            act = action(b, repo, r.get("cwd"))
-            t["acts"].append(act)
-            for kind, new in act["rows"].items():
-                t[kind] += [x for x in new if x["id"] not in seen]
-                seen.update(x["id"] for x in new)
-    for t in turns:  # what a step cost: the main session's responses plus every agent it started
+        if not r.get("isSidechain"):
+            columns.said(r)
+            columns.cost(r)
+            columns.work(r)
+    for t in columns.turns:  # what a step cost: the main session's responses plus every agent it started
         t["total"] = sum(t["tokens"].values()) + sum(sum(a["tokens"].values()) for a in t["agents"])
-    return turns
+    return columns.turns
 
 
 def when(ts: str | None) -> str:
