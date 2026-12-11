@@ -283,7 +283,7 @@ def since_green(root: Path, plan_only: bool, *, run, out, err) -> int:
     return verify(root, p, run=run, out=out, loosened=loosened)
 
 
-def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None) -> int:
+def changed(root: Path, plan_only: bool, *, run=subprocess.run, out=None, err=None) -> int:
     """crissp/check.sh: only what the changes since the last green commit can affect; one run at a time."""
     out = out or sys.stdout
     err = err or sys.stderr
@@ -302,83 +302,108 @@ def changed(root: Path, plan_only: bool, run=subprocess.run, out=None, err=None)
             lock.free()
 
 
+def without_git(root: Path, run, out, err) -> int:
+    """crissp/check-all.sh outside a git checkout: every step, and no certificate."""
+    print(
+        "Not a git checkout: this run proves the tree as it is, but writes no release certificate (run git init "
+        "and commit for one).",
+        file=err,
+    )
+    if run([script("setup.sh")], cwd=root).returncode != 0:
+        return 1
+    status = run([script("run.sh")], cwd=root).returncode
+    print(
+        "Every step passed (no certificate: not a git checkout)."
+        if status == 0
+        else "Not green: fix what failed above (logs in crissp/testsuite/results).",
+        file=out,
+    )
+    return status
+
+
+def not_committed(root: Path, err) -> bool:
+    """Whether the run would prove something else than committed code: no commit yet, or changes not committed; said."""
+    if git(root, "rev-parse", "--verify", "-q", "HEAD").returncode != 0:
+        print(
+            "No commit yet: commit first. The run is only valid for committed code (that is what gets deployed).",
+            file=err,
+        )
+        return True
+    loose = uncommitted(root)
+    if loose:
+        print(
+            "Commit your changes first: the run is only valid for committed code (that is what gets deployed).",
+            file=err,
+        )
+        print("\n".join(loose[:10]), file=err)
+    return bool(loose)
+
+
+def say_coverage_baseline(root: Path, out) -> None:
+    """After a green full run: the coverage baseline it wrote or raised, to commit."""
+    state = git(root, "status", "--porcelain", "--", "crissp/testsuite/coverage-baseline.json").stdout
+    if state.startswith("??"):  # F-06: a new project's first full run wrote the baseline; say what is left, plainly
+        print(
+            "This was the first full run: it wrote the coverage baseline. Commit it, then crissp/check.sh moves "
+            "the certificate to that commit:\n  git add crissp/testsuite/coverage-baseline.json && git commit -m "
+            '"Coverage baseline" && crissp/check.sh',
+            file=out,
+        )
+    elif state.strip():
+        print(
+            "The coverage baseline went up: commit crissp/testsuite/coverage-baseline.json (crissp/check.sh then "
+            "moves the certificate to that commit).",
+            file=out,
+        )
+
+
+def say_release_gate(root: Path, results: Path, out) -> None:
+    """The release gate after a full run: green for this commit, or why not."""
+    why = release.check(root, results)
+    for line in why:
+        print(f"  - {line}", file=out)
+    if not why:
+        print(f"Release gate: green for this commit.\n{GREEN}", file=out)
+        say_coverage_baseline(root, out)
+        return
+    print("Release gate: not green.", file=out)
+    print(
+        "Not green: fix what failed above (logs in crissp/testsuite/results), commit, and run crissp/check-all.sh "
+        "again.",
+        file=out,
+    )
+
+
+def certified_run(root: Path, run, out) -> int:
+    """The full run of committed code, its result kept as the release certificate and the gate said."""
+    if run([script("setup.sh")], cwd=root).returncode != 0:
+        return 1
+    results = project.results(root)
+    say_tripwire(root, out)
+    release.start(root, results)
+    out.flush()
+    status, where = graded(root, run, [], out)
+    release.finish(root, results, where)
+    print(file=out)
+    say_release_gate(root, results, out)
+    return status
+
+
 def everything(root: Path, run=subprocess.run, out=None, err=None) -> int:
+    """crissp/check-all.sh: the full run, one at a time; outside git without a certificate, else of committed code."""
     out = out or sys.stdout
     err = err or sys.stderr
-    results = project.results(root)
-    lock = Lock(results, "check-all.sh")
+    lock = Lock(project.results(root), "check-all.sh")
     busy = lock.take()
     if busy:
         print(busy, file=err)
         return 4
     try:
         if not is_checkout(root):
-            print(
-                "Not a git checkout: this run proves the tree as it is, but writes no release certificate (run git init "
-                "and commit for one).",
-                file=err,
-            )
-            if run([script("setup.sh")], cwd=root).returncode != 0:
-                return 1
-            status = run([script("run.sh")], cwd=root).returncode
-            print(
-                "Every step passed (no certificate: not a git checkout)."
-                if status == 0
-                else "Not green: fix what failed above (logs in crissp/testsuite/results).",
-                file=out,
-            )
-            return status
-        if git(root, "rev-parse", "--verify", "-q", "HEAD").returncode != 0:
-            print(
-                "No commit yet: commit first. The run is only valid for committed code (that is what gets deployed).",
-                file=err,
-            )
+            return without_git(root, run, out, err)
+        if not_committed(root, err):
             return 2
-        loose = uncommitted(root)
-        if loose:
-            print(
-                "Commit your changes first: the run is only valid for committed code (that is what gets deployed).",
-                file=err,
-            )
-            print("\n".join(loose[:10]), file=err)
-            return 2
-        if run([script("setup.sh")], cwd=root).returncode != 0:
-            return 1
-        say_tripwire(root, out)
-        release.start(root, results)
-        out.flush()
-        status, where = graded(root, run, [], out)
-        release.finish(root, results, where)
-        print(file=out)
-        why = release.check(root, results)
-        for line in why:
-            print(f"  - {line}", file=out)
-        if why:
-            print("Release gate: not green.", file=out)
-            print(
-                "Not green: fix what failed above (logs in crissp/testsuite/results), commit, and run crissp/check-all.sh "
-                "again.",
-                file=out,
-            )
-        else:
-            print(f"Release gate: green for this commit.\n{GREEN}", file=out)
-            state = git(root, "status", "--porcelain", "--", "crissp/testsuite/coverage-baseline.json").stdout
-            if state.startswith(
-                "??"
-            ):  # F-06: a new project's first full run wrote the baseline; say what is left, plainly
-                print(
-                    "This was the first full run: it wrote the coverage baseline. Commit it, then crissp/check.sh moves "
-                    "the certificate to that commit:\n  git add crissp/testsuite/coverage-baseline.json && git commit -m "
-                    '"Coverage baseline" && crissp/check.sh',
-                    file=out,
-                )
-            elif state.strip():
-                print(
-                    "The coverage baseline went up: commit crissp/testsuite/coverage-baseline.json (crissp/check.sh then "
-                    "moves the certificate to that commit).",
-                    file=out,
-                )
-        return status
+        return certified_run(root, run, out)
     finally:
         lock.free()
 
