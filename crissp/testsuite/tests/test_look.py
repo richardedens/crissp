@@ -14,6 +14,7 @@ import pytest
 ENGINE = Path(__file__).resolve().parents[2]
 LOOK_JS = ENGINE / "look" / "look.js"
 sys.path.insert(0, str(ENGINE / "testsuite" / "lib"))
+import pageframe
 import sessionview as sv
 
 SECTIONS = ["stages", "tests", "backlog", "complexity", "architecture", "ux", "workers", "activity", "sessions"]
@@ -41,9 +42,11 @@ def test_every_page_has_the_same_empty_sections_nav_with_its_own_section():
         text = page.read_text(encoding="utf-8")
         assert nav_of(text) == (section, ""), page.name  # nothing hand-written: look.js fills it
         assert "look/look.js" in text and "look/water.js" in text, page.name  # the same ground under every page
-    assert nav_of(sv.top_bar("x")) == ("sessions", "")
-    assert "look/look.js" in sv.page("t", "b")
-    assert "TOGGLE" not in dir(sv)  # look.js switches the theme on every page; a second switch would undo it
+    assert nav_of(pageframe.top_bar("x")) == ("sessions", "")
+    assert "look/look.js" in pageframe.page("t", "b")
+    assert "TOGGLE" not in dir(sv) and "TOGGLE" not in dir(
+        pageframe
+    )  # look.js switches the theme on every page; a second switch would undo it
 
 
 def test_look_js_holds_the_sections_once_and_fills_and_marks_them():

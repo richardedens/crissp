@@ -84,6 +84,7 @@ def product(tmp_path: Path) -> Path:
         "clean.py",
         "tripwire.py",
         "sessionview.py",
+        "pageframe.py",
         "vibe.py",
         "vibesessions.py",
         "measure.py",

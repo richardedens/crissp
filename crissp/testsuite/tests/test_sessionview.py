@@ -17,6 +17,7 @@ def _load(name: str):
 
 
 sv = _load("sessionview")
+frame = importlib.import_module("pageframe")  # the page around the content, beside sessionview.py
 
 
 def _use(name, given, id_="t"):
@@ -400,32 +401,32 @@ def test_amounts_read_at_a_glance():
 
 
 def test_the_look_is_the_shared_one_dark_by_default_with_its_own_font(monkeypatch, tmp_path):
-    page = sv.page("t", "body")
+    page = frame.page("t", "body")
     assert "prefers-color-scheme:light" not in page and "[data-theme=light]:root{" in page  # light only when chosen
     assert "<script src=../../look/look.js></script>" in page and "id=theme" in page  # the shared theme and switch
     assert "<header class=top>" in page
     assert "MutationObserver" in page and "uRip" in page  # the water, from crissp/look/water.js
-    assert Path(sv.__file__).resolve().parents[2] / "look" / "water.js" == sv.WATER_JS and sv.FONT.is_file()
+    assert Path(frame.__file__).resolve().parents[2] / "look" / "water.js" == frame.WATER_JS and frame.FONT.is_file()
     assert 'font-family:"Figtree"' in page and "data:font/woff2;base64," in page and "fonts.googleapis" not in page
-    monkeypatch.setattr(sv, "FONT", tmp_path / "missing.woff2")
-    assert sv.font_face() == "" and "Figtree" in sv.page("t", "b")  # the font stack still names it, falling back
+    monkeypatch.setattr(frame, "FONT", tmp_path / "missing.woff2")
+    assert frame.font_face() == "" and "Figtree" in frame.page("t", "b")  # the font stack still names it, falling back
 
 
 def test_the_top_bar_names_the_product_and_the_water_is_optional(monkeypatch, tmp_path):
-    monkeypatch.setattr(sv, "ROOT", tmp_path / "shield")
-    assert sv.product() == ("shield", "S")
+    monkeypatch.setattr(frame, "ROOT", tmp_path / "shield")
+    assert frame.product() == ("shield", "S")
     (tmp_path / "shield" / "crissp" / "testsuite").mkdir(parents=True)
     (tmp_path / "shield" / "crissp" / "testsuite" / "suites.json").write_text('{"product": "Shop", "monogram": "S"}')
-    assert sv.product() == ("Shop", "S") and "<span class=logo>S</span>" in sv.top_bar("x")
-    assert 'data-current="sessions"></nav>' in sv.top_bar("x")  # the shared sections, filled by look.js (E3-F1-01)
-    monkeypatch.setattr(sv, "WATER_JS", tmp_path / "none.js")
-    assert sv.water() == "" and "<header class=top>" in sv.page("t", "b")
+    assert frame.product() == ("Shop", "S") and "<span class=logo>S</span>" in frame.top_bar("x")
+    assert 'data-current="sessions"></nav>' in frame.top_bar("x")  # the shared sections, filled by look.js (E3-F1-01)
+    monkeypatch.setattr(frame, "WATER_JS", tmp_path / "none.js")
+    assert frame.water() == "" and "<header class=top>" in frame.page("t", "b")
 
 
 def test_the_pages_name_the_product_from_suites_json(monkeypatch, tmp_path):
     repo = _repo(tmp_path)
     s = sv.summary(_session(tmp_path, repo), repo)
-    monkeypatch.setattr(sv, "ROOT", tmp_path / "shop")
+    monkeypatch.setattr(frame, "ROOT", tmp_path / "shop")  # the product's name: the page frame's root
     (tmp_path / "shop" / "crissp" / "testsuite").mkdir(parents=True)
     (tmp_path / "shop" / "crissp" / "testsuite" / "suites.json").write_text('{"product": "Shop", "monogram": "S"}')
     for page in (sv.render_index([], repo), sv.render_index([s], repo), sv.render(s, repo)):

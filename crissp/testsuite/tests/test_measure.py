@@ -250,7 +250,7 @@ def test_the_report_and_the_details_read_in_plain_english(tmp_path, monkeypatch)
     repo = tmp_path / "repo"
     (repo / "crissp" / "testsuite").mkdir(parents=True)
     (repo / "crissp" / "testsuite" / "suites.json").write_text('{"product": "Shop"}')
-    monkeypatch.setattr(ms.sv, "ROOT", repo)  # the product's name comes from sessionview's root, not from build's repo
+    monkeypatch.setattr(importlib.import_module("pageframe"), "ROOT", repo)  # the product's name: the page frame's root
     (repo / "CLAUDE.md").write_text("x")
     (repo / "CRISSP.md").write_text("x")
     (repo / "AGENTS.md").write_text("x")
@@ -375,7 +375,7 @@ def test_the_session_pages_css_and_script_live_in_files_a_linter_reads():
     """F-94: the Claude session pages' stylesheet and tab script were Python strings (sessionview.STYLE, measure.EXTRA,
     measure.TABS_JS), out of reach of ESLint and any CSS tool. They live in the dashboard's folder, read as UTF-8 when
     the page is made, and the pages still carry them inline (self-contained)."""
-    m, sv = ms, ms.sv
+    m, sv = ms, importlib.import_module("pageframe")  # the session pages' look lives in the page frame
     dashboard = Path(sv.__file__).resolve().parents[1] / "dashboard"
     assert (dashboard / "sessions.css").read_text(encoding="utf-8") == sv.STYLE
     assert (dashboard / "measure.css").read_text(encoding="utf-8") == m.EXTRA
