@@ -14,7 +14,7 @@ Every rule has an ID, a level and, where possible, the guard that checks it.
 
 | Level    | Meaning                                                                   |
 |----------|---------------------------------------------------------------------------|
-| MUST     | Not negotiable. A guard blocks the change, or a human must sign an exception. |
+| MUST     | Not negotiable. A guard blocks the change, or the product owner approves an exception. |
 | SHOULD   | Default. Deviate only with a recorded reason in an ADR.                   |
 | MAY      | Allowed, your choice.                                                     |
 
@@ -48,7 +48,7 @@ every MUST to a guard over time.
 | [13-compliance-map.md](13-compliance-map.md) | DORA, Cbw/NIS2, BIO2, EU AI Act, CRA, GDPR mapped to rules and evidence |
 | [14-ai-agents.md](14-ai-agents.md) | Rules for AI agents working in the repo, and for AI features in the product |
 | [thresholds.toml](thresholds.toml) | Machine-readable limits the guards read |
-| [templates/](templates/) | Threat model, ADR and exception file (the agents' hooks are `crissp guard`, written by `crissp init`) |
+| [templates/](templates/) | Threat model and ADR (the agents' hooks are `crissp guard`, written by `crissp init`) |
 
 ## Supported stacks
 
@@ -69,5 +69,5 @@ Record the choice in an ADR.
 ## Changing this standard
 
 These files are protected. Agents cannot edit them (see [SEC-INT-001] in
-00-principles). A change needs a pull request by a person, approval from the
-CODEOWNER, and a line in `CHANGELOG.md` with the reason.
+00-principles). A change needs the product owner's approval (`crissp approve`)
+and a line in `CHANGELOG.md` with the reason.

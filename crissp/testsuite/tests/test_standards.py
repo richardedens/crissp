@@ -2,6 +2,7 @@
 whole standard. lib/standards.py reads the rules (ID, level, text, chapter) from crissp/standards, selects them by ID,
 family or chapter, and reads an item's Standards line from the backlog."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -130,3 +131,80 @@ def test_the_shipped_standard_is_read_whole_and_every_id_is_unique():
     assert len({r.id for r in rules}) == len(rules)
     assert {r.level for r in rules} <= {"MUST", "MUST NOT", "SHOULD", "MAY"}
     assert all(r.text and r.chapter[:2].isdigit() for r in rules)
+
+
+# --- E12-F1-03 (D-08): the standard says crissp's way where D-08 chose it ---
+
+REPO = ENGINE.parent
+# D-08 (6): crissp builds the commands and parts the standard names; these are planned, each by its PBI
+PLANNED = {
+    "crissp evidence": "E12-F9-01",
+    "crissp hotspots": "E12-F4-03",
+    "crissp/rules/spectral.yaml": "E12-F6-04",
+}
+COMMAND = re.compile(r"`crissp ([a-z][a-z-]*)|crissp `([a-z][a-z-]*)`")
+PATH = re.compile(r"crissp/[A-Za-z0-9_./*-]*[A-Za-z0-9_/*]")
+
+
+def standard_text() -> str:
+    folder = ENGINE / "standards"
+    return "\n".join(p.read_text() for p in sorted(folder.rglob("*")) if p.is_file())
+
+
+def crissp_commands() -> set[str]:
+    return set(re.findall(r'add_parser\(\s*"([a-z-]+)"', (REPO / "src/crissp/cli.py").read_text())) | {
+        "check",
+        "check-all",
+        "deploy",
+        "ux",
+    }
+
+
+def planned(name: str) -> bool:
+    item = PLANNED.get(name)
+    return bool(item) and any(f"### {item} " in p.read_text() for p in (REPO / "crissp/backlog").glob("E*.md"))
+
+
+def known(path: str) -> bool:
+    """In this repository, in what crissp init gives a project, or a file crissp's code writes (approvals.json)."""
+    code = "\n".join(p.read_text() for p in (ENGINE / "testsuite/lib").glob("*.py"))
+    return (REPO / path).exists() or (ENGINE / "template" / path).exists() or f'"{path}"' in code
+
+
+def test_every_command_the_standard_names_is_crissps_or_planned():
+    named = {"crissp " + (a or b) for a, b in COMMAND.findall(standard_text())}
+    assert named
+    lacking = sorted(n for n in named if n.split()[1] not in crissp_commands() and not planned(n))
+    assert lacking == []
+
+
+def test_every_crissp_path_the_standard_names_exists_or_is_planned():
+    paths = {p for p in PATH.findall(standard_text()) if "*" not in p and "<" not in p}
+    assert "crissp/standards/thresholds.toml" in paths
+    lacking = sorted(p for p in paths if not known(p) and not planned(p))
+    assert lacking == []
+
+
+def test_the_baselines_and_exceptions_are_crissps_own_files():
+    text = standard_text()
+    for gone in ("crissp/baseline", "crissp/exceptions", "exception.toml", 'CODEOWNERS"]'):
+        assert gone not in text, gone
+    for kept in ("crissp/testsuite/quality-baseline.json", "crissp/testsuite/approvals.json"):
+        assert kept in text, kept
+
+
+def test_no_suppression_is_allowed_not_even_with_a_rule_and_a_reason():
+    rules = {r.id: r for r in standards.rules(REPO)}
+    assert rules["QA-SUP-001"].level == "MUST NOT"
+    for rule in ("QA-SUP-001", "SEC-INT-005"):
+        assert "crissp approve" in rules[rule].text, rule
+    assert not re.search(r"noqa: [A-Z]+\d+ --", standard_text())  # no example of an allowed suppression
+    assert "require_rule_and_reason" not in standard_text()
+
+
+def test_the_git_flow_is_the_one_crissp_has():
+    rules = {r.id: r for r in standards.rules(REPO)}
+    flow = rules["GOV-FLOW-001"].text + rules["GOV-FLOW-002"].text + rules["SEC-INT-003"].text
+    assert "product owner pushes" in flow and "crissp approve" in rules["SEC-INT-003"].text
+    assert "a project's own choice" in rules["GOV-FLOW-002"].text
+    assert "CODEOWNER approval" not in flow and "Commits are signed" not in flow

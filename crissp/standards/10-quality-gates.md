@@ -5,7 +5,7 @@ Guards are deterministic. They read limits from `thresholds.toml` on the base re
 
 - **Ceilings** apply to new code (new functions, new files).
 - **Ratchets** apply to existing code: a touched unit may not get worse than its
-  baseline in `crissp/baseline/`. The baseline is updated automatically only when
+  baseline in `crissp/testsuite/*baseline.json`. The baseline is updated automatically only when
   numbers improve.
 
 ## Gates per stage
@@ -61,7 +61,7 @@ Guards are deterministic. They read limits from `thresholds.toml` on the base re
 
 | Concern | Tool |
 |---------|------|
-| SAST | Semgrep (with crissp rule pack in `crissp/rules/semgrep/`), CodeQL |
+| SAST | Semgrep (with crissp rule pack in `crissp/testsuite/sast/`), CodeQL |
 | Secrets | gitleaks (pre-commit + CI + build output) |
 | IaC | tflint, checkov or trivy config, `helm lint`, kubeconform |
 | Containers | trivy image scan, hadolint |
@@ -74,11 +74,12 @@ Guards are deterministic. They read limits from `thresholds.toml` on the base re
 
 ## Suppressions
 
-- **[QA-SUP-001] MUST** Inline suppressions must name the rule and a reason:
-  `# noqa: S603 -- args are a fixed allow-list`, `// eslint-disable-next-line
-  security/detect-object-injection -- key is an enum`. Blanket suppressions
-  (`# noqa`, `eslint-disable` without rule, `# type: ignore` without code) are
-  forbidden. guard: `quality.suppression-format`
+- **[QA-SUP-001] MUST NOT** Add an inline suppression (`noqa`, `nosec`, `nosemgrep`,
+  `eslint-disable`, `type: ignore`, `@ts-ignore`), not even with a rule and a reason.
+  A suppression does nothing: the guards ignore it and the commit guard refuses a new
+  one. An exception is the product owner's approval (`crissp approve`), held in
+  `crissp/testsuite/lint-exceptions.json` or `crissp/testsuite/approvals.json`.
+  guard: `quality.suppression-format`
 - **[QA-SUP-002] MUST** The suppression count only goes down (SEC-INT-005).
 - **[QA-SUP-003] MUST** File- or directory-level excludes in tool configs are
   suppressions too, and live only in protected config.

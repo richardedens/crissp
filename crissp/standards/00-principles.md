@@ -17,15 +17,18 @@ Asking them not to does not work. The rules must be out of their reach.
 - **[SEC-INT-002] MUST** Guards read their configuration from the protected base ref
   (`main`), never from the working tree or the agent's worktree.
   Rule of thumb: *config from base, code from head.* guard: `integrity.config-from-base`
-- **[SEC-INT-003] MUST** Changes to protected paths need a CODEOWNER approval and a
-  `CHANGELOG.md` entry with the reason. guard: `integrity.codeowners`
+- **[SEC-INT-003] MUST** Changes to protected paths need the product owner's approval
+  (`crissp approve`, held in `crissp/testsuite/approvals.json`) and a `CHANGELOG.md`
+  entry with the reason. guard: `integrity.approval`
 - **[SEC-INT-004] MUST** The hash of the effective guard configuration is written into
   the release certificate. A release with a different hash than `main` fails.
   guard: `release.config-hash`
 - **[SEC-INT-005] MUST** Suppressions are counted, and the count may only go down
   (`noqa`, `type: ignore`, `eslint-disable`, `@ts-ignore`, `@ts-expect-error`,
-  `#[allow(...)]`, `skip`/`xfail`/`.only`, coverage excludes). A new suppression needs
-  an exception file in `crissp/exceptions/` signed by a person.
+  `#[allow(...)]`, `skip`/`xfail`/`.only`, coverage excludes). A suppression comment
+  is never allowed and does nothing: an exception is the product owner's approval
+  (`crissp approve`), held in `crissp/testsuite/approvals.json` or
+  `crissp/testsuite/lint-exceptions.json`, never an inline comment.
   guard: `quality.suppression-ratchet`
 
 ## Simplicity over cleverness
@@ -66,7 +69,7 @@ sum is a mess. So simplicity is a gate, not a wish.
 | Simplifier agent | Remove or restructure code with identical behaviour | Change behaviour or tests |
 | Reviewer agent | Comment, propose | Approve, merge, release |
 | Guards | Decide green or red | Use AI judgement |
-| Product owner (person) | Approve acceptance criteria and tests, approve releases, sign exceptions | Be bypassed |
+| Product owner (person) | Approve acceptance criteria and tests, approve releases, approve exceptions (`crissp approve`) | Be bypassed |
 
 - **[GOV-ROLE-001] MUST** No agent marks its own work done, approves its own change or
   releases. guard: `release.human-approval`
@@ -75,10 +78,11 @@ sum is a mess. So simplicity is a gate, not a wish.
 
 ## Small batches, trunk-based
 
-- **[GOV-FLOW-001] MUST** Work on short-lived branches or worktrees, merged to `main`
-  through a pull request with green guards.
-- **[GOV-FLOW-002] MUST** Commits are signed. `main` is protected: no force push,
-  no direct push, linear history.
+- **[GOV-FLOW-001] MUST** Work on short-lived branches or worktrees; what reaches `main`
+  has green guards, and the product owner pushes it.
+- **[GOV-FLOW-002] MUST** No agent pushes, force-pushes or rewrites `main`: the product
+  owner pushes. Signed commits, pull requests, branch protection and CODEOWNERS are
+  a project's own choice.
 - **[GOV-FLOW-003] SHOULD** Keep a change under ~400 changed lines excluding generated
   files. Bigger changes are split.
 - **[GOV-FLOW-004] MUST** Every decision that is hard to reverse gets an ADR in
@@ -95,5 +99,6 @@ Do not try to clean everything at once.
 4. Delete tests that pin internals or behaviour nobody wants.
 5. Refactor under the ratchets.
 
-Freeze the current state as the ratchet baseline first (`crissp/baseline/`), so
+Freeze the current state as the ratchet baseline first (`crissp/testsuite/quality-baseline.json`,
+`coverage-baseline.json` and `lint-baseline.json`), so
 nothing gets worse while you work.

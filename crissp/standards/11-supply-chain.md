@@ -12,7 +12,7 @@
   guard: `sc.licences`
 - **[SC-DEP-004] MUST** Known vulnerabilities: critical fixed or mitigated within 7 days,
   high within 30 days, tracked as backlog items with an owner. Exceptions are
-  time-limited and signed. guard: `sc.vuln-sla`
+  time-limited and approved by the product owner (`crissp/testsuite/accepted-risks.json`). guard: `sc.vuln-sla`
 - **[SC-DEP-005] MUST** Automated update PRs (Renovate) with grouped minor/patch updates;
   each goes through the normal gates.
 - **[SC-DEP-006] SHOULD** Minimum release age for new versions (e.g. 3 days) to avoid

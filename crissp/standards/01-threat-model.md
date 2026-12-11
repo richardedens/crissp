@@ -92,5 +92,5 @@ admin_paths:
 ## Risk rating
 
 Use a simple 3×3: likelihood (low/medium/high) × impact (low/medium/high).
-High residual risk needs a named owner and a signed acceptance in
-`crissp/exceptions/`. Accepted risks expire after 6 months.
+High residual risk needs a named owner and the product owner's acceptance in
+`crissp/testsuite/accepted-risks.json`. Accepted risks expire after 6 months.

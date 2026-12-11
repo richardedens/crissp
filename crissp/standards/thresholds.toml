@@ -8,8 +8,10 @@ version = 1
 # Paths no agent role may write. Enforced by the harness and by integrity.protected-paths.
 paths = [
   "crissp/standards/**",
-  "crissp/baseline/**",
-  "crissp/exceptions/*.toml",
+  "crissp/testsuite/*baseline.json",
+  "crissp/testsuite/approvals.json",
+  "crissp/testsuite/accepted-risks.json",
+  "crissp/testsuite/lint-exceptions.json",
   "crissp/rules/**",
   ".github/workflows/**",
   ".github/CODEOWNERS",
@@ -54,7 +56,7 @@ file_lines = 400
 
 [complexity.ratchet]           # touched existing functions
 allow_increase = false         # cognitive, cyclomatic, lines, parameters may not rise
-baseline = "crissp/baseline/complexity.json"
+baseline = "crissp/testsuite/quality-baseline.json"
 
 [shared]
 shared_fan_in = 5              # callers above which a change is flagged for a person (QA-SIM-004)
@@ -77,8 +79,9 @@ min_tokens = 70
 
 [suppressions]
 ratchet = true
-baseline = "crissp/baseline/suppressions.json"
-require_rule_and_reason = true
+baseline = "crissp/testsuite/lint-baseline.json"
+allowed = false                # D-08: never, not even with a rule and a reason
+exceptions = "crissp/testsuite/lint-exceptions.json"   # the product owner's (crissp approve)
 
 [coverage]
 ratchet = true
@@ -123,4 +126,5 @@ absolute_hours = 12
 
 [exceptions]
 max_validity_days = 183
-signers = ["CODEOWNERS"]
+signers = ["the product owner"]   # crissp approve
+file = "crissp/testsuite/approvals.json"

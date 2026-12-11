@@ -4569,6 +4569,39 @@
     "test_rewrite.py",
     "test_ux_verdicts.py"
    ]
+  },
+  {
+   "id": "E12-F1-03",
+   "title": "The standard says crissp's way where D-08 chose it",
+   "problem": "D-08 (2, 4, 5, 7): the standard allowed a noqa with a rule and a reason, kept baselines and exceptions in crissp/baseline/ and crissp/exceptions/ (which crissp lacks), required signed commits, pull requests and CODEOWNERS, and shipped an exception.toml template no crissp tool reads.",
+   "fix": "QA-SUP-001 becomes MUST NOT: no suppression, not even with a rule and a reason; SEC-INT-005, SEC-INT-003 and the README say an exception or a change to a protected path is the product owner's approval (crissp approve); the baselines and exceptions are crissp/testsuite/*baseline.json, approvals.json, accepted-risks.json and lint-exceptions.json; GOV-FLOW-001/002: the product owner pushes, signed commits, PRs and CODEOWNERS are a project's own choice; exception.toml removed. Every other rule is word for word.",
+   "sources": [
+    {
+     "file": "crissp/standards/00-principles.md",
+     "symbol": "[GOV-FLOW-002]"
+    },
+    {
+     "file": "crissp/standards/10-quality-gates.md",
+     "symbol": "[QA-SUP-001]"
+    },
+    {
+     "file": "crissp/standards/thresholds.toml",
+     "symbol": "[suppressions]"
+    },
+    {
+     "file": "crissp/standards/README.md",
+     "symbol": "## Changing this standard"
+    }
+   ],
+   "tests": [
+    "test_standards.py::test_every_command_the_standard_names_is_crissps_or_planned",
+    "test_standards.py::test_every_crissp_path_the_standard_names_exists_or_is_planned",
+    "test_standards.py::test_the_baselines_and_exceptions_are_crissps_own_files",
+    "test_standards.py::test_no_suppression_is_allowed_not_even_with_a_rule_and_a_reason",
+    "test_standards.py::test_the_git_flow_is_the_one_crissp_has",
+    "test_generic_names.py",
+    "test_private_names.py"
+   ]
   }
  ],
  "gaps": [

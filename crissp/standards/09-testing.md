@@ -67,7 +67,7 @@ So: **tests are the specification, and a person approves the specification.**
 - **[TEST-GATE-002] MUST** Mutation score on hotspot modules may only go up.
   guard: `test.mutation-ratchet`
 - **[TEST-GATE-003] MUST** No skipped, `xfail`, `.only` or `.skip` tests on `main`
-  without an exception file. guard: `quality.suppression-ratchet`
+  without the product owner's approved exception. guard: `quality.suppression-ratchet`
 - **[TEST-GATE-004] MUST** Flaky tests are quarantined within one day with an owner and
   an expiry date, and count as suppressions.
 - **[TEST-GATE-005] MUST** The release gate requires a green full run not older than

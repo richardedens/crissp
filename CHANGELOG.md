@@ -20,6 +20,12 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
   or `—`), and the tool refuses a rule the standard does not have. The new crissp tool `standards` answers exactly
   those rules for an item. When the agent picks the item up, crissp puts its rules in front of it, within a budget,
   instead of the whole standard. The rewrite plans of `complexity` and the PBIs of approved UX designs name theirs.
+- **The standard says crissp's way where D-08 chose it (E12-F1-03).** No suppression comment is allowed, not even
+  with a rule and a reason (QA-SUP-001): an exception is your approval (`crissp approve`). The standard's baselines and
+  exceptions are crissp's own files (`crissp/testsuite/*baseline.json`, `approvals.json`, `accepted-risks.json`,
+  `lint-exceptions.json`), and the git flow stays yours: you push; signed commits, pull requests and CODEOWNERS are a
+  project's own choice. The exception file template is gone. Every path and command the standard names is crissp's,
+  or planned by its PBI.
 - The README and the website show readable code, enforced (E11), with the Complexity page.
 
 ## 0.2.8 — 2026-12-11

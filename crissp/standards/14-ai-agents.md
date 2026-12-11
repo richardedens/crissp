@@ -25,7 +25,7 @@ else is blocked by the harness, not by a prompt.
   agent fixes problems while it still has context.
 - **[AI-SDLC-005] MUST** Every agent action that changes the repo is attributable: commits
   carry the agent role and session id in a trailer (`Agent-Role: implementer`,
-  `Agent-Session: …`), and the human approver signs the merge.
+  `Agent-Session: …`), and the product owner pushes.
 
 ### Behaviour rules (in CLAUDE.md / AGENTS.md, backed by guards)
 
@@ -33,7 +33,8 @@ else is blocked by the harness, not by a prompt.
   tests before writing code.
 - **[AI-SDLC-011] MUST** Never change a test, a guard setting, a lint rule, CI config or
   this standard to make a check pass. If a rule blocks you and you think it is wrong,
-  stop and write an exception request in `crissp/exceptions/requests/` explaining why.
+  stop and ask the product owner, explaining why; only they approve an exception
+  (`crissp approve`).
 - **[AI-SDLC-012] MUST** Before adding a parameter or branch to an existing function,
   check its callers. If it has more than `shared_fan_in` callers, write a new function
   or propose a restructuring instead (QA-SIM-004).
@@ -77,7 +78,7 @@ else is blocked by the harness, not by a prompt.
   where possible; this supports oversight, incident analysis and, for high-risk
   systems, the AI Act's record-keeping duties.
 - **[AI-PROD-007] MUST** Evaluate AI features with a versioned eval set (quality,
-  safety, injection resistance) in CI; scores may only go down with a signed exception.
+  safety, injection resistance) in CI; scores may only go down with an exception the product owner approved.
   guard: `ai.eval-ratchet`
 - **[AI-PROD-008] SHOULD** Have a fallback when the model or provider is unavailable,
   and an exit plan to switch provider (OPS-RES-004).

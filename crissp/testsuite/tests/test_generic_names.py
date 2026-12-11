@@ -44,6 +44,7 @@ OWNED = [
     "crissp/uxsuite",
     "crissp/look",
     "crissp/tool",
+    "crissp/standards",  # E12-F1-03: the engineering standard ships to every project
     "crissp/check.sh",
     "crissp/check-all.sh",
     "crissp/test.sh",
