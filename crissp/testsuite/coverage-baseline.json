@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "e27025e0a11da92b3f5f678add0c46eea09ebcfb",
+ "commit": "fbe6caf26c84a10128ca3d43ad574646ce75638a",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -102,6 +102,14 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/backlog_refs.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/baseline_limits.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/baseline_moves.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -234,6 +242,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/quality.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/quality_clean.py": {
      "branch": 100.0,
      "line": 100.0
     },
