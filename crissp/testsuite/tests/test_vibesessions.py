@@ -309,3 +309,13 @@ def test_a_subagent_that_did_nothing_yet_is_listed_without_a_step(tmp_path):
         "text": "",
         "since": None,
     }
+
+
+def test_a_session_without_an_id_has_no_subagents(tmp_path):
+    """F-208: a meta.json without session_id matched every session without a parent (None == None), so the page
+    listed every top-level session, itself included, as its subagents."""
+    repo, home = tmp_path / "repo", tmp_path / "vibe-home"
+    repo.mkdir()
+    session(home, "a", repo, [said("go", 1)], NOW - 5, session_id=None)
+    session(home, "b", repo, [said("go", 1)], NOW - 5)
+    assert [s["agents"] for s in vs.sessions(repo, home, NOW)] == [[], []]

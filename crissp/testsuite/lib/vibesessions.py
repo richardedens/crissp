@@ -239,7 +239,10 @@ def _metas(base: Path) -> dict[Path, dict]:
 
 
 def _agents(parent: dict, metas: dict[Path, dict], repo: sv.Repo) -> list[dict]:
-    """The subagents of a session (their meta.json names it as parent), running first, each with its latest step."""
+    """The subagents of a session (their meta.json names it as parent), running first, each with its latest step. A
+    session without an id has none (F-208: else every session without a parent would match it)."""
+    if not parent.get("session_id"):
+        return []
     idle = {"tool": "", "kind": "", "text": "", "since": None}
     agents = [
         {

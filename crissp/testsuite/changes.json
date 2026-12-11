@@ -4095,6 +4095,21 @@
     "test_run.py::test_ruff_check_proves_its_complexity_rule_on_a_planted_knot",
     "test_python_lint.py::test_a_ruff_that_misses_the_planted_knot_is_red"
    ]
+  },
+  {
+   "id": "F-208",
+   "title": "A Vibe session without an id no longer lists every other session as its subagents",
+   "problem": "vibesessions matched subagents by parent_session_id == session_id; a meta.json without session_id matched every session without a parent (None == None), itself included.",
+   "fix": "_agents gives a session without an id no subagents.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/vibesessions.py",
+     "symbol": "_agents"
+    }
+   ],
+   "tests": [
+    "test_vibesessions.py::test_a_session_without_an_id_has_no_subagents"
+   ]
   }
  ],
  "gaps": [
