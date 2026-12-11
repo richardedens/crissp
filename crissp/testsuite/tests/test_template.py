@@ -281,3 +281,11 @@ def test_the_framework_and_every_agent_s_rules_carry_readable_code():
     assert (
         "## Readable code" in (REPO / "crissp" / "template" / "agents" / "skills" / "crissp" / "SKILL.md").read_text()
     )
+
+
+def test_the_agents_rules_load_an_items_standards_with_the_crissp_tool():
+    """E12-F1-05 (D-08): the standard lands in every project; the agents load an item's rules with the tool
+    `standards`, never by reading the folder."""
+    for rules in (REPO / "crissp/template/CLAUDE.md", REPO / "crissp/template/AGENTS.md", TEMPLATE / "CLAUDE.md"):
+        text = rules.read_text()
+        assert "`standards`" in text and "crissp/standards" in text, rules

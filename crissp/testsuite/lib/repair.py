@@ -23,6 +23,8 @@ The project is CRISSP_ROOT, or the current directory. What it puts in place:
                testsuite's changes.json …): made from the template, filled in as crissp init does; first-visit.json
                only while the project has no walks of its own
     crissp-md  crissp/CRISSP.md is not this crissp's: replaced by it (it is the framework's text, never a project's own)
+    standards  a file of the engineering standard (crissp/standards, E12-F1-05) is not there: this crissp's; a changed
+               one is crissp's own again (engine)
     agents     the crissp skill (.agents/skills/crissp/SKILL.md) is not there or not this crissp's (F-111), the root
                AGENTS.md is the old pointer crissp wrote, or crissp/AGENTS.md has the old intro (F-110): this crissp's
     gitignore  .gitignore lacks some of the framework's rules (secrets, dumps, results): added, nothing removed
@@ -74,6 +76,7 @@ from repair_agents import SKILL, fix_agents, fix_guard, fix_pin, fix_vibe, fix_v
 from repair_baselines import fix_lint_baseline, write_lint_baselines
 from repair_git import committed, fix_hook
 from repair_kit import ENGINE, SUITES, TEMPLATE, Repair, brought_in, is_engine, python_of, read, write
+from repair_standards import fix_standards
 
 TEAM = Path("crissp/uxsuite/team.json")
 CHANGES = Path("crissp/testsuite/changes.json")
@@ -433,6 +436,7 @@ def find(root: Path, version: str | None = None, home: Path | None = None) -> li
             fix_stages(root),
             fix_missing(root),
             fix_crissp_md(root),
+            fix_standards(root),
             fix_agents(root),
             fix_gitignore(root),
             fix_changes(root),

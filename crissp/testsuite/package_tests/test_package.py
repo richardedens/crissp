@@ -92,6 +92,9 @@ def test_the_wheel_carries_the_licences_and_the_engine_but_no_project_data(wheel
         "testsuite/lib/tools.py",
         "testsuite/sast/python.yaml",
         "testsuite/sast/javascript.yaml",
+        "standards/00-principles.md",  # E12-F1-05 (D-08): the standard ships with crissp
+        "standards/thresholds.toml",
+        "standards/templates/adr.md",
     ):
         assert engine + needed in names, needed
     for never in (
@@ -151,6 +154,8 @@ def test_init_makes_a_crissp_project_that_is_green(crissp, tmp_path):
         ".mcp.json",
         ".vibe/config.toml",
         "crissp/CRISSP.md",
+        "crissp/standards/00-principles.md",  # E12-F1-05: the standard lands in every project
+        "crissp/standards/thresholds.toml",
         "crissp/CLAUDE.md",
         "crissp/backlog/FINDINGS.md",
         "crissp/testsuite/suites.json",

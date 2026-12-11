@@ -6,7 +6,9 @@ the same commit). The backlog (`crissp/backlog/`) holds *what* to build; this fi
 framework ([CRISSP.md](CRISSP.md): Consistent, Repeatable, Innovative, Secure, Scalable, Programming) filled in for
 {{PRODUCT}}. Where the work stands and the backlog: ask the crissp tools (`brief`, `backlog`; the crissp MCP server, registered
 in `.mcp.json`) instead of reading the backlog files; write findings, decisions, epics, features and PBIs with `finding`,
-`decision`, `epic`, `feature` and `item` instead of editing them.
+`decision`, `epic`, `feature` and `item` instead of editing them. Every new PBI names the rules of the engineering
+standard (`crissp/standards`, crissp's own) that apply in its `standards`; the crissp tool `standards` with `item` loads
+exactly those, never the whole standard.
 
 ## The product
 

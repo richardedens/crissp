@@ -525,3 +525,16 @@ def test_trust_is_a_platform_and_its_key():
     for bad in ("DevOS", "=key", "DevOS=", " = "):
         with pytest.raises(cli.argparse.ArgumentTypeError):
             cli.trust(bad)
+
+
+def test_init_lays_down_the_engineering_standard(tmp_path, monkeypatch):
+    """E12-F1-05 (D-08): crissp ships the standard to every project, like CRISSP.md."""
+    project = tmp_path / "proj"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    assert cli.main(["init", "--yes"], env={"VIBE_HOME": str(tmp_path / "no-home")}) == 0
+    engine = cli.ENGINE / "standards"
+    shipped = sorted(str(p.relative_to(engine)) for p in engine.rglob("*") if p.is_file())
+    assert "00-principles.md" in shipped and "thresholds.toml" in shipped and "templates/adr.md" in shipped
+    for rel in shipped:
+        assert (project / "crissp/standards" / rel).read_bytes() == (engine / rel).read_bytes(), rel

@@ -127,6 +127,7 @@ def plan_init(root: Path, values: dict, deploy: bool) -> list[tuple[Path, Path, 
     )  # F-111: the crissp skill, for an agent that reads .agents/skills (Vibe)
     tree(TEMPLATE / "crissp", root / "crissp")
     files.append((ENGINE / "CRISSP.md", root / "crissp" / "CRISSP.md", False))
+    tree(ENGINE / "standards", root / "crissp" / "standards", placeholders=False)  # E12-F1-05: the standard (D-08)
     if deploy:
         for name in DEPLOY_TEMPLATE:
             src = ENGINE / "deploy" / name

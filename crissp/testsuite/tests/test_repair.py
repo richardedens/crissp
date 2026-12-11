@@ -2,6 +2,7 @@
 in place only with --yes; it never deletes, never overwrites, never touches the backlog and never commits."""
 
 import json
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -15,6 +16,7 @@ import repair
 import repair_agents
 import repair_git
 import repair_kit
+import repair_standards
 
 OLD_STEPS = [
     {"key": "unit", "label": "Unit tests", "dir": ".", "run": "covered tests", "gate": True, "sources": ["src"]},
@@ -44,6 +46,7 @@ def bring_in(root: Path) -> None:
                 src.read_text().replace("{{PRODUCT}}", "x").replace("{{PYTHON}}", "3.15"),
             )
     write(root / "crissp/CRISSP.md", (repair.ENGINE / "CRISSP.md").read_text())
+    shutil.copytree(repair.ENGINE / "standards", root / "crissp/standards", dirs_exist_ok=True)  # E12-F1-05
     write(root / repair.SKILL, (repair.TEMPLATE / "agents/skills/crissp/SKILL.md").read_text())
     write(root / ".gitignore", (repair.TEMPLATE / "gitignore.crissp").read_text())
     write(root / ".githooks/pre-commit", (repair.TEMPLATE / "githooks/pre-commit").read_text())
@@ -117,7 +120,7 @@ def test_it_shows_what_is_out_of_place_and_changes_nothing_without_yes(old, caps
 def test_yes_puts_everything_in_place_and_keeps_what_the_project_wrote(old, capsys):
     assert repair.main(["--yes"], {"CRISSP_ROOT": str(old)}) == 0
     out = capsys.readouterr().out
-    assert "Repaired 11" in out and "Review the diff and commit when you are happy." in out
+    assert "Repaired 12" in out and "Review the diff and commit when you are happy." in out  # E12-F1-05: the standard
     conf = json.loads((old / "crissp/testsuite/suites.json").read_text())
     template = json.loads((repair.TEMPLATE / "crissp/testsuite/suites.json").read_text())
     assert conf["steps"] == template["steps"]
@@ -922,3 +925,27 @@ def test_a_project_that_names_no_python_hears_which_to_set(tmp_path):
     (said,) = repair.python_needs(tmp_path)
     assert "names no Python" in said and repair.python_of(tmp_path) in said
     assert repair.python_of(tmp_path) == "3.15" and '"python": "3.15"' in said  # the newest, not the one running
+
+
+def test_a_removed_chapter_of_the_standard_comes_back_and_an_older_one_is_this_crissps(tmp_path):
+    """E12-F1-05 (D-08): the standard lands in every project; repair puts a removed chapter back and brings the newer
+    standard over an older one, like CRISSP.md."""
+    root = tmp_path / "standard"
+    bring_in(root)
+    chapter, template = root / "crissp/standards/07-multi-tenancy.md", root / "crissp/standards/templates/adr.md"
+    chapter.unlink()
+    template.unlink()
+    (root / "crissp/standards/00-principles.md").write_text("an older standard\n")
+    fixes = {r.key: r for r in repair.find(root)}
+    assert list(fixes) == ["standards", "engine"]
+    said = fixes["standards"].what
+    assert "crissp/standards/07-multi-tenancy.md" in said and "templates/adr.md" in said
+    for fix in fixes.values():
+        fix.do()
+    for rel in ("07-multi-tenancy.md", "templates/adr.md", "00-principles.md"):
+        assert (root / "crissp/standards" / rel).read_bytes() == (repair.ENGINE / "standards" / rel).read_bytes()
+    assert keys(root) == []
+
+
+def test_a_folder_not_brought_in_gets_no_standard(tmp_path):
+    assert repair_standards.fix_standards(tmp_path) is None

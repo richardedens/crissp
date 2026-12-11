@@ -44,6 +44,7 @@ pattern = "(?P<version>[^\\s]+)"
 only-include = [
   "src/crissp",
   "crissp/CRISSP.md",
+  "crissp/standards",
   "crissp/check.sh",
   "crissp/check-all.sh",
   "crissp/test.sh",

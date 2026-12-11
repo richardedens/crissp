@@ -4602,6 +4602,38 @@
     "test_generic_names.py",
     "test_private_names.py"
    ]
+  },
+  {
+   "id": "E12-F1-05",
+   "title": "The standard ships with crissp and lands in every project",
+   "problem": "D-08: crissp ships the standard to every project, but the wheel did not carry crissp/standards, crissp init did not lay it down, repair could not put a removed chapter back, and the template's agent rules did not say to load an item's rules with the crissp tool standards.",
+   "fix": "pyproject.toml carries crissp/standards in the wheel; crissp init lays it down next to CRISSP.md; lib/repair_standards.py (repair key standards) puts back every file of it a project lacks, and the engine repair makes a changed or older one crissp's again; the template's CLAUDE.md, AGENTS.md and crissp/CLAUDE.md name the tool standards.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/repair_standards.py",
+     "symbol": "def fix_standards("
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": "def plan_init("
+    },
+    {
+     "file": "pyproject.toml",
+     "symbol": "\"crissp/standards\""
+    },
+    {
+     "file": "crissp/template/AGENTS.md",
+     "symbol": "`standards`"
+    }
+   ],
+   "tests": [
+    "test_repair.py::test_a_removed_chapter_of_the_standard_comes_back_and_an_older_one_is_this_crissps",
+    "test_repair.py::test_a_folder_not_brought_in_gets_no_standard",
+    "test_template.py::test_the_agents_rules_load_an_items_standards_with_the_crissp_tool",
+    "package_tests/test_cli.py::test_init_lays_down_the_engineering_standard",
+    "package_tests/test_package.py::test_the_wheel_carries_the_licences_and_the_engine_but_no_project_data",
+    "package_tests/test_package.py::test_init_makes_a_crissp_project_that_is_green"
+   ]
   }
  ],
  "gaps": [

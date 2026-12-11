@@ -26,6 +26,10 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
   `lint-exceptions.json`), and the git flow stays yours: you push; signed commits, pull requests and CODEOWNERS are a
   project's own choice. The exception file template is gone. Every path and command the standard names is crissp's,
   or planned by its PBI.
+- **The standard lands in every project (E12-F1-05).** The package carries `crissp/standards`; `crissp init` lays it
+  down next to `CRISSP.md`, and `uvx crissp@latest repair --yes` puts a removed chapter back and brings a newer
+  standard over an older one. The agents' rules in a new project say to load an item's rules with the crissp tool
+  `standards`, never by reading the folder.
 - The README and the website show readable code, enforced (E11), with the Complexity page.
 
 ## 0.2.8 — 2026-12-11
