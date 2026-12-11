@@ -169,12 +169,80 @@ def changed_lines(base: str, suites: list[str]) -> dict[str, set[int]]:
     return lines
 
 
+def skip_reason(base: str | None) -> str | None:
+    """Why the diff rule cannot run (no baseline commit, no git checkout, a commit git lost), or None."""
+    if not base:
+        return "no baseline commit recorded yet (first run): the rule starts from the commit a green run records"
+    if head_commit() is None:
+        return "not a git checkout with a commit: the changed lines cannot be found"
+    if git("cat-file", "-e", f"{base}^{{commit}}").returncode:
+        return f"the baseline commit {base[:10]} is not in this checkout (history rewritten?): the rule cannot run"
+    return None
+
+
+def suite_of(path: str, suites: list[str]) -> str:
+    """The suite whose sources hold this changed path."""
+    return next(
+        k
+        for k in suites
+        for src in SOURCES[k]
+        if path == str(src.relative_to(ROOT)) or path.startswith(str(src.relative_to(ROOT)) + "/")
+    )
+
+
+def measured_files(path: str, suites: list[str], reports: dict) -> dict | None:
+    """The coverage report's files of the suite that measures this changed path; None for a path the rule leaves
+    alone: not Python, left out (tests), or that suite measured nothing (the gate already says so)."""
+    key = suite_of(path, suites)
+    if not path.endswith(".py") or reports[key] is None or (ROOT / path) not in files_of(key):
+        return None
+    return reports[key]["files"]
+
+
+def missed_branches(f: dict, numbers: set[int], missing: set[int]) -> dict[int, list[int]]:
+    """The branches from a changed line that are never taken (line → where they go); an uncovered line is reported
+    once, as a line."""
+    missed: dict[int, list[int]] = {}
+    for src, dst in f.get("missing_branches", []):
+        if src in numbers and src not in missing:
+            missed.setdefault(src, []).append(dst)
+    return missed
+
+
+def file_diff(path: str, f: dict, numbers: set[int]) -> tuple[dict, list[dict]]:
+    """One file's changed lines against its coverage: the counts, and each changed line or branch not covered."""
+    missing = set(f.get("missing_lines", []))
+    executable = numbers & (set(f.get("executed_lines", [])) | missing)
+    taken = [src for src, _ in f.get("executed_branches", []) if src in numbers]
+    missed = missed_branches(f, numbers, missing)
+    row = {
+        "lines": len(executable),
+        "covered_lines": len(executable - missing),
+        "branches": len(taken) + sum(len(d) for d in missed.values()),
+        "covered_branches": len(taken),
+    }
+    uncovered = [{"file": path, "line": n, "what": "changed line not covered"} for n in sorted(executable & missing)]
+    for n, dsts in sorted(missed.items()):
+        to = ", ".join("the exit" if d < 0 else f"line {d}" for d in dsts)
+        uncovered.append({"file": path, "line": n, "what": f"changed line: its branch to {to} is never taken"})
+    return row, uncovered
+
+
+def tally(result: dict, path: str, row: dict, uncovered: list[dict]) -> None:
+    """Add one file's counts and its uncovered lines to the diff rule's result."""
+    if row["lines"] or row["branches"]:
+        result["files"][path] = row
+    for name, value in row.items():
+        result[name] += value
+    result["uncovered"] += uncovered
+
+
 def diff_coverage(base: str | None, suites: list[str] | None = None) -> dict:
     """Coverage of the lines (and the branches starting on them) changed since the baseline's commit."""
     suites = list(SOURCES) if suites is None else suites
     result: dict = {
         "base": base,
-        "skipped": None,
+        "skipped": skip_reason(base),
         "lines": 0,
         "covered_lines": 0,
         "branches": 0,
@@ -183,18 +251,7 @@ def diff_coverage(base: str | None, suites: list[str] | None = None) -> dict:
         "uncovered": [],
         "files": {},
     }
-    if not base:
-        result["skipped"] = (
-            "no baseline commit recorded yet (first run): the rule starts from the commit a green run records"
-        )
-        return result
-    if head_commit() is None:
-        result["skipped"] = "not a git checkout with a commit: the changed lines cannot be found"
-        return result
-    if git("cat-file", "-e", f"{base}^{{commit}}").returncode:
-        result["skipped"] = (
-            f"the baseline commit {base[:10]} is not in this checkout (history rewritten?): the rule cannot run"
-        )
+    if result["skipped"]:
         return result
     try:
         changed = changed_lines(base, suites)
@@ -203,44 +260,15 @@ def diff_coverage(base: str | None, suites: list[str] | None = None) -> dict:
         return result
     reports = {key: report(key) for key in suites}
     for path, numbers in sorted(changed.items()):
-        key = next(
-            k
-            for k in suites
-            for src in SOURCES[k]
-            if path == str(src.relative_to(ROOT)) or path.startswith(str(src.relative_to(ROOT)) + "/")
-        )
-        if not path.endswith(".py") or reports[key] is None or (ROOT / path) not in files_of(key):
-            continue  # not Python, left out (tests), or that suite measured nothing (the gate already says so)
-        f = reports[key]["files"].get(path)
-        if f is None:
+        files = measured_files(path, suites, reports)
+        if files is None:
+            continue
+        if path not in files:
             result["uncovered"].append(
                 {"file": path, "line": min(numbers), "what": "changed, but not measured by coverage"}
             )
             continue
-        missing = set(f.get("missing_lines", []))
-        executable = numbers & (set(f.get("executed_lines", [])) | missing)
-        taken = [src for src, _ in f.get("executed_branches", []) if src in numbers]
-        missed: dict[int, list[int]] = {}
-        for src, dst in f.get("missing_branches", []):
-            if src in numbers and src not in missing:  # an uncovered line is reported once, as a line
-                missed.setdefault(src, []).append(dst)
-        row = {
-            "lines": len(executable),
-            "covered_lines": len(executable - missing),
-            "branches": len(taken) + sum(len(d) for d in missed.values()),
-            "covered_branches": len(taken),
-        }
-        if row["lines"] or row["branches"]:
-            result["files"][path] = row
-        for name, value in row.items():
-            result[name] += value
-        for n in sorted(executable & missing):
-            result["uncovered"].append({"file": path, "line": n, "what": "changed line not covered"})
-        for n, dsts in sorted(missed.items()):
-            to = ", ".join("the exit" if d < 0 else f"line {d}" for d in dsts)
-            result["uncovered"].append(
-                {"file": path, "line": n, "what": f"changed line: its branch to {to} is never taken"}
-            )
+        tally(result, path, *file_diff(path, files[path], numbers))
     result["percent"] = pct(result["covered_lines"] + result["covered_branches"], result["lines"] + result["branches"])
     return result
 
