@@ -224,6 +224,10 @@
    ]
   },
   {
+   "match": "crissp/standards/",
+   "steps": ["tools", "secrets"]
+  },
+  {
    "match": "crissp/template/githooks/",
    "steps": [
     "tools",
