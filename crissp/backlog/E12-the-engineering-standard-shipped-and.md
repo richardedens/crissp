@@ -39,7 +39,7 @@ Done when  An item written with standards "MT-DB-*, API-SEC-002" has a Standards
 Tests      test_standards.py (new), test_server.py, test_practices.py
 Depends    E12-F1-01
 
-### E12-F1-03 · The standard says crissp's way where D-08 chose it                       [todo] [S]
+### E12-F1-03 · The standard says crissp's way where D-08 chose it                       [review] [S]
 Why        D-08 (2, 4, 5, 7): no noqa ever; the baselines stay in the existing JSON files; the git flow stays as it was;
            crissp's guard instead of a second hook. The standard also names a command that does not exist (crissp check
            --fast --changed) and a person's name in a template.
