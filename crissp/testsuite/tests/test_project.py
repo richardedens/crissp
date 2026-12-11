@@ -92,6 +92,13 @@ def test_a_configuration_with_every_default_filled_in(tmp_path):
     }
     assert conf["audit"] is None and conf["texts"] == {}
     assert conf["complexity"]["on_touch"] == "simpler" and conf["complexity"]["limits"]["ccn"].hard == 15  # E11-F1-01
+    assert conf["architecture"] == {  # E11-F7-01: the default place of a product (D-02)
+        "backend": ["app/backend"],
+        "frontend": ["app/frontend"],
+        "tests": [],
+        "layers": [],
+        "exclude": [],
+    }
     unnamed = project.load(shop(tmp_path / "x", {"steps": []}))
     assert unnamed["product"] == "shop" and unnamed["monogram"] == "S"  # named after its folder
 
@@ -151,6 +158,10 @@ def test_the_gate_follows_the_last_gated_step_and_a_step_exists_while_its_path_d
         ({"complexity": {"on_touch": "never"}}, "suites.json: complexity: on_touch must be simpler or strict"),
         ({"audit": {"quality": {"complexity": 40}}}, "audit.quality.complexity 40 is looser than crissp's 15"),
         ({"audit": {"quality": []}}, "audit.quality must be an object"),
+        ({"architecture": []}, "architecture must be an object"),
+        ({"architecture": {"backnd": []}}, "architecture: unknown field(s) backnd"),
+        ({"architecture": {"backend": "app"}}, "architecture.backend must be a list of texts"),
+        ({"architecture": {"layers": [{"match": "x/", "layer": "kitchen"}]}}, "architecture.layers x/: layer must be"),
     ],
 )
 def test_a_mistake_says_where_and_what(conf, message):
@@ -258,3 +269,11 @@ def test_a_step_runs_in_one_process_unless_it_says_parallel():  # E1-F1-02
         }
     )["steps"]
     assert (one["parallel"], one["memory_mb"]) == (False, 256) and (many["parallel"], many["memory_mb"]) == (True, 512)
+
+
+def test_the_architecture_names_its_parts_and_their_layers():  # E11-F7-01
+    conf = project.parse(
+        {"architecture": {"backend": ["src"], "frontend": [], "layers": [{"match": "src/db/", "layer": "repository"}]}}
+    )
+    assert conf["architecture"]["backend"] == ["src"] and conf["architecture"]["frontend"] == []
+    assert conf["architecture"]["layers"] == [{"match": "src/db/", "layer": "repository"}]

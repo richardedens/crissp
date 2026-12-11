@@ -40,6 +40,11 @@ the project's crissp/testsuite/suites.json:
     texts        the dashboard's texts for the product (e2e, journeys)
     complexity   {limits: {ccn, cognitive, nloc, ...}, on_touch: simpler|strict} crissp's limits for readable code made
                  stricter, never looser (lib/limits.py; the older audit.quality.complexity tightens ccn the same way)
+    architecture {backend, frontend, tests, layers, exclude} what lib/architecture.py maps (E11-F7): backend and
+                 frontend, the folders of the Python and of the TypeScript/JavaScript (default app/backend and
+                 app/frontend, D-02); tests, folders of tests outside them; layers [{match, layer}], a file's layer
+                 where the names of its folders do not say it (match: a glob or a folder/; layer: one of LAYERS);
+                 exclude, globs left out
 
     python3 crissp/testsuite/lib/project.py check     say what is wrong with the configuration (exit 1), or that it is fine
 """
@@ -87,8 +92,12 @@ TOP_KEYS = {
     "audit",
     "texts",
     "complexity",
+    "architecture",
     "$comment",
 }
+# The layers of the architecture map (E11-F7): the backend's, the frontend's, and other for what has no place.
+LAYERS = ("route", "service", "domain", "repository", "screen", "component", "hook", "store", "api", "other")
+ARCHITECTURE = {"backend": ["app/backend"], "frontend": ["app/frontend"], "tests": [], "exclude": []}
 
 
 class ConfigError(ValueError):
@@ -291,6 +300,23 @@ def _complexity(data: dict, audit: dict | None) -> dict:
         raise ConfigError(f"suites.json: complexity: {e}") from None
 
 
+def _architecture(data: dict) -> dict:
+    """What lib/architecture.py maps (E11-F7), every default filled in."""
+    value = _object(data, "architecture", {})
+    unknown = sorted(set(value) - {*ARCHITECTURE, "layers"})
+    if unknown:
+        raise ConfigError(f"suites.json: architecture: unknown field(s) {', '.join(unknown)}")
+    out = {
+        key: _texts(value.get(key, default), f"suites.json: architecture.{key}")
+        for key, default in ARCHITECTURE.items()
+    }
+    out["layers"] = _rules(value.get("layers", []), "architecture.layers", "layer")
+    wrong = [rule["match"] for rule in out["layers"] if rule["layer"] not in LAYERS]
+    if wrong:
+        raise ConfigError(f"suites.json: architecture.layers {wrong[0]}: layer must be one of {', '.join(LAYERS)}")
+    return out
+
+
 def parse(data) -> dict:
     """The configuration checked, with every default filled in; raises ConfigError with what is wrong."""
     if not isinstance(data, dict):
@@ -313,6 +339,7 @@ def parse(data) -> dict:
         "audit": audit,
         "texts": _object(data, "texts", {}),
         "complexity": _complexity(data, audit),
+        "architecture": _architecture(data),
     }
 
 
