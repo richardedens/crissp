@@ -210,3 +210,13 @@ def test_the_held_knots_come_from_the_baseline():
         {"complex": {"a.py::f": 20, "b.py::g": 16}, "cognitive": {"a.py::f": 31}, "duplicated_lines": 0}
     )
     assert [(k.key, k.ccn, k.cognitive, k.score) for k in knots] == [("a.py::f", 20, 31, 31), ("b.py::g", 16, 0, 16)]
+
+
+def test_the_tool_names_the_next_deadline_and_one_that_has_passed(tmp_path):  # E11-F6-02
+    root = project(tmp_path)
+    steps = [{"ceiling": 60, "by": "2020-01-01"}, {"ceiling": 50, "by": "2099-01-01"}]
+    (root / "crissp/testsuite/suites.json").write_text(json.dumps({"steps": [], "complexity": {"steps": steps}}))
+    said = rewrite.tool(root, {}, backlog)
+    assert "Past due: nothing above 60 by 2020-01-01 (suites.json complexity.steps): 1 function still above it" in said
+    assert "Next deadline: nothing above 50 by 2099-01-01: 3 functions above it now" in said
+    assert rewrite.deadlines([], "2026-12-11", []) == []

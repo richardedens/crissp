@@ -38,8 +38,10 @@ the project's crissp/testsuite/suites.json:
                  lib/audit.py scans; image_policy {registries, digest}: where images may come from, in order, and
                  that each is pinned by digest (F-172)
     texts        the dashboard's texts for the product (e2e, journeys)
-    complexity   {limits: {ccn, cognitive, nloc, ...}, on_touch: simpler|strict} crissp's limits for readable code made
-                 stricter, never looser (lib/limits.py; the older audit.quality.complexity tightens ccn the same way)
+    complexity   {limits: {ccn, cognitive, nloc, ...}, on_touch: simpler|strict, steps: [{ceiling, by}]} crissp's limits
+                 for readable code made stricter, never looser (lib/limits.py; the older audit.quality.complexity
+                 tightens ccn the same way); steps, the deadlines for the old knots (E11-F6-02): past each date nothing
+                 above its ceiling, and a step only comes down or forward
     architecture {backend, frontend, tests, layers, exclude} what lib/architecture.py maps (E11-F7): backend and
                  frontend, the folders of the Python and of the TypeScript/JavaScript (default app/backend and
                  app/frontend, D-02); tests, folders of tests outside them; layers [{match, layer}], a file's layer

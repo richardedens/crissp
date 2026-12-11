@@ -4,7 +4,9 @@ What drives a gate (a lint or test configuration, an ignore or allow list of a s
 crissp's configuration, the CI workflow, the git hook, the agents' guard) may change only with the product owner's
 approval, and so may a new suppression comment in any code or configuration file (noqa, nosec, eslint-disable,
 @ts-ignore, pragma: no cover ...); a document (Markdown, text) or the backlog that names one in a sentence is prose,
-never a suppression (F-198). A baseline may always get stricter (fewer findings, more coverage), never looser.
+never a suppression (F-198). A baseline may always get stricter (fewer findings, more coverage), never looser; so may
+the deadlines in suites.json complexity.steps (E11-F6-02: a ceiling lowered, a date brought forward, a step added),
+while a later date, a higher ceiling or any other change of suites.json is the product owner's.
 
     crissp approve <file>... --why "..."   records the approval of each file's content as it is now
                                            (crissp/testsuite/approvals.json: file, sha256, why, by, at, via), once the
@@ -40,6 +42,7 @@ from pathlib import Path
 
 import approvers  # F-203: the product owner's yes, signed by a platform the project trusts
 import asked  # F-187: the product owner's yes in their agent's own question
+import limits  # E11-F6-02: the deadlines of complexity.steps, and when they only got stricter
 import signed  # F-203: a baseline a trusted platform signed (Ed25519, standard library)
 
 APPROVALS = "crissp/testsuite/approvals.json"
@@ -188,16 +191,46 @@ def _grows(before: dict, after: dict) -> bool:
 
 
 STRICTER = {"down": _down, "up": _up, "grows": _grows}
+SUITES = "crissp/testsuite/suites.json"
+
+
+def _complexity(conf: dict) -> dict | None:
+    block = conf.get("complexity", {})
+    return block if isinstance(block, dict) else None
+
+
+def _without_steps(conf: dict, block: dict) -> dict:
+    return {**conf, "complexity": {k: v for k, v in block.items() if k != "steps"}}
+
+
+def _deadlines(before: dict, after: dict) -> bool:
+    """suites.json (E11-F6-02): nothing changed but complexity.steps, and every step is still held by one as strict."""
+    was, now = _complexity(before), _complexity(after)
+    if was is None or now is None or _without_steps(before, was) != _without_steps(after, now):
+        return False
+    try:
+        return limits.tightened(limits.steps(was.get("steps")), limits.steps(now.get("steps")))
+    except limits.LimitsError:
+        return False
+
+
+# what may get stricter without an approval, and how that is judged: the baselines by their kind, and suites.json's
+# deadlines
+JUDGED = {**{rel: STRICTER[kind] for rel, kind in BASELINES.items()}, SUITES: _deadlines}
 
 
 def stricter(rel: str, old: bytes | None, new: bytes | None) -> bool:
-    """A baseline that only got stricter, by its kind (BASELINES), and no accepted reason added."""
+    """A baseline that only got stricter, by its kind (BASELINES), and no accepted reason added; or suites.json with
+    only its deadlines brought down or forward."""
+    judge = JUDGED.get(rel)
+    if judge is None:
+        return False
     try:
         before, after = json.loads(old or b"{}"), json.loads(new or b"null")
     except ValueError:
         return False
     both = isinstance(after, dict) and isinstance(before, dict)
-    return both and STRICTER[BASELINES[rel]](before, after)
+    return both and judge(before, after)
 
 
 def added_suppressions(old: bytes | None, new: bytes | None) -> list[str]:
@@ -222,7 +255,7 @@ def check(root: Path, changes: list[tuple[str, bytes | None, bytes | None]]) -> 
         if old == new:
             continue
         gate = gate_of(rel)
-        if rel in BASELINES and stricter(rel, old, new):
+        if stricter(rel, old, new):
             continue
         more = added_suppressions(old, new) if new is not None and not prose(rel) else []
         if (gate is None and not more) or approved(root, rel, new):

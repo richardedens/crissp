@@ -12,9 +12,11 @@ folder of a backend or other module), a PBI per function at 50 or more, else 30,
 cyclomatic and cognitive complexity). Each PBI carries the target shape (by the module's layer), the characterization
 tests that pin today's behaviour first, the score before and after, and the parts that must stay green. Features in
 the order users feel them (endpoints and screens served), then by their debt; PBIs by score. A function whose
-"file::function" a backlog item already names is left out, so a re-run adds only what is new. Standard library only.
+"file::function" a backlog item already names is left out, so a re-run adds only what is new. It names the deadlines
+of suites.json complexity.steps (E11-F6-02): one that has passed, and the next. Standard library only.
 """
 
+import datetime
 import json
 import math
 import re
@@ -25,6 +27,7 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import arch_graph
 import architecture
+import limits
 import project
 import quality
 
@@ -259,14 +262,36 @@ def _feature_lines(feature: dict) -> list[str]:
 def render(proposal: dict) -> list[str]:
     if proposal["threshold"] is None:
         return ["No function is over crissp's limits: nothing to rewrite."]
-    over = f"{proposal['over']} function{'' if proposal['over'] == 1 else 's'}"
+    thresholds = ", ".join(map(str, THRESHOLDS))
     head = (
-        f"{EPIC}: {over} at {proposal['threshold']} or more (the thresholds {', '.join(map(str, THRESHOLDS))}), "
+        f"{EPIC}: {_functions(proposal['over'])} at {proposal['threshold']} or more (the thresholds {thresholds}), "
         f"{proposal['planned']} already in the backlog."
     )
     if not proposal["features"]:
         return [head, "Nothing new to propose."]
     return [head, f"Epic {EPIC}:", *(line for f in proposal["features"] for line in _feature_lines(f))]
+
+
+def _functions(n: int) -> str:
+    return f"{n} function{'' if n == 1 else 's'}"
+
+
+def deadlines(steps: list[dict], today: str, found: list[Knot]) -> list[str]:
+    """E11-F6-02: the step that has passed (the strictest) and the next one, with the functions above each."""
+
+    def above(step: dict) -> int:
+        return sum(k.score > step["ceiling"] for k in found)
+
+    late, coming = limits.passed(steps, today), limits.next_step(steps, today)
+    lines = []
+    if late:
+        lines.append(
+            f"Past due: {limits.step_text(late)} (suites.json complexity.steps): {_functions(above(late))} still "
+            "above it, red in the quality step."
+        )
+    if coming:
+        lines.append(f"Next deadline: {limits.step_text(coming)}: {_functions(above(coming))} above it now.")
+    return lines
 
 
 def _said_id(answer: str, said: list[str]) -> str:
@@ -331,8 +356,10 @@ def tool(root: Path, args: dict, backlog, run=None) -> str:
     asked = args.get("write", False)
     if not isinstance(asked, bool):
         raise ValueError("write is true or false (true only after the product owner's yes)")
-    proposal = propose(knots(report(root, run)), architecture_map(root), backlog.items(root))
-    lines = render(proposal)
+    found = knots(report(root, run))
+    proposal = propose(found, architecture_map(root), backlog.items(root))
+    steps = project.load(root)["complexity"]["steps"]
+    lines = render(proposal) + deadlines(steps, datetime.date.today().isoformat(), found)
     if not proposal["features"]:
         return "\n".join(lines)
     if not asked:

@@ -577,3 +577,28 @@ def test_working_is_every_change_not_committed_yet_untracked_files_too(tmp_path)
         ("new.py", None, b"c = 1\n"),
     ]
     assert gatekeep.working(tmp_path / "nowhere") == []
+
+
+def test_a_deadline_may_come_down_or_forward_but_never_go_up_or_later(tmp_path):  # E11-F6-02
+    suites = "crissp/testsuite/suites.json"
+    steps = [{"ceiling": 50, "by": "2027-01-01"}, {"ceiling": 30, "by": "2027-06-01"}]
+    base = {"steps": [{"key": "lint"}], "complexity": {"on_touch": "simpler", "steps": steps}}
+
+    def change(**complexity) -> list[str]:
+        after = {**base, "complexity": {**base["complexity"], **complexity}}
+        return gatekeep.check(tmp_path, [(suites, json.dumps(base).encode(), json.dumps(after).encode())])
+
+    assert change(steps=[{"ceiling": 40, "by": "2026-12-31"}, steps[1]]) == []  # lower, sooner: no approval
+    assert change(steps=[*steps, {"ceiling": 16, "by": "2028-01-01"}]) == []  # a step more
+    assert (
+        change(steps=[{"ceiling": 50, "by": "2027-03-01"}, steps[1]])[0] == f"{suites} changed (every step crissp runs)"
+    )
+    assert change(steps=[{"ceiling": 60, "by": "2027-01-01"}, steps[1]])  # a higher ceiling
+    assert change(steps=steps[1:])  # a step dropped
+    assert change(steps="soon")  # not steps at all
+    assert change(steps=steps, on_touch="strict")  # anything else in suites.json is still the product owner's
+    first = {"steps": [{"key": "lint"}]}  # a first deadline where there was no complexity block
+    after = json.dumps({**first, "complexity": {"steps": steps}}).encode()
+    assert gatekeep.check(tmp_path, [(suites, json.dumps(first).encode(), after)]) == []
+    odd = json.dumps({**first, "complexity": "strict"}).encode()
+    assert gatekeep.check(tmp_path, [(suites, odd, after)])  # a complexity that is no object judges nothing

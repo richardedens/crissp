@@ -12,6 +12,9 @@ duplicate_lines, default 10; the complexity limit is crissp's, lib/limits.py, or
 - Duplication: the same `duplicate_lines` lines or more in two places, in one file or two, whatever their indent.
   Blank lines, comments and lines of only brackets do not count, so a run of closing braces is never a copy.
 
+Deadlines (E11-F6-02, suites.json complexity.steps, lib/limits.py): past a step's date, a function still above its
+ceiling (its cyclomatic or cognitive complexity) is red, named, whatever the baseline holds.
+
 The ratchet (crissp/testsuite/quality-baseline.json, written by this step, never by hand): a complex function that is
 new, or a complex function that got more complex, or more duplicated lines than the baseline, is a regression. Old code
 does not block: the baseline holds what was there. A green run lowers the baseline where the code got better, so the
@@ -320,6 +323,11 @@ def _verdict(report: dict) -> str:
     d = report["duplication"]
     if report["problems"]:
         return "Not green: the quality could not be measured."
+    if report["overdue"]:
+        return (
+            "Not green: a deadline in suites.json complexity.steps has passed with functions still above its "
+            "ceiling: rewrite them (the crissp tool complexity proposes how)."
+        )
     if report["regressions"]:
         return (
             "Not green: the code got worse. Simplify the function or remove the copy; for an honest reason "
@@ -341,6 +349,7 @@ def render(report: dict) -> str:
             *(f"PROBLEM  {p}" for p in report["problems"]),
             *_found(report),
             *(f"REGRESSION {r}" for r in report["regressions"]),
+            *(f"OVERDUE  {o}" for o in report["overdue"]),
             *([f"clean parts: {', '.join(report['clean'])}"] if report.get("clean") else []),
             _verdict(report),
         ]
@@ -363,6 +372,28 @@ def _measure(root: Path, conf: dict, held: dict, run) -> tuple[list[str], dict, 
         "duplication": duplication(root, code, conf.get("duplicate_lines", DUPLICATE_LINES)),
     }
     return code, functions, measured, problems + not_python + forgiven(root, code) + canaries(run)
+
+
+def scores_of(functions: dict, measured: dict) -> dict[str, int]:
+    """file::function → the higher of its cyclomatic complexity (every function) and its cognitive complexity (those
+    over the limit)."""
+    found = {key: entry["ccn"] for key, entry in functions.items()}
+    for key, entry in measured["cognitive"].items():
+        found[key] = max(found.get(key, 0), entry["cognitive"])
+    return found
+
+
+def overdue(steps: list[dict], today: str, scores: dict[str, int]) -> list[str]:
+    """E11-F6-02: every function above the ceiling of the strictest step whose date has passed."""
+    step = limits.passed(steps, today)
+    if step is None:
+        return []
+    return [
+        f"{key} is at {score}, above {step['ceiling']}: the step due {step['by']} (suites.json complexity.steps) "
+        "has passed"
+        for key, score in sorted(scores.items())
+        if score > step["ceiling"]
+    ]
 
 
 CLEAN = "crissp/testsuite/clean-paths.json"  # E11-F2-02: the parts with nothing over the limits; the list only grows
@@ -469,13 +500,15 @@ def main(argv: list[str], root: Path | None = None) -> int:
     held = loaded["complexity"]["limits"]  # E11-F1-01: crissp's, or the project's stricter ones
     code, functions, measured, problems = _measure(root, conf, held, runner)
     regressions, said, clean = ([], "held", []) if problems else _held_back(root, code, measured, held, reason=reason)
+    late = overdue(loaded["complexity"]["steps"], datetime.date.today().isoformat(), scores_of(functions, measured))
     report = {
         **_report(root, conf, code, functions, measured, held),
         "regressions": regressions,
         "problems": problems,
+        "overdue": late,
         "baseline": said,
         "clean": clean,
-        "ok": not regressions and not problems,
+        "ok": not (regressions or problems or late),
     }
     _write(root, report)
     return 0 if report["ok"] else 1

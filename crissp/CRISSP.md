@@ -247,6 +247,10 @@ stricter, and the commit hook, the lint steps and the quality ratchet refuse wha
   (`orders.py::price 33 → under 10`).
 - **Never silenced**: no disable comment, noqa, per-file ignore or raised limit. A rule that is wrong for the project
   is the product owner's to switch off, with why (`crissp approve`).
+- **The old knots get deadlines**: `suites.json` `complexity.steps` (`[{"ceiling": 50, "by": "2027-03-01"}, …]`): past
+  each date the quality step is red for every function still above that ceiling, and names them. A ceiling only comes
+  down and a date only forward; a later date or a higher ceiling is the product owner's to approve. The crissp tool
+  `complexity` proposes the rewrite as backlog work and names the next deadline; `stage` (Build) names it too.
 - **In front of the agent**: the agents' hooks (`crissp practices`, written by `crissp repair --yes` for Claude Code
   and Vibe) give this card when a session starts and when a PBI is picked up, and the card of a kind of file (Python by
   layer, React, script, CSS) with the scores of its functions the first time a session reads or writes one; a turn

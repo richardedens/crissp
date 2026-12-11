@@ -354,3 +354,34 @@ def test_without_paths_there_is_nothing_to_measure(repo, monkeypatch, capsys):
 def test_the_runner_runs_the_command(tmp_path):
     assert quality.runner(["python3", "-c", "print('ok')"], tmp_path) == (0, "ok\n", "")
     assert quality.runner(["no-such-command-crissp"], tmp_path)[0] == 127
+
+
+def test_a_deadline_past_its_date_is_red_while_a_function_is_above_its_ceiling(repo, monkeypatch, capsys):  # E11-F6-02
+    (repo / "crissp/testsuite").mkdir(parents=True, exist_ok=True)
+    steps = [{"ceiling": 30, "by": "2020-01-01"}, {"ceiling": 16, "by": "2099-01-01"}]
+    suites = {"steps": [], "audit": {"quality": {"paths": ["app"]}}, "complexity": {"steps": steps}}
+    (repo / "crissp/testsuite/suites.json").write_text(json.dumps(suites))
+    monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 31)]))
+    assert quality.main(["quality.py"], repo) == 1
+    said = capsys.readouterr().out
+    assert "OVERDUE  app/backend/shop.py::price is at 31, above 30: the step due 2020-01-01" in said
+    assert "Not green: a deadline in suites.json complexity.steps has passed" in said
+    report = json.loads((repo / "crissp/testsuite/results/quality.json").read_text())
+    assert not report["ok"] and len(report["overdue"]) == 1
+    monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 29)]))
+    assert quality.main(["quality.py"], repo) == 0  # under the ceiling; the next step is not due yet
+    assert "OVERDUE" not in capsys.readouterr().out
+
+
+def test_cognitive_complexity_counts_against_a_deadline_too(repo, monkeypatch, capsys):  # E11-F6-02
+    steps = [{"ceiling": 20, "by": "2020-01-01"}]
+    (repo / "crissp/testsuite").mkdir(parents=True, exist_ok=True)
+    suites = {"steps": [], "audit": {"quality": {"paths": ["app"]}}, "complexity": {"steps": steps}}
+    (repo / "crissp/testsuite/suites.json").write_text(json.dumps(suites))
+    nested = (
+        "def knot(a, b):\n" + "".join(f"{'    ' * (n + 1)}if a > {n}:\n" for n in range(6)) + "    " * 7 + "return b\n"
+    )
+    (repo / "app/backend/knot.py").write_text(nested)
+    monkeypatch.setattr(quality, "runner", Lizard([]))
+    assert quality.main(["quality.py"], repo) == 1
+    assert "OVERDUE  app/backend/knot.py::knot is at 21, above 20" in capsys.readouterr().out  # 1+2+…+6

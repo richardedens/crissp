@@ -39,7 +39,7 @@
   "crissp/testsuite/lib/collect.py::main": 37,
   "crissp/testsuite/lib/gate.py::check": 59,
   "crissp/testsuite/lib/gate.py::diff_coverage": 30,
-  "crissp/testsuite/lib/gatekeep.py::check": 20,
+  "crissp/testsuite/lib/gatekeep.py::check": 19,
   "crissp/testsuite/lib/guards.py::_closing": 21,
   "crissp/testsuite/lib/guards.py::_patched": 16,
   "crissp/testsuite/lib/guards.py::_simple": 21,

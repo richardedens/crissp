@@ -1076,6 +1076,7 @@ def test_complexity_proposes_the_rewrite_and_writes_it_only_when_asked(tmp_path,
     knot = {"file": "app/backend/orders.py", "function": "price", "line": 3, "ccn": 61}
     (results / "quality.json").write_text(json.dumps({"complex": [knot], "cognitive": []}))
     (results / "architecture.json").write_text(json.dumps({"backend": {}}))
+    (root / "crissp/testsuite/suites.json").write_text(json.dumps({"steps": []}))
     assert "complexity" in [t["name"] for t in srv.TOOLS]
     shown = srv.call(root, "complexity", {})["content"][0]["text"]
     assert "1 function at 50 or more" in shown and "orders.py::price from 61 to under 10" in shown

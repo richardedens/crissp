@@ -29,7 +29,7 @@ def test_every_limit_has_a_target_below_its_hard_limit_and_says_what_it_measures
 
 def test_without_a_block_crissps_limits_hold_and_a_touched_function_must_get_simpler():
     conf = limits.parse(None)
-    assert conf == {"limits": dict(limits.CRISSP), "on_touch": "simpler"}
+    assert conf == {"limits": dict(limits.CRISSP), "on_touch": "simpler", "steps": []}
     assert limits.hard(conf, "ccn") == 15
 
 
@@ -96,3 +96,45 @@ def test_positional_parameters_have_their_own_limit_of_four():
     """E11-F1-02: ruff's max-positional-args (PLR0917) reads its number from here, like every other threshold."""
     assert limits.CRISSP["positional"].hard == 4 and limits.CRISSP["positional"].target <= 4
     assert limits.CRISSP["positional"].hard <= limits.CRISSP["params"].hard
+
+
+def test_deadlines_are_steps_down_each_a_ceiling_by_a_date_in_their_order():  # E11-F6-02
+    conf = limits.parse({"steps": [{"ceiling": 30, "by": "2027-06-01"}, {"ceiling": 50, "by": "2027-01-01"}]})
+    assert conf["steps"] == [{"ceiling": 50, "by": "2027-01-01"}, {"ceiling": 30, "by": "2027-06-01"}]
+    assert limits.parse(None)["steps"] == []
+    assert limits.next_step(conf["steps"], "2026-12-11") == {"ceiling": 50, "by": "2027-01-01"}
+    assert limits.next_step(conf["steps"], "2027-01-01") == {"ceiling": 50, "by": "2027-01-01"}  # due on its day
+    assert limits.next_step(conf["steps"], "2027-07-01") is None
+    assert limits.passed(conf["steps"], "2027-01-01") is None
+    assert limits.passed(conf["steps"], "2027-07-01") == {"ceiling": 30, "by": "2027-06-01"}  # the strictest passed
+    assert limits.step_text({"ceiling": 30, "by": "2027-06-01"}) == "nothing above 30 by 2027-06-01"
+
+
+@pytest.mark.parametrize(
+    "steps, message",
+    [
+        ({"ceiling": 50}, "steps must be a list"),
+        ([{"ceiling": 50}], "steps[0] must be {ceiling, by}"),
+        ([{"ceiling": 50, "by": "2027-01-01", "why": "x"}], "steps[0] must be {ceiling, by}"),
+        (["50"], "steps[0] must be {ceiling, by}"),
+        ([{"ceiling": "50", "by": "2027-01-01"}], "steps[0].ceiling must be a whole number"),
+        ([{"ceiling": 12, "by": "2027-01-01"}], "steps[0].ceiling 12 is under the limits (15)"),
+        ([{"ceiling": 50, "by": "next year"}], "steps[0].by must be a date, YYYY-MM-DD"),
+        ([{"ceiling": 50, "by": "2027-02-30"}], "steps[0].by must be a date, YYYY-MM-DD"),
+        ([{"ceiling": 50, "by": 20270101}], "steps[0].by must be a date, YYYY-MM-DD"),
+    ],
+)
+def test_a_wrong_step_says_what(steps, message):  # E11-F6-02
+    with pytest.raises(limits.LimitsError) as wrong:
+        limits.parse({"steps": steps})
+    assert message in str(wrong.value)
+
+
+def test_a_step_may_only_come_down_or_forward():  # E11-F6-02
+    was = [{"ceiling": 50, "by": "2027-01-01"}, {"ceiling": 30, "by": "2027-06-01"}]
+    assert limits.tightened(was, was)
+    assert limits.tightened(was, [{"ceiling": 40, "by": "2026-12-31"}, {"ceiling": 30, "by": "2027-06-01"}])
+    assert limits.tightened(was, [*was, {"ceiling": 16, "by": "2028-01-01"}])  # one more step
+    assert not limits.tightened(was, [{"ceiling": 50, "by": "2027-02-01"}, was[1]])  # a later date
+    assert not limits.tightened(was, [{"ceiling": 60, "by": "2027-01-01"}, was[1]])  # a higher ceiling
+    assert not limits.tightened(was, was[1:])  # a step dropped

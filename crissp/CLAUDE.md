@@ -70,7 +70,8 @@ This project's steps (`crissp/testsuite/suites.json`):
 - `sast`: Semgrep (pinned) with crissp's own rules on `src`, `crissp` and `site`, after the rules' own tests
   (`crissp/testsuite/sast/tests`). An ERROR blocks, a WARNING is listed for review.
 - `quality`: complexity (the pinned lizard) and duplication of `src`, `crissp` and `site`, held by a ratchet
-  (`crissp/testsuite/quality-baseline.json`, written by the step; `lib/quality.py --accept "why"` for an honest reason).
+  (`crissp/testsuite/quality-baseline.json`, written by the step; `lib/quality.py --accept "why"` for an honest reason),
+  and red past a deadline of `suites.json` `complexity.steps` while a function is still above its ceiling (E11-F6-02).
 - `licenses`: the licences of the pinned tools and a CycloneDX SBOM of them (full run only).
 - `audit`: pip-audit and npm audit of the pinned tools, the lint tools too, and trivy config of the deploy chart and
   Terraform (full run only; trivy is pinned and checksum-checked, `crissp/testsuite/lib/tools.py`).
