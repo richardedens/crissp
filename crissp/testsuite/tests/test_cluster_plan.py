@@ -136,10 +136,26 @@ def test_a_filled_in_config_has_no_stops():
         ),
         ({"health": "http://shop.test/api/health"}, "cluster.health must be an https:// address"),
         ({"values": {"secrets": {"A": "b"}}}, "cluster.values may not hold secrets"),
+        ({"domains": {"primary": "shop.test", "redirects": ["www.example.com"]}}, "still holds the example settings"),
+        ({"health": "https://api.example.net/health"}, "still holds the example settings"),
     ],
 )
 def test_each_wrong_setting_stops_it_by_name(change, stop):
     assert any(stop in s for s in cp.config_stops(cfg(**change))), cp.config_stops(cfg(**change))
+
+
+def test_an_empty_cluster_stops_on_every_setting_in_order():
+    assert cp.config_stops({}) == [
+        "cluster.release must be a Kubernetes name (lower case letters, digits and -)",
+        "cluster.namespace must be a Kubernetes name (lower case letters, digits and -)",
+        "cluster.kubeContext is empty in deploy.json: name the context, so a deploy never goes to whatever cluster "
+        "happens to be current",
+        "cluster.chart: no chart at (empty)",
+        "cluster.domains.primary is empty in deploy.json",
+        "cluster.image.repository is empty in deploy.json",
+        "cluster.image.parts is empty: name the parts to build (backend, frontend) and their build folders",
+        "cluster.health must be an https:// address (the health URL checked from outside)",
+    ]
 
 
 def test_a_missing_or_broken_deploy_json_is_said_plainly(tmp_path):

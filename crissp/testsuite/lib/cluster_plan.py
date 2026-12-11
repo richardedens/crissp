@@ -60,20 +60,26 @@ def _host(address: str) -> str:
     return re.sub(r"^[a-z]+://", "", address).split("/")[0].split(":")[0].lower()
 
 
-def config_stops(config: dict) -> list[str]:
-    """What in deploy.json stops a cluster deploy, by setting name."""
-    c = _c(config)
-    out = []
-    for key in ("release", "namespace"):
-        if not _NAME.fullmatch(str(c.get(key, ""))):
-            out.append(f"cluster.{key} must be a Kubernetes name (lower case letters, digits and -)")
+def target_stops(c: dict) -> list[str]:
+    """Where it goes: the release and namespace (Kubernetes names), the kube context, the chart."""
+    out = [
+        f"cluster.{key} must be a Kubernetes name (lower case letters, digits and -)"
+        for key in ("release", "namespace")
+        if not _NAME.fullmatch(str(c.get(key, "")))
+    ]
     if not c.get("kubeContext"):
         out.append(
             "cluster.kubeContext is empty in deploy.json: name the context, so a deploy never goes to whatever "
             "cluster happens to be current"
         )
-    if not c.get("chart") or not (ROOT / c.get("chart", "")).is_dir():
-        out.append(f"cluster.chart: no chart at {c.get('chart') or '(empty)'}")
+    chart = c.get("chart")
+    if not chart or not (ROOT / chart).is_dir():
+        out.append(f"cluster.chart: no chart at {chart or '(empty)'}")
+    return out
+
+
+def holds_examples(c: dict) -> bool:
+    """Whether a domain, the image repository's host or the health URL's host is still a reserved example name."""
     image, domains = c.get("image", {}), c.get("domains", {})
     hosts = [
         domains.get("primary", ""),
@@ -81,26 +87,47 @@ def config_stops(config: dict) -> list[str]:
         _host(image.get("repository", "")),
         _host(c.get("health", "")),
     ]
-    if not domains.get("primary"):
+    return any(h and _EXAMPLE.search(h) for h in hosts)
+
+
+def address_stops(c: dict) -> list[str]:
+    """What it is reached by: the primary domain and the image repository, filled in and none of them an example."""
+    out = []
+    if not c.get("domains", {}).get("primary"):
         out.append("cluster.domains.primary is empty in deploy.json")
-    if not image.get("repository"):
+    if not c.get("image", {}).get("repository"):
         out.append("cluster.image.repository is empty in deploy.json")
-    if any(h and _EXAMPLE.search(h) for h in hosts):
+    if holds_examples(c):
         out.append(
             "deploy.json still holds the example settings (example.org and friends): fill in the product's "
             "domains, image repository and health URL"
         )
-    parts = image.get("parts", {})
+    return out
+
+
+def part_stops(parts: dict) -> list[str]:
+    """The parts to build: at least one, each one the chart knows."""
     if not parts:
-        out.append("cluster.image.parts is empty: name the parts to build (backend, frontend) and their build folders")
-    for part in parts:
-        if part not in PARTS:
-            out.append(f"cluster.image.parts: the chart knows {' and '.join(PARTS)}, not {part}")
+        return ["cluster.image.parts is empty: name the parts to build (backend, frontend) and their build folders"]
+    return [
+        f"cluster.image.parts: the chart knows {' and '.join(PARTS)}, not {part}" for part in parts if part not in PARTS
+    ]
+
+
+def safety_stops(c: dict) -> list[str]:
+    """A health URL over https, and no secrets among the chart's values."""
+    out = []
     if not str(c.get("health", "")).startswith("https://"):
         out.append("cluster.health must be an https:// address (the health URL checked from outside)")
     if "secrets" in c.get("values", {}):
         out.append("cluster.values may not hold secrets: they come from .env.production (cluster.env.secrets)")
     return out
+
+
+def config_stops(config: dict) -> list[str]:
+    """What in deploy.json stops a cluster deploy, by setting name."""
+    c = _c(config)
+    return [*target_stops(c), *address_stops(c), *part_stops(c.get("image", {}).get("parts", {})), *safety_stops(c)]
 
 
 def read_env(text: str) -> dict[str, str]:
