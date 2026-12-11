@@ -132,7 +132,7 @@ class Installer:
 
 def test_apply_installs_what_is_missing_and_says_what_it_changed(shop, capsys):
     run = Installer()
-    assert sp.apply(shop, conf(shop), runner=run, which=which(EVERYTHING), python="/py") == 0
+    assert sp.apply(shop, conf(shop), sp.Machine(runner=run, which=which(EVERYTHING), python="/py")) == 0
     assert [c[:3] for c in run.calls] == [
         ["/py", "-m", "venv"],
         [str(shop / "app/backend/.venv/bin/python"), "-m", "pip"],
@@ -147,12 +147,13 @@ def test_apply_installs_what_is_missing_and_says_what_it_changed(shop, capsys):
     (shop / "crissp/testsuite/requirements.txt").write_text("pytest==9.0.0\n")
     installed_npm(shop)
     run = Installer()
-    assert sp.apply(shop, conf(shop), runner=run, which=which(EVERYTHING)) == 0
+    assert sp.apply(shop, conf(shop), sp.Machine(runner=run, which=which(EVERYTHING))) == 0
     assert (
         len(run.calls) == 1 and "updated (its requirements changed)" in capsys.readouterr().out
     )  # pip only, no new venv
     assert (
-        sp.apply(shop, conf(shop), runner=Installer(), which=which(EVERYTHING)) == 0 and capsys.readouterr().out == ""
+        sp.apply(shop, conf(shop), sp.Machine(runner=Installer(), which=which(EVERYTHING))) == 0
+        and capsys.readouterr().out == ""
     )
 
 
@@ -170,7 +171,11 @@ def test_apply_installs_what_is_missing_and_says_what_it_changed(shop, capsys):
 )
 def test_what_cannot_be_installed_stops_with_how_to_fix_it(shop, capsys, found, fails, version, message):
     assert (
-        sp.apply(shop, conf(shop), runner=Installer(fails), which=which(found), brew=shop / "no-uv", version=version)
+        sp.apply(
+            shop,
+            conf(shop),
+            sp.Machine(runner=Installer(fails), which=which(found), brew=shop / "no-uv", version=version),
+        )
         == 1
     )
     err = capsys.readouterr().err
@@ -284,11 +289,13 @@ def test_setup_makes_the_venv_with_the_projects_python_never_crissps_own(shop, c
         asked.append((want, uv))
         return "/py3.15"
 
-    assert sp.apply(shop, conf(shop), runner=run, which=which(EVERYTHING), find=find) == 0
+    assert sp.apply(shop, conf(shop), sp.Machine(runner=run, which=which(EVERYTHING), find=find)) == 0
     assert asked == [("3.15", "/bin/uv")] and run.calls[0][:3] == ["/py3.15", "-m", "venv"]
     assert "setup: app/backend/.venv made anew (missing) with Python 3.15" in capsys.readouterr().out
     shutil.rmtree(shop / "app/backend/.venv")
-    assert sp.apply(shop, conf(shop), runner=Installer(), which=which(EVERYTHING), find=lambda w, u: None) == 1
+    assert (
+        sp.apply(shop, conf(shop), sp.Machine(runner=Installer(), which=which(EVERYTHING), find=lambda w, u: None)) == 1
+    )
     assert "Python 3.15 (suites.json python) is not on this machine and uv could not install it" in (
         capsys.readouterr().err
     )

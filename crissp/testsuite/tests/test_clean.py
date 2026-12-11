@@ -142,7 +142,9 @@ def test_the_checkout_makes_its_own_venvs_and_leaves_the_working_trees_alone(rep
         seen["linked"] = (folder / "app/backend/.venv").is_symlink()
         seen["plan"] = setup_plan.plan(folder, conf, which=lambda c: "/bin/" + c)
         with open(os.devnull, "w") as quiet:
-            return setup_plan.apply(folder, conf, runner=runner, which=lambda c: "/bin/" + c, out=quiet, err=quiet)
+            return setup_plan.apply(
+                folder, conf, setup_plan.Machine(runner=runner, which=lambda c: "/bin/" + c, out=quiet, err=quiet)
+            )
 
     code, where = clean.run_clean(repo, step, env={})
     assert code == 0, "setup could not make the checkout's own app/backend/.venv"
