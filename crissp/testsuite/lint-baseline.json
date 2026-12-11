@@ -49,25 +49,6 @@
       "max-lines-per-function": 1,
       "no-nested-ternary": 5
      }
-    },
-    "crissp/uxsuite/measure.js": {
-     "sha256": "f96c51b847160c17b18bffa0d4da17b6224d8a916a2d75b17d4b31d118736a46",
-     "rules": {
-      "complexity": 1,
-      "max-lines-per-function": 1,
-      "sonarjs/cognitive-complexity": 1
-     }
-    },
-    "crissp/uxsuite/web/ux.js": {
-     "sha256": "c98505bd2fd618f03a0da5265cfe69fa5a82eaea68207ad2470b4ae568bb1247",
-     "rules": {
-      "complexity": 4,
-      "max-lines": 1,
-      "max-lines-per-function": 2,
-      "max-statements": 2,
-      "no-nested-ternary": 19,
-      "sonarjs/cognitive-complexity": 4
-     }
     }
    },
    "functions": {

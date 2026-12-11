@@ -1,5 +1,5 @@
 /* What a click does: one handler per kind of button, found by its data attribute, the first that matches wins.
-   Writes go to the API, say what happened in the top bar and load the state again. */
+   The writes (a request, a switch, a removal) are in ux-writes.js, a verdict in ux-verdict.js. */
 (() => {
   const ux = window.UX;
 
@@ -26,36 +26,6 @@
     history.replaceState(null, "", "#review?" + ux.query);
     ux.render();
   }
-  async function request(r) {
-    const focus = r.dataset.request === "proposal" ? await ux.ask("What should the design focus on?", "Leave it empty for the must-advice first.") : "";
-    if (focus === null) return;
-    try {
-      const out = await ux.api("api/request", { kind: r.dataset.request, walk: r.dataset.walk, focus });
-      ux.tell(out.started ? `Started: ${out.started.kind} ${out.started.version} of ${out.started.walk}` : `Queued as number ${out.queued}: ${out.why}`);
-    } catch (err) { ux.tell(err.message); }
-    return ux.load();
-  }
-  /* a persona or rule switched on or off; removed only by a second click */
-  const KEY = { persona: "key", rule: "id" };
-  const heldOf = (kind, id) => (kind === "persona" ? ux.S.personas.find(p => p.key === id) : ux.S.rules.find(r => r.id === id));
-  async function toggle(el) {
-    const kind = el.dataset.toggle, id = el.dataset.id, held = heldOf(kind, id);
-    try {
-      await ux.api(`api/${kind}`, { [kind]: { ...held, [KEY[kind]]: id, on: !held.on } });
-      ux.tell(`${id} is ${held.on ? "off" : "on"} now`);
-    } catch (err) { ux.tell(err.message); }
-    return ux.load();
-  }
-  async function remove(el) {
-    if (el.dataset.sure !== "yes") { el.dataset.sure = "yes"; el.textContent = "Remove: sure?"; return; }
-    const kind = el.dataset.remove, id = el.dataset.id;
-    try {
-      await ux.api(`api/${kind}`, { remove: id });
-      ux.tell(`Removed ${id}`);
-    } catch (err) { ux.tell(err.message); }
-    return ux.load();
-  }
-
   const CLICKS = [
     ["[data-device]:not([data-view])", dv => { ux.query.set("device", dv.dataset.device); ux.render(); }],  // Before on the laptop or the phone
     ["[data-view]", vw => (VIEWS[vw.dataset.view] || VIEWS.design)(vw)],
@@ -64,9 +34,9 @@
     ["[data-zoom]", zm => ux.viewer.zoom(zm.dataset.zoom)],
     ["[data-goto]", go => { location.hash = go.dataset.goto; }],
     ["[data-tab]", t => { location.hash = t.dataset.tab; }],
-    ["[data-request]", request],
-    ["[data-toggle]", toggle],
-    ["[data-remove]", remove],
+    ["[data-request]", el => ux.writes.request(el)],
+    ["[data-toggle]", el => ux.writes.toggle(el)],
+    ["[data-remove]", el => ux.writes.remove(el)],
     ["[data-verdict]", v => ux.verdict(v)],
   ];
   document.addEventListener("click", e => {
