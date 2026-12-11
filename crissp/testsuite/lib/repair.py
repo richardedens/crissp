@@ -71,6 +71,7 @@ import pin  # F-170: the one pin; a pin only moves up
 import upgrade  # F-145: the steps a newer crissp brings, shared with crissp init
 import vibe  # F-26: Vibe's trusted folders, shared with crissp init
 from repair_agents import SKILL, fix_agents, fix_guard, fix_pin, fix_vibe, fix_vibe_pin, vibe_needs
+from repair_baselines import fix_lint_baseline, write_lint_baselines
 from repair_git import committed, fix_hook
 from repair_kit import ENGINE, SUITES, TEMPLATE, Repair, brought_in, is_engine, python_of, read, write
 
@@ -558,28 +559,6 @@ def needs(root: Path) -> list[str]:
             "the stack first (not a prototype in crissp/uxsuite/)"
         )
     return out
-
-
-def fix_lint_baseline(root: Path) -> Repair | None:
-    """F-155: a frontend_lint step without a lint baseline: written from what the lint finds now, so a project that
-    already has code is green at once and its findings only go down. main() writes it after the other repairs, so a
-    frontend-lint step fix_suites just added gets one too."""
-    if not brought_in(root) or is_engine(root):
-        return None
-    found = {  # E11-F1-06: a baseline from before the rules a newer crissp brings takes them in, once
-        "no lint baseline for {} → written from what the lint finds now": lint_start.pending(root),
-        "the rules a newer crissp brings are not in the lint baseline of {} → taken in once": lint_start.untaken(root),
-    }
-    said = "; ".join(text.format(", ".join(keys)) for text, keys in found.items() if keys)
-    if not said:
-        return None
-    return Repair("lint-base", f"{said} (commit {lint_start.lint_ratchet.BASELINE})", lambda: None)
-
-
-def write_lint_baselines(root: Path, env: dict, lint) -> None:
-    """F-155: after the other repairs, so a frontend-lint step a repair just added gets its baseline too."""
-    if fix_lint_baseline(root):
-        lint(root, env)
 
 
 def main(argv: list[str], env: dict, lint=lint_start.start) -> int:

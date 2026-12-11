@@ -14,6 +14,7 @@ sys.path.insert(0, str(LIB))
 import lint_ratchet
 import lint_start
 import repair
+import repair_baselines
 import ruff_hold
 
 STEPS = [
@@ -94,13 +95,14 @@ def test_the_command_line(shop, capsys, monkeypatch):
 
 def test_repair_says_a_missing_baseline_and_yes_writes_it(shop, capsys, monkeypatch):
     monkeypatch.setattr(repair, "brought_in", lambda root: True)
-    assert repair.fix_lint_baseline(shop).what.startswith("no lint baseline for app/frontend, app/admin →")
-    repair.fix_lint_baseline(shop).do()  # main() writes it, after the other repairs
+    monkeypatch.setattr(repair_baselines, "brought_in", lambda root: True)
+    assert repair_baselines.fix_lint_baseline(shop).what.startswith("no lint baseline for app/frontend, app/admin →")
+    repair_baselines.fix_lint_baseline(shop).do()  # main() writes it, after the other repairs
     written = []
     repair.main(["--yes"], {"CRISSP_ROOT": str(shop)}, lint=lambda root, env: written.append(root))
     assert written == [shop.resolve()] and "  lint-base  no lint baseline" in capsys.readouterr().out
-    monkeypatch.setattr(repair, "brought_in", lambda root: False)
-    assert repair.fix_lint_baseline(shop) is None
+    monkeypatch.setattr(repair_baselines, "brought_in", lambda root: False)
+    assert repair_baselines.fix_lint_baseline(shop) is None
 
 
 class Shell:
@@ -166,9 +168,9 @@ def test_an_upgrade_takes_the_new_rules_into_a_baseline_from_before_them_once(sh
     for key in ("app/frontend", "app/admin"):
         lint_ratchet.put(shop, key, "rules", None)  # written by a crissp from before readable code
     assert lint_start.untaken(shop) == ["app/frontend", "app/admin"]
-    monkeypatch.setattr(repair, "brought_in", lambda root: True)
+    monkeypatch.setattr(repair_baselines, "brought_in", lambda root: True)
     assert "the rules a newer crissp brings are not in the lint baseline of app/frontend, app/admin" in (
-        repair.fix_lint_baseline(shop).what
+        repair_baselines.fix_lint_baseline(shop).what
     )
     upgraded = Npm(found={"src/old.js": ["no-undef", "no-nested-ternary"]})
     assert lint_start.start(shop, env(shop), run=upgraded, which=lambda n: n) == 0
@@ -177,4 +179,4 @@ def test_an_upgrade_takes_the_new_rules_into_a_baseline_from_before_them_once(sh
     assert held == {"no-nested-ternary": 1, "no-undef": 1} and lint_start.untaken(shop) == []
     again = Npm()
     assert lint_start.start(shop, env(shop), run=again, which=lambda n: n) == 0 and again.calls == []
-    assert repair.fix_lint_baseline(shop) is None
+    assert repair_baselines.fix_lint_baseline(shop) is None
