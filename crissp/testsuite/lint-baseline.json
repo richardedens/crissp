@@ -97,7 +97,6 @@
      "PLR0911": 1
     },
     "crissp/testsuite/lib/audit.py::run_all": {
-     "PLR0914": 1,
      "PLR0917": 1
     },
     "crissp/testsuite/lib/audit.py::sast_all": {
@@ -108,11 +107,6 @@
      "PLR0917": 1
     },
     "crissp/testsuite/lib/check.py::changed": {
-     "C901": 1,
-     "PLR0911": 1,
-     "PLR0912": 1,
-     "PLR0914": 1,
-     "PLR0915": 1,
      "PLR0917": 1
     },
     "crissp/testsuite/lib/check.py::everything": {
@@ -120,9 +114,6 @@
     },
     "crissp/testsuite/lib/cluster_plan.py::render_plan": {
      "PLR0917": 1
-    },
-    "crissp/testsuite/lib/collect.py::main": {
-     "PLR0914": 1
     },
     "crissp/testsuite/lib/deploy_plan.py::plan": {
      "PLR0913": 1
@@ -139,15 +130,6 @@
     },
     "crissp/testsuite/lib/frontend_lint.py::write_baseline": {
      "PLR0917": 1
-    },
-    "crissp/testsuite/lib/gate.py::check": {
-     "C901": 1,
-     "PLR0912": 1,
-     "PLR0914": 1,
-     "PLR0915": 1
-    },
-    "crissp/testsuite/lib/gate.py::diff_coverage": {
-     "PLR0912": 1
     },
     "crissp/testsuite/lib/gatekeep.py::_asked": {
      "PLR0913": 1,

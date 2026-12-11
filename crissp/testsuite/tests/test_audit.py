@@ -12,6 +12,7 @@ LIB = Path(__file__).resolve().parents[1] / "lib"
 spec = importlib.util.spec_from_file_location("audit_under_test", LIB / "audit.py")
 audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
+report_text = importlib.import_module("audit_report")  # the report as the person reads it, beside audit.py
 
 TODAY = datetime.date(2026, 11, 1)
 # what an example shop asks its audit to scan (crissp/testsuite/suites.json, audit)
@@ -949,7 +950,7 @@ def test_each_finding_is_said_with_what_to_do_about_it():
         "listed   HIGH     CVE-3  pkg 1.0  (app): fixed in 2.0",
         "listed   HIGH     CVE-4  pkg 1.0  (app): fixed in ",
         "listed   HIGH     CVE-5  pkg 1.0  (app): accepted: until the vendor ships it",
-        audit.NOT_GREEN["audit"],
+        report_text.NOT_GREEN["audit"],
     ]
     sast = _said("sast", ["semgrep app"], [_found(blocks=True, fixed="x"), _found(id="R2")])
     assert sast[1:3] == [

@@ -86,6 +86,7 @@ def product(tmp_path: Path) -> Path:
         "vibe.py",
         "vibesessions.py",
         "measure.py",
+        "advice.py",
     ):
         shutil.copy(LIB / name, root / "crissp/testsuite/lib" / name)
     shutil.copytree(LIB.parent / "dashboard", root / "crissp/testsuite/dashboard")  # the sessions' look (tripwire)
