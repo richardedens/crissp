@@ -38,7 +38,7 @@ audit() { "$CRISSP_PYTHON" "$CRISSP_LIB/audit.py" "$@"; }
 CRISSP_RUFF="E9,F63,F7,F82,S"
 quality() { "$CRISSP_PYTHON" "$CRISSP_LIB/quality.py" "$@"; }  # complexity and duplication, held by a ratchet (lib/quality.py)
 ruff_check() {
-  local ignores=() limits=() verdict=(judge "$PWD" --complete) pattern code staged=() name
+  local ignores=() limits=() verdict=(judge "$PWD" --complete) pattern code staged=() name planted status
   for pattern in "**/tests/**" "**/test_*.py" "**/conftest.py"; do
     for code in S101 S105 S106 S107 S311; do ignores+=(--extend-per-file-ignores "$pattern:$code"); done
   done
@@ -51,8 +51,15 @@ ruff_check() {
   if [ -n "${CRISSP_LINT_BASELINE:-}" ]; then verdict=(start "$PWD"); fi
   while IFS= read -r name; do ignores+=("$name"); done < <("$CRISSP_PYTHON" "$CRISSP_LIB/lint_ratchet.py" ruff-args)
   while IFS= read -r name; do limits+=("$name"); done < <("$CRISSP_PYTHON" "$CRISSP_LIB/ruff_limits.py")
+  # E11-F3-02: a planted knot (complexity 20) is linted beside the code; ruff must catch it, or the rule is off
+  planted="$(mktemp -d)/crissp_canary_knot.py"
+  "$CRISSP_PYTHON" "$CRISSP_LIB/ruff_hold.py" knot > "$planted"
+  if [ $# -eq 0 ]; then set -- .; fi
   py -m ruff check --no-cache --ignore-noqa --output-format json --extend-select "$CRISSP_RUFF" "${limits[@]}" \
-    "${ignores[@]}" "$@" | "$CRISSP_PYTHON" "$CRISSP_LIB/ruff_hold.py" "${verdict[@]}"
+    "${ignores[@]}" "$@" "$planted" | "$CRISSP_PYTHON" "$CRISSP_LIB/ruff_hold.py" "${verdict[@]}" --canary "$planted"
+  status=$?
+  rm -rf "$(dirname "$planted")"
+  return "$status"
 }
 py() {
   if [ -n "${PY:-}" ]; then "$PY" "$@"; else uv run --quiet --no-project --python "$CRISSP_PYTHON" --with-requirements "$TOOLS" python "$@"; fi

@@ -162,3 +162,30 @@ def test_a_ruff_that_wrote_no_report_is_red_and_wrong_arguments_say_how(tmp_path
     assert run(["judge"], "[]", monkeypatch, tmp_path) == 2
     assert run(["other", str(tmp_path)], "[]", monkeypatch, tmp_path) == 2
     assert "usage" in capsys.readouterr().err
+
+
+def test_the_planted_knot_proves_ruff_s_complexity_rule_and_never_counts(tmp_path, capsys):
+    """E11-F3-02 for ruff: every run lints a planted knot (complexity 20) beside the code; caught, it is taken out of
+    the report; missed, the rule is off or looser than crissp's limits and the lint is red."""
+    folder = shop(tmp_path)
+    planted = tmp_path / "planted" / ruff_hold.CANARY
+    hit = {"filename": str(planted), "code": "C901", "location": {"row": 1, "column": 1}, "message": "too complex"}
+    found = [*report(folder, ("shop.py", "C901", 7)), hit]
+    assert ruff_hold.caught(found, planted) == (found[:1], [])
+    rest, problems = ruff_hold.caught(found[:1], planted)
+    assert rest == found[:1] and "did not catch the planted knot" in problems[0]
+    assert ruff_hold.caught(found, None) == (found, [])  # no knot planted: nothing to prove
+
+
+def test_a_missed_knot_turns_the_judgement_red(tmp_path, monkeypatch, capsys):
+    folder = shop(tmp_path / "app/backend")
+    planted = tmp_path / "planted.py"
+    assert run(["judge", str(folder), "--complete", "--canary", str(planted)], "[]", monkeypatch, tmp_path) == 1
+    assert "ruff did not catch the planted knot" in capsys.readouterr().out
+    hit = [{"filename": str(planted), "code": "C901", "location": {"row": 1, "column": 1}, "message": "m"}]
+    assert run(["start", str(folder), "--canary", str(planted)], json.dumps(hit), monkeypatch, tmp_path) == 0
+
+
+def test_the_planted_knot_is_written_for_the_shell(capsys):
+    assert ruff_hold.main(["knot"], {}) == 0
+    assert capsys.readouterr().out == ruff_hold.canary.KNOTS["crissp-canary/knot.py"]

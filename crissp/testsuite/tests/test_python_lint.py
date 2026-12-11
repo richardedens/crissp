@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "crissp/testsuite/lib"))
 import impact
 import project
+import ruff_hold
 
 sys.path.insert(0, str(ROOT / "crissp/testsuite/lint"))
 import python_lint as pl
@@ -144,8 +145,9 @@ def test_pylint_compares_the_tracked_python_ruff_reads_and_skips_the_unsafe_rule
     assert sorted(pl.python_files(root)) == ["crissp/b.py", "site/c.py", "src/a.py"]
 
 
-def _stand_in(monkeypatch, answers: dict[str, subprocess.CompletedProcess]) -> list[list[str]]:
-    """subprocess.run stood in for ruff and pylint (no test runs or fetches a linter); git runs for real."""
+def _stand_in(monkeypatch, answers: dict[str, subprocess.CompletedProcess], *, catches=True) -> list[list[str]]:
+    """subprocess.run stood in for ruff and pylint (no test runs or fetches a linter); git runs for real. ruff's report
+    has the planted knot (its last path, E11-F3-02) in it too, unless it stands in for a ruff that misses it."""
     calls, real = [], subprocess.run
 
     def run(cmd, **kw):
@@ -153,7 +155,11 @@ def _stand_in(monkeypatch, answers: dict[str, subprocess.CompletedProcess]) -> l
             return real(cmd, **kw)
         calls.append(cmd)
         name = "pylint" if "pylint" in cmd else "ruff format" if "format" in cmd else "ruff"
-        return answers.get(name) or subprocess.CompletedProcess(cmd, 0, "[]" if name == "ruff" else "", "")
+        done = answers.get(name) or subprocess.CompletedProcess(cmd, 0, "[]" if name == "ruff" else "", "")
+        if name == "ruff" and catches and done.stdout.startswith("["):
+            hit = {"filename": cmd[-1], "code": "C901", "location": {"row": 1, "column": 1}, "message": "m"}
+            return subprocess.CompletedProcess(cmd, done.returncode, json.dumps([*json.loads(done.stdout), hit]), "")
+        return done
 
     monkeypatch.setattr(pl.subprocess, "run", run)
     return calls
@@ -196,7 +202,8 @@ def test_the_step_is_clean_or_names_every_finding(tmp_path, monkeypatch, capsys)
     assert pl.main({"CRISSP_ROOT": str(root)}) == 0
     assert "python-lint: clean" in capsys.readouterr().out
     head = [sys.executable, "-m", "ruff", "check", "--no-cache", "--output-format", "json", "--extend-select"]
-    assert calls[0][:8] == head and calls[0][-3:] == ["src", "crissp", "site"]
+    assert calls[0][:8] == head and calls[0][-4:-1] == ["src", "crissp", "site"]
+    assert Path(calls[0][-1]).name == "crissp_canary_knot.py" and not Path(calls[0][-1]).exists()  # gone afterwards
     assert "lint.mccabe.max-complexity = 15" in calls[0]  # E11-F1-02: crissp's limits, as for every product
     assert calls[1] == [sys.executable, "-m", "ruff", "format", "--check", "--no-cache", "src", "crissp", "site"]
     (root / "crissp/tool/server.py").write_text("import requests\n")
@@ -239,6 +246,13 @@ def test_a_ruff_that_wrote_no_report_is_a_finding_with_what_it_said(tmp_path, mo
     assert pl.ruff(tmp_path) == ["ruff: error: bad config"]
     _stand_in(monkeypatch, {"ruff": subprocess.CompletedProcess([], 2, "{}", "")})
     assert pl.ruff(tmp_path) == ["ruff: wrote no report (exit 2)"]
+
+
+def test_a_ruff_that_misses_the_planted_knot_is_red(tmp_path, monkeypatch):
+    """E11-F3-02: ruff's complexity rule proves itself on a planted knot (complexity 20) every run; missed (the rule
+    off, or looser than crissp's limits), the lint is red."""
+    _stand_in(monkeypatch, {}, catches=False)
+    assert pl.ruff(tmp_path) == [ruff_hold.MISSED]
 
 
 def knot(branches: int) -> str:

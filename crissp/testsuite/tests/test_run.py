@@ -216,7 +216,7 @@ def test_ruff_check_adds_the_bandit_rules_and_allows_asserts_and_made_up_passwor
     )
     assert done.returncode == 0 and done.stdout == "ruff: clean\n", done.stdout + done.stderr
     argv = (tmp_path / "args").read_text().splitlines()
-    assert argv[:6] == ["-m", "ruff", "check", "--no-cache", "--ignore-noqa", "--output-format"] and argv[-1] == "."
+    assert argv[:6] == ["-m", "ruff", "check", "--no-cache", "--ignore-noqa", "--output-format"] and argv[-2] == "."
     assert argv[6:9] == ["json", "--extend-select", "E9,F63,F7,F82,S"]  # F-176: crissp's own rules on top, and a
     assert argv[9:11] == ["--extend-select", "C90,PLR0,PLR1,PLR5,RET,PIE,ERA,PLR1702,PLR0904,PLR0914,PLR0917"]
     assert "lint.mccabe.max-complexity = 15" in argv
@@ -225,13 +225,35 @@ def test_ruff_check_adds_the_bandit_rules_and_allows_asserts_and_made_up_passwor
     assert not any(i.endswith(":S602") for i in ignores)  # a shell=True is never allowed, not even in a test
 
 
-def stand_in_ruff(tmp_path: Path, report: str = "[]") -> Path:
-    """py, standing in for the pinned ruff: it writes its arguments to $ARGS_FILE and reports what it is given."""
+def stand_in_ruff(tmp_path: Path, *, catches: bool = True) -> Path:
+    """py, standing in for the pinned ruff: it writes its arguments to $ARGS_FILE and reports a C901 on the last path
+    it is given, the planted knot (E11-F3-02), unless it stands in for a ruff that misses it."""
     bin_ = tmp_path / "bin"
     bin_.mkdir(exist_ok=True)
-    (bin_ / "py").write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"$ARGS_FILE\"\necho '{report}'\n")
+    hit = '[{"filename": "%s", "code": "C901", "location": {"row": 1, "column": 1}, "message": "m"}]'
+    report = f"printf '{hit}' \"${{@: -1}}\"" if catches else "echo '[]'"
+    (bin_ / "py").write_text(f'#!/usr/bin/env bash\nprintf \'%s\\n\' "$@" > "$ARGS_FILE"\n{report}\n')
     (bin_ / "py").chmod(0o755)
     return bin_
+
+
+def test_ruff_check_proves_its_complexity_rule_on_a_planted_knot(tmp_path):
+    """E11-F3-02: ruff lints a planted knot (complexity 20) beside the code, in a folder of its own that is gone
+    afterwards; a ruff that misses it (the rule off, or looser than crissp's) makes the lint red."""
+    bin_ = stand_in_ruff(tmp_path, catches=False)
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "BASH_ENV": str(LIB / "steps.sh"),
+        "PY": str(bin_ / "py"),
+        "CRISSP_ROOT": str(tmp_path),
+        "CRISSP_PYTHON": sys.executable,
+        "ARGS_FILE": str(tmp_path / "args"),
+    }
+    done = subprocess.run(["bash", "-c", "ruff_check"], capture_output=True, text=True, check=False, env=env)
+    assert done.returncode == 1 and "ruff did not catch the planted knot" in done.stdout, done.stdout + done.stderr
+    argv = (tmp_path / "args").read_text().splitlines()
+    planted = Path(argv[-1])
+    assert argv[-2] == "." and planted.name == "crissp_canary_knot.py" and not planted.parent.exists()
 
 
 def knot(branches: int) -> str:
@@ -451,7 +473,7 @@ def test_before_a_commit_ruff_check_lints_the_staged_python_only(tmp_path):
         ["bash", "-c", "ruff_check ."], capture_output=True, text=True, check=False, env=env, cwd=backend
     )
     argv = (tmp_path / "args").read_text().splitlines()
-    assert argv[-3:] == ["--force-exclude", "api.py", "my file.py"] and "." not in argv, done.stderr
+    assert argv[-4:-1] == ["--force-exclude", "api.py", "my file.py"] and "." not in argv, done.stderr
     assert done.returncode == 0 and "old.py::f" in baseline.read_text()  # not shrunk by a run of some files
     staged.write_text("app/frontend/a.js\n")
     done = subprocess.run(

@@ -19,11 +19,20 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import canary
 import lint_ratchet
 
 MODULE = "<module>"
 DEFINES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-USAGE = "usage: ruff_hold.py judge <folder> [--complete] | start <folder>   (ruff's JSON report on stdin)"
+USAGE = (
+    "usage: ruff_hold.py judge <folder> [--complete] [--canary <file>] | start <folder> [--canary <file>]"
+    "   (ruff's JSON report on stdin) | knot   (writes the planted knot)"
+)
+CANARY = "crissp_canary_knot.py"  # the planted knot's name: steps.sh and python_lint.py put it beside the code
+KNOT = canary.KNOTS["crissp-canary/knot.py"]
+MISSED = (
+    "ruff did not catch the planted knot (complexity 20): its complexity rule (C901) is off or looser than crissp's"
+)
 
 
 def spans(source: str) -> list[tuple[int, int, str]]:
@@ -164,6 +173,21 @@ def read_report() -> list[dict] | None:
     return report if isinstance(report, list) else None
 
 
+def caught(report: list[dict], planted: Path | None) -> tuple[list[dict], list[str]]:
+    """The report without the planted knot, and the problem when ruff missed it (none when no knot was planted)."""
+    if planted is None:
+        return report, []
+    mine = [f for f in report if Path(f.get("filename", "")).resolve() == planted.resolve()]
+    rest = [f for f in report if f not in mine]
+    return rest, [] if any(f.get("code") == "C901" for f in mine) else [MISSED]
+
+
+def option(argv: list[str], name: str) -> str | None:
+    """The value after an option, None without it."""
+    at = argv.index(name) if name in argv else -1
+    return argv[at + 1] if 0 <= at < len(argv) - 1 else None
+
+
 def judged(report: list[dict], folder: Path, root: Path, complete: bool) -> int:
     lines, notes = verdict(report, folder, root, complete)
     for line in lines:
@@ -174,6 +198,9 @@ def judged(report: list[dict], folder: Path, root: Path, complete: bool) -> int:
 
 
 def main(argv: list[str], env: dict) -> int:
+    if argv[:1] == ["knot"]:
+        sys.stdout.write(KNOT)
+        return 0
     if len(argv) < 2 or argv[0] not in ("judge", "start"):
         print(USAGE, file=sys.stderr)
         return 2
@@ -182,6 +209,12 @@ def main(argv: list[str], env: dict) -> int:
     report = read_report()
     if report is None:
         print("ruff wrote no report: it could not run (what it said is above)")
+        return 1
+    planted = option(argv, "--canary")
+    report, problems = caught(report, Path(planted) if planted else None)
+    for problem in problems:
+        print(problem)
+    if problems:
         return 1
     if argv[0] == "start":
         return start(report, folder, root)

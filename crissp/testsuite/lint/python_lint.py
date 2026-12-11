@@ -24,6 +24,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
@@ -103,18 +104,22 @@ def report_of(done: subprocess.CompletedProcess) -> list[dict] | None:
 def ruff(root: Path) -> list[str]:
     """ruff's findings with crissp's limits for readable code, held per function; what the hold says besides is printed."""
     extra = ruff_limits.args(ruff_limits.project_limits(root), ruff_limits.configuration(root, root))
-    cmd = [sys.executable, *RUFF, *extra, *LINTED]
-    done = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
+    with tempfile.TemporaryDirectory() as folder:  # E11-F3-02: a planted knot beside the code proves the rule is on
+        planted = Path(folder) / ruff_hold.CANARY
+        planted.write_text(ruff_hold.KNOT)
+        cmd = [sys.executable, *RUFF, *extra, *LINTED, str(planted)]
+        done = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
     report = report_of(done)
     if report is None:
         said = [line for line in done.stderr.splitlines() if line.strip()] or [
             f"wrote no report (exit {done.returncode})"
         ]
         return [f"ruff: {line}" for line in said]
+    report, missed = ruff_hold.caught(report, planted)
     lines, notes = ruff_hold.verdict(report, root, root, complete=True)
     for note in notes:
         print(f"python-lint: ruff: {note}")
-    return [f"ruff: {line}" for line in lines]
+    return missed + [f"ruff: {line}" for line in lines]
 
 
 def check(root: Path) -> list[str]:
