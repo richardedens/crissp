@@ -215,3 +215,27 @@ def test_a_broken_state_is_an_empty_one_and_crissps_own_checkout_is_not_scanned(
     (shop / "crissp/tool/server.py").write_text("")
     (shop / "src/crissp").mkdir(parents=True)
     assert tripwire.run(shop, io.StringIO(), tmp_path / "none", tmp_path / "none") == []
+
+
+def test_odd_records_are_read_past_and_every_call_keeps_its_session_and_tool(shop, tmp_path):
+    """E11-F8-02: what claude_calls and vibe_calls yield, pinned before their split: a block that is no dict, a
+    message without content, a call whose input is no dict, a Vibe part that is no tool call, a session that names
+    none, and a journal record of another type."""
+    projects, home = tmp_path / "projects", tmp_path / "vibe"
+    folder = sv.project_dir(shop, projects)
+    folder.mkdir(parents=True)
+    use = {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": "not a dict"}
+    lines = [
+        {"type": "assistant", "timestamp": "T1", "message": {"content": ["not a block", use]}},
+        {"type": "user", "message": {}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "ok"}]}},
+    ]
+    (folder / "s1.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+    assert list(tripwire.claude_calls(shop, projects)) == [("s1", "T1", "Bash", {}, {"text": "ok", "asked": False})]
+    other = {"type": "action_result", "payload": {"result": {"result": {"parts": [{"type": "text"}]}}}}
+    folder = session(home, "gggggggg-7", shop, [{"type": "note"}, other, called("bash", {"command": "ls"})], NOW)
+    meta = json.loads((folder / "meta.json").read_text())
+    meta.pop("session_id")
+    (folder / "meta.json").write_text(json.dumps(meta))
+    assert list(tripwire.vibe_calls(shop, home)) == [("gggggggg-7", "", "bash", {"command": "ls"}, None)]
+    assert list(tripwire.vibe_calls(shop, tmp_path / "none")) == []

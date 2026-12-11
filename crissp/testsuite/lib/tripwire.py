@@ -84,28 +84,44 @@ def _text(content) -> str:
     return str(content or "")
 
 
+def _blocks(record: dict) -> list[dict]:
+    """The content blocks of one Claude Code record's message."""
+    content = (record.get("message") or {}).get("content")
+    return [block for block in content if isinstance(block, dict)] if isinstance(content, list) else []
+
+
+def _claude_back(records: list[dict]) -> dict:
+    """What came back for each of a Claude Code session's tool calls, by its tool_use_id."""
+    return {
+        block.get("tool_use_id"): {"text": _text(block.get("content")), "asked": False}
+        for record in records
+        for block in _blocks(record)
+        if block.get("type") == "tool_result"
+    }
+
+
+def _session_calls(path: Path):
+    """(session, when, tool, args, what came back or None) of one Claude Code session file."""
+    records = list(sv.records(path))
+    back = _claude_back(records)
+    for record in records:
+        for block in sv.tool_uses(record):
+            args = block.get("input")
+            yield (
+                path.stem,
+                record.get("timestamp") or "",
+                block.get("name") or "",
+                args if isinstance(args, dict) else {},
+                back.get(block.get("id")),
+            )
+
+
 def claude_calls(root: Path, projects: Path):
     """(session, when, tool, args, what came back or None) of every Claude Code session of this project, its agents'
     too: each tool call paired with its tool_result."""
     folder = sv.project_dir(root, projects)
     for path in sorted(folder.glob("**/*.jsonl")) if folder.is_dir() else []:
-        records = list(sv.records(path))
-        back = {}
-        for record in records:
-            content = (record.get("message") or {}).get("content")
-            for block in content if isinstance(content, list) else []:
-                if isinstance(block, dict) and block.get("type") == "tool_result":
-                    back[block.get("tool_use_id")] = {"text": _text(block.get("content")), "asked": False}
-        for record in records:
-            for block in sv.tool_uses(record):
-                args = block.get("input")
-                yield (
-                    path.stem,
-                    record.get("timestamp") or "",
-                    block.get("name") or "",
-                    args if isinstance(args, dict) else {},
-                    back.get(block.get("id")),
-                )
+        yield from _session_calls(path)
 
 
 def _vibe_back(journal: list[dict]) -> dict:
@@ -120,23 +136,36 @@ def _vibe_back(journal: list[dict]) -> dict:
     return back
 
 
+def _vibe_tool_calls(journal: list[dict]) -> list[dict]:
+    """The tool calls among the parts of a Vibe journal's action results."""
+    calls = []
+    for r in journal:
+        result = ((r.get("payload") or {}).get("result") or {}).get("result") or {}
+        parts = result.get("parts", []) if r.get("type") == "action_result" else []
+        calls += [part for part in parts if part.get("type") == "tool_call"]
+    return calls
+
+
+def _vibe_session(d: Path, root: Path) -> dict | None:
+    """A Vibe session folder's meta, when the session belongs to this project."""
+    meta = vibesessions._json(d / "meta.json")
+    return meta if isinstance(meta, dict) and vibesessions.belongs(meta, root) else None
+
+
 def vibe_calls(root: Path, home: Path):
     """(session, when, tool, args, what came back or None) of every Mistral Vibe session of this project (its
     journal's tool calls)."""
     base = vibesessions.folder(home)
     for d in sorted(base.iterdir()) if base.is_dir() else []:
-        meta = vibesessions._json(d / "meta.json")
-        if not isinstance(meta, dict) or not vibesessions.belongs(meta, root):
+        meta = _vibe_session(d, root)
+        if meta is None:
             continue
         journal = vibesessions.journal(d)
         back = _vibe_back(journal)
-        for r in journal:
-            result = ((r.get("payload") or {}).get("result") or {}).get("result") or {}
-            for part in result.get("parts", []) if r.get("type") == "action_result" else []:
-                if part.get("type") == "tool_call":
-                    args = vibesessions._json_args(part.get("arguments_json"))
-                    session = meta.get("session_id") or d.name
-                    yield session, "", part.get("name") or "", args, back.get(part.get("id"))
+        session = meta.get("session_id") or d.name
+        for part in _vibe_tool_calls(journal):
+            args = vibesessions._json_args(part.get("arguments_json"))
+            yield session, "", part.get("name") or "", args, back.get(part.get("id"))
 
 
 def outcome(tool: str, args: dict, back: dict | None, root: Path) -> str:
@@ -207,7 +236,7 @@ def save(root: Path, hits: list[dict], stopped: list[dict], now=time.time) -> No
 
 
 def run(
-    root: Path, out, projects: Path = sv.PROJECTS, vibe_home: Path | None = None, save_them: bool = True
+    root: Path, out, projects: Path = sv.PROJECTS, vibe_home: Path | None = None, *, save_them: bool = True
 ) -> list[dict]:
     """What crissp check says: every trick that got past the guard (F-193: a refused or asked attempt is counted, not
     a hit), the ones not seen before marked new; kept in the results (save_them), never in a tracked file. crissp
