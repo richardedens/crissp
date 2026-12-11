@@ -13,13 +13,21 @@ cyclomatic and cognitive complexity). Each PBI carries the target shape (by the 
 tests that pin today's behaviour first, the score before and after, and the parts that must stay green. Features in
 the order users feel them (endpoints and screens served), then by their debt; PBIs by score. A function whose
 "file::function" a backlog item already names is left out, so a re-run adds only what is new. It names the deadlines
-of suites.json complexity.steps (E11-F6-02): one that has passed, and the next. Standard library only.
+of suites.json complexity.steps (E11-F6-02): one that has passed, and the next.
+
+    stage_lines(root, items)    for stage (E11-F5-02, lib/stages.py): Build names the debt (the functions the quality
+                                baseline holds over the limits), its trend (against the baseline's last other count in
+                                git), the next open PBI of the Readable code epic and the next deadline; Plan offers
+                                this tool when functions at the threshold have no PBI yet
+
+Standard library only.
 """
 
 import datetime
 import json
 import math
 import re
+import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
@@ -32,6 +40,9 @@ import project
 import quality
 
 EPIC = "Readable code"
+EPIC_HEAD = re.compile(rf"^# E\d+ · {EPIC}\s*$", re.MULTILINE)
+BASELINE = "crissp/testsuite/quality-baseline.json"  # what the quality ratchet holds over the limits
+HISTORY = 10  # the baseline's last changes looked at for its trend
 THRESHOLDS = (50, 30, 16)  # a PBI per function at the first of these some function reaches
 TARGET = 10  # the score each function of the rewrite stays under
 SIZES = ((50, "L"), (30, "M"), (0, "S"))  # a PBI's size by the score it starts from
@@ -238,11 +249,16 @@ def features(chosen: list[Knot], found: Map) -> list[dict]:
     return sorted(areas.values(), key=lambda a: (-len(a["serves"]), -a["debt"], a["title"]))
 
 
-def propose(found: list[Knot], arch: dict, items: list[dict]) -> dict:
-    """The proposal: the threshold, how many the backlog names already, the features with their PBIs."""
+def candidates(found: list[Knot], items: list[dict]) -> tuple[int | None, list[Knot], list[Knot]]:
+    """The threshold, the functions at it or above, and those of them no backlog item names yet."""
     at = threshold(found)
     over = [k for k in found if at is not None and k.score >= at]
-    chosen = unplanned(over, items)
+    return at, over, unplanned(over, items)
+
+
+def propose(found: list[Knot], arch: dict, items: list[dict]) -> dict:
+    """The proposal: the threshold, how many the backlog names already, the features with their PBIs."""
+    at, over, chosen = candidates(found, items)
     return {
         "threshold": at,
         "over": len(over),
@@ -349,6 +365,82 @@ def report(root: Path, run=None) -> dict:
 def architecture_map(root: Path) -> dict:
     """results/architecture.json, or the map built now (nothing written)."""
     return _results(root, "architecture.json") or architecture.build(root, project.load(root)["architecture"])
+
+
+def _git(root: Path, *args: str) -> str:
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
+    return done.stdout if done.returncode == 0 else ""
+
+
+def _counted(text: str) -> int | None:
+    """How many functions a quality baseline holds over the limits; None for what is no baseline."""
+    try:
+        return len(held(json.loads(text)))
+    except (ValueError, AttributeError):
+        return None
+
+
+def trend(root: Path, now: int) -> int | None:
+    """The count the baseline had before it last changed to another one (git), or None."""
+    for commit in _git(root, "log", f"-{HISTORY}", "--format=%H", "--", BASELINE).split():
+        was = _counted(_git(root, "show", f"{commit}:{BASELINE}"))
+        if was not in (None, now):
+            return was
+    return None
+
+
+def next_rewrite(root: Path, items: list[dict]) -> dict | None:
+    """The PBI of the Readable code epic to build next: the one in doing, else the first to do."""
+    files = {i["file"] for i in items if EPIC_HEAD.search(_text(root / i["file"]))}
+    mine = [i for i in items if i["file"] in files]
+    return next((i for s in ("doing", "todo") for i in mine if i["status"] == s), None)
+
+
+def _text(path: Path) -> str:
+    try:
+        return path.read_text()
+    except OSError:
+        return ""
+
+
+def _steps(root: Path) -> list[dict]:
+    """The deadlines; none from a configuration that does not load (stage says where the work is all the same)."""
+    try:
+        return project.load(root)["complexity"]["steps"]
+    except project.ConfigError:
+        return []
+
+
+def _build_lines(root: Path, items: list[dict], found: list[Knot], before: int | None) -> list[str]:
+    moved = "" if before is None else f", {'down' if len(found) < before else 'up'} from {before}"
+    pbi = next_rewrite(root, items)
+    planned = f"Next rewrite: {pbi['id']} {pbi['title']}" if pbi else ""
+    return [
+        f"{EPIC}: {_functions(len(found))} over the limits{moved}.",
+        planned or "No rewrite planned: the crissp tool complexity proposes one (stage Plan).",
+        *deadlines(_steps(root), datetime.date.today().isoformat(), found),
+    ]
+
+
+def _plan_lines(found: list[Knot], items: list[dict]) -> list[str]:
+    at, _, new = candidates(found, items)
+    if not new:
+        return []
+    have = "has" if len(new) == 1 else "have"
+    return [
+        f"{_functions(len(new))} at {at} or more {have} no PBI yet: the crissp tool complexity proposes the rewrite "
+        "(written with write: true after your yes)"
+    ]
+
+
+def stage_lines(root: Path, items: list[dict]) -> dict[str, list[str]]:
+    """E11-F5-02: what Build and Plan say about the debt, read from the quality baseline (never measured here)."""
+    text = _text(root / BASELINE)
+    if not _counted(text):
+        return {"build": [], "plan": []}
+    found = held(json.loads(text))
+    before = trend(root, len(found))
+    return {"build": _build_lines(root, items, found, before), "plan": _plan_lines(found, items)}
 
 
 def tool(root: Path, args: dict, backlog, run=None) -> str:

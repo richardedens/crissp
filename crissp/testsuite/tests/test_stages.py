@@ -434,3 +434,73 @@ def test_build_asks_for_the_pbi_s_shape_before_its_first_line():
     ):
         assert words in prompt, words
     assert prompt.index("shape") < prompt.index("Write a test")
+
+
+READABLE = """# E2 · Readable code
+
+## E2-F1 · app/backend                                    [todo]
+
+### E2-F1-01 · orders.py::price from 40 to under 10            [{status}] [M]
+What       app/backend/orders.py::price (line 3, other layer) becomes about 4 functions
+"""
+BASELINE = "crissp/testsuite/quality-baseline.json"
+
+
+def held(root: Path, complex_: dict, message: str = "baseline") -> None:
+    """The quality ratchet's baseline as the step writes it, committed."""
+    baseline = {"complex": complex_, "cognitive": {}, "long_files": {}, "duplicated_lines": 0}
+    (root / BASELINE).parent.mkdir(parents=True, exist_ok=True)
+    (root / BASELINE).write_text(json.dumps(baseline))
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", message)
+
+
+def test_build_names_the_debt_its_trend_the_next_rewrite_and_the_next_deadline(tmp_path):  # E11-F5-02
+    root = repo(tmp_path, one="done", two="review", three="done")
+    held(root, {"app/backend/orders.py::price": 40, "app/backend/cart.py::total": 20, "app/backend/x.py::y": 17})
+    held(root, {"app/backend/orders.py::price": 40, "app/backend/cart.py::total": 20}, "simpler")
+    (root / "crissp/backlog/E2-readable-code.md").write_text(READABLE.format(status="todo"))
+    steps = [{"ceiling": 30, "by": "2099-01-01"}]
+    (root / "crissp/testsuite/suites.json").write_text(json.dumps({"steps": [], "complexity": {"steps": steps}}))
+    build = by(stages.state(root, crissp, ux=ux()))["build"]
+    assert "Readable code: 2 functions over the limits, down from 3." in build["items"]
+    assert "Next rewrite: E2-F1-01 orders.py::price from 40 to under 10" in build["items"]
+    assert "Next deadline: nothing above 30 by 2099-01-01: 1 function above it now." in build["items"]
+
+    (root / "crissp/backlog/E2-readable-code.md").write_text(READABLE.format(status="review"))
+    held(root, {**json.loads((root / BASELINE).read_text())["complex"], "app/backend/z.py::w": 18}, "worse")
+    build = by(stages.state(root, crissp, ux=ux()))["build"]
+    assert "Readable code: 3 functions over the limits, up from 2." in build["items"]
+    assert "No rewrite planned: the crissp tool complexity proposes one (stage Plan)." in build["items"]
+    assert build["status"] == "clear"  # nothing to build yet: the rewrite is planned first
+
+
+def test_without_debt_or_history_build_says_no_more_than_it_knows(tmp_path):  # E11-F5-02
+    root = repo(tmp_path)
+    assert not any("Readable code" in i for i in by(stages.state(root, crissp, ux=ux()))["build"]["items"])
+    held(root, {})
+    assert not any("Readable code" in i for i in by(stages.state(root, crissp, ux=ux()))["build"]["items"])
+    held(root, {"a.py::f": 20})
+    lines = by(stages.state(root, crissp, ux=ux()))["build"]["items"]
+    assert "Readable code: 1 function over the limits, up from 0." in lines
+    (root / "crissp/testsuite/suites.json").write_text("{broken")  # a broken configuration names no deadline
+    assert not any("deadline" in i for i in by(stages.state(root, crissp, ux=ux()))["build"]["items"])
+    (root / BASELINE).write_text("{broken")
+    assert not any("Readable code" in i for i in by(stages.state(root, crissp, ux=ux()))["build"]["items"])
+
+
+def test_plan_offers_the_complexity_tool_for_the_knots_with_no_pbi_yet(tmp_path):  # E11-F5-02
+    root = repo(tmp_path, one="todo", two="todo", findings="", decisions="")
+    held(root, {"app/backend/orders.py::price": 40, "app/backend/cart.py::total": 35, "app/backend/x.py::y": 17})
+    plan = by(stages.state(root, crissp, ux=ux()))["plan"]
+    assert plan["status"] == "work" and plan["items"] == [
+        "2 functions at 30 or more have no PBI yet: the crissp tool complexity proposes the rewrite "
+        "(written with write: true after your yes)"
+    ]
+    (root / "crissp/backlog/E2-readable-code.md").write_text(READABLE.format(status="todo"))
+    plan = by(stages.state(root, crissp, ux=ux()))["plan"]
+    assert plan["items"] == [
+        "1 function at 30 or more has no PBI yet: the crissp tool complexity proposes the rewrite "
+        "(written with write: true after your yes)"
+    ]
+    assert "complexity" in stages.PROMPTS["plan"] and "write: true" in stages.PROMPTS["plan"]

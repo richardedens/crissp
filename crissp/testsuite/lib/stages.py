@@ -34,6 +34,8 @@ UX_API = ENGINE / "uxsuite" / "api.py"
 sys.path.insert(0, str(LIB))
 import project  # noqa: E402
 
+rewrite = importlib.import_module("rewrite")  # E11-F5-02: the debt and the rewrite, beside this file
+
 PLACED = re.compile(
     r"^\s*(fixed|removed|closed|done)\b|\bE\d+(-F\d+)?(-\d+)?\b", re.IGNORECASE
 )  # a finding with its place
@@ -63,7 +65,9 @@ PROMPTS = {
         "backlog (open: findings). Group the open findings and approved needs and designs into features and PBIs "
         "with the feature and item tools: each PBI says why, what, when it is done and which test proves it. Put "
         "every real choice to the product owner as a decision (options and a recommendation), never decide it "
-        "yourself. Show the plan before writing more than a few items. " + NEVER
+        "yourself. Show the plan before writing more than a few items. When stage names functions over the limits "
+        "with no PBI yet, call the crissp tool complexity and show its proposal (an epic Readable code, a feature per "
+        "area, a PBI per function); write it with write: true only after the product owner's yes. " + NEVER
     ),
     "build": (
         "C.R.I.S.S.P. stage Build: build the next PBI test-first. Call the crissp tool stage (stage: build): take the "
@@ -224,7 +228,7 @@ def _short(text: str, width: int = 110) -> str:
     return text if len(text) <= width else text[:width].rstrip() + "…"
 
 
-def plan(crissp, root: Path, ux: dict | None) -> dict:
+def plan(crissp, root: Path, ux: dict | None, rewrites: list[str]) -> dict:
     findings = [
         f"{r['id']} {_short(r['cells'][1] if len(r['cells']) > 1 else '')} → {r['cells'][-1]}".replace("  ", " ")
         for r in crissp.open_findings(root)
@@ -236,7 +240,7 @@ def plan(crissp, root: Path, ux: dict | None) -> dict:
         for d in _designs(ux)
         if (d.get("verdict") or {}).get("verdict") == "approve" and not d.get("pbi")
     ]
-    items = findings + decisions + approved
+    items = findings + decisions + approved + rewrites  # E11-F5-02: the knots with no PBI yet
     status = "yours" if decisions else "work" if items else "clear"
     summary = {
         "yours": f"{_plural(len(decisions), 'open decision')} {'waits' if len(decisions) == 1 else 'wait'} for you",
@@ -248,15 +252,17 @@ def plan(crissp, root: Path, ux: dict | None) -> dict:
     return stage("plan", status, summary + ".", items)
 
 
-def build(items: list[dict]) -> dict:
+def build(items: list[dict], readable: list[str]) -> dict:
+    """The PBIs being built and next; readable (E11-F5-02): the debt, its trend, the next rewrite and deadline."""
     doing = [i for i in items if i["status"] == "doing"]
     todo = [i for i in items if i["status"] == "todo"]
     lines = [f"{i['id']} {i['title']} (doing)" for i in doing] + [f"Next: {i['id']} {i['title']}" for i in todo[:3]]
+    lines += readable
     if doing:
         return stage("build", "work", f"{_plural(len(doing), 'PBI')} being built, {len(todo)} to do.", lines)
     if todo:
         return stage("build", "work", f"Nothing being built; {len(todo)} to do, the first is next.", lines)
-    return stage("build", "clear", "Nothing to build: no PBI in doing or todo.")
+    return stage("build", "clear", "Nothing to build: no PBI in doing or todo.", lines)
 
 
 def _cert(root: Path) -> dict | None:
@@ -350,12 +356,13 @@ def state(root: Path, crissp=None, ux: dict | str | None = "read") -> dict:
     crissp = crissp or tool(root)
     ux = ux_state(root) if ux == "read" else ux
     items = crissp.items(root)
+    readable = rewrite.stage_lines(root, items)  # E11-F5-02
     head = _git(root, "rev-parse", "HEAD")
     checked, green = verify(root, head)
     found = {
         "discover": discover(ux),
-        "plan": plan(crissp, root, ux),
-        "build": build(items),
+        "plan": plan(crissp, root, ux, readable["plan"]),
+        "build": build(items, readable["build"]),
         "verify": checked,
         "review": review(items, ux),
         "release": release(root, head, green),
