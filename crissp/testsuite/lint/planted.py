@@ -182,7 +182,7 @@ def lint(planted: list[Plant], commands: dict, run, env: dict) -> tuple[list[dic
         for tool, command in commands.items():
             suffixes = frontend_lint.TOOLS[tool][1]
             names = sorted({p.file for p in planted if p.file.endswith(suffixes)})
-            found, why = frontend_lint.lint(tool, command, folder, run, env, names)
+            found, why = frontend_lint.lint(tool, command, folder, names, run=run, env=env)
             findings += found
             problems += why
     return findings, problems

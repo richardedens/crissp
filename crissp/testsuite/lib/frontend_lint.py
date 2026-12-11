@@ -138,7 +138,7 @@ TOOLS = {
 }
 
 
-def lint(tool: str, argv: list[str], folder: Path, run, env: dict, names: list[str]) -> tuple[list[dict], list[str]]:
+def lint(tool: str, argv: list[str], folder: Path, names: list[str], *, run, env: dict) -> tuple[list[dict], list[str]]:
     """One tool over the names, in batches: its findings, and why it could not run (a problem: red, never a pass)."""
     what, _, report_flags, ran, read = TOOLS[tool]
     found, problems = [], []
@@ -214,6 +214,7 @@ FLAGS = ("--react-compiler", "--baseline", "--take-in")
 def main(
     argv: list[str],
     env: dict,
+    *,
     run: Callable[..., int] = call,
     which: Callable[[str], str | None] = shutil.which,
     cwd: Path | None = None,
@@ -231,12 +232,13 @@ def main(
     findings, wrong = without_exceptions(root, findings)
     findings = judged_per_function(root, folder, findings)
     folders = lint_ratchet.load(root)
+    target = Target(root, folder, key)
     if "--baseline" in flags:
-        return write_baseline(root, folder, key, folders, findings, problems + wrong)
+        return write_baseline(target, folders, findings, problems + wrong)
     if "--take-in" in flags:
-        return take_in(Target(root, folder, key), findings, problems + wrong)
-    blocking, allowed, shrunk = lint_ratchet.judge(folder, findings, folders.get(key), complete=only is None)
-    return report(root, key, folders, blocking, allowed, shrunk, problems + wrong)
+        return take_in(target, findings, problems + wrong)
+    verdict = Verdict(*lint_ratchet.judge(folder, findings, folders.get(key), complete=only is None))
+    return report(target, folders, verdict, problems + wrong)
 
 
 def _linted(folder: Path, env: dict, compiler: bool, *, run, which) -> tuple[list[dict], list[str], set | None] | int:
@@ -255,7 +257,7 @@ def _linted(folder: Path, env: dict, compiler: bool, *, run, which) -> tuple[lis
     findings, problems = [], []
     for tool, command in commands(where).items():
         names = [n for n in sources.files(folder, TOOLS[tool][1]) if only is None or n in only]
-        found, why = lint(tool, command, folder, run, tools_env, names)
+        found, why = lint(tool, command, folder, names, run=run, env=tools_env)
         findings += found
         problems += why
     return findings, problems, only
@@ -275,9 +277,20 @@ def judged_per_function(root: Path, folder: Path, findings: list[dict]) -> list[
 
 
 class Target(NamedTuple):
+    """The project, the folder linted, and the folder's key in the lint baseline."""
+
     root: Path
     folder: Path
     key: str
+
+
+class Verdict(NamedTuple):
+    """The lint ratchet's judgement (lint_ratchet.judge): what blocks, how many more the baseline holds, and the
+    baseline shrunk to what is left (None: it did not shrink)."""
+
+    blocking: list[dict]
+    allowed: int
+    shrunk: dict | None
 
 
 def take_in(target: Target, findings: list[dict], problems: list[str]) -> int:
@@ -310,7 +323,8 @@ def take_in(target: Target, findings: list[dict], problems: list[str]) -> int:
     return 0
 
 
-def write_baseline(root: Path, folder: Path, key: str, folders: dict, findings: list[dict], problems: list[str]) -> int:
+def write_baseline(target: Target, folders: dict, findings: list[dict], problems: list[str]) -> int:
+    root, folder, key = target
     for p in problems:
         print(f"frontend-lint: {p}")
     if problems:
@@ -332,23 +346,33 @@ def write_baseline(root: Path, folder: Path, key: str, folders: dict, findings: 
     return 0
 
 
-def report(root: Path, key: str, folders: dict, blocking, allowed: int, shrunk, problems: list[str]) -> int:
+def _errors(blocking: list[dict]) -> None:
+    """Each finding that blocks, as an editor reads it: file:line:column: error: message [rule] (why)."""
     for f in blocking:
         why = f" ({f['why']})" if f["why"] else ""
         print(f"{f['file']}:{f['line']}:{f['column']}: error: {f['message']} [{f['rule']}]{why}")
+
+
+def _blocked(target: Target, folders: dict, count: int, known: str) -> int:
+    """How many block (1), and for a folder without a baseline how to switch the lint on step by step."""
+    print(f"Found {count} {'error' if count == 1 else 'errors'}{known}.")
+    if lint_ratchet.part(folders, target.key, "files") is None:
+        print(
+            "frontend-lint: a project with code can switch the lint on step by step: crissp lint --baseline "
+            "writes what is found now, and from then on it only goes down (lib/lint_ratchet.py)"
+        )
+    return 1
+
+
+def report(target: Target, folders: dict, verdict: Verdict, problems: list[str]) -> int:
+    _errors(verdict.blocking)
     for p in problems:
         print(f"frontend-lint: {p}")
-    known = f"; {allowed} more known in the baseline ({lint_ratchet.BASELINE})" if allowed else ""
-    if blocking:
-        print(f"Found {len(blocking)} {'error' if len(blocking) == 1 else 'errors'}{known}.")
-        if lint_ratchet.part(folders, key, "files") is None:
-            print(
-                "frontend-lint: a project with code can switch the lint on step by step: crissp lint --baseline "
-                "writes what is found now, and from then on it only goes down (lib/lint_ratchet.py)"
-            )
-        return 1
-    if shrunk is not None:
-        lint_ratchet.put(root, key, "files", shrunk["files"])
+    known = f"; {verdict.allowed} more known in the baseline ({lint_ratchet.BASELINE})" if verdict.allowed else ""
+    if verdict.blocking:
+        return _blocked(target, folders, len(verdict.blocking), known)
+    if verdict.shrunk is not None:
+        lint_ratchet.put(target.root, target.key, "files", verdict.shrunk["files"])
         print(f"frontend-lint: fewer findings than the baseline: it shrank, commit {lint_ratchet.BASELINE}")
     if problems:
         return 1

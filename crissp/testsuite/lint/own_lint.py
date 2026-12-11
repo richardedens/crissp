@@ -52,16 +52,17 @@ def main(argv: list[str], env: dict, run=frontend_lint.call, files=listed) -> in
     root = Path(env.get("CRISSP_ROOT") or HERE.parents[2]).resolve()
     findings, problems = [], []
     for tool, command in commands().items():
-        found, why = frontend_lint.lint(tool, command, root, run, env, files(KINDS[tool], root))
+        found, why = frontend_lint.lint(tool, command, root, files(KINDS[tool], root), run=run, env=env)
         findings += found
         problems += why
     folders = lint_ratchet.load(root)
+    target = frontend_lint.Target(root, root, KEY)
     if argv:
-        return frontend_lint.write_baseline(root, root, KEY, folders, findings, problems)
-    blocking, allowed, shrunk = lint_ratchet.judge(
-        root, findings, folders.get(KEY), complete=not env.get("CRISSP_STAGED")
+        return frontend_lint.write_baseline(target, folders, findings, problems)
+    verdict = frontend_lint.Verdict(
+        *lint_ratchet.judge(root, findings, folders.get(KEY), complete=not env.get("CRISSP_STAGED"))
     )
-    return frontend_lint.report(root, KEY, folders, blocking, allowed, shrunk, problems)
+    return frontend_lint.report(target, folders, verdict, problems)
 
 
 if __name__ == "__main__":  # pragma: no cover — run by lint.sh; main() is tested
