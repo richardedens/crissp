@@ -573,9 +573,9 @@ def test_git_apply_and_patch_write_the_files_their_patch_names(tmp_path):
     ],
 )
 def test_deleting_the_products_data_is_still_refused(tmp_path, command):
-    import audit  # its throwaway stack is the one crissp names
+    import audit_dast  # its throwaway stack is the one crissp names
 
-    assert audit.STACK.startswith(guards.THROWAWAY)
+    assert audit_dast.STACK.startswith(guards.THROWAWAY)
     decision, why = call("bash", tmp_path, command=command)
     assert decision == "deny" and "deletes data" in why
 

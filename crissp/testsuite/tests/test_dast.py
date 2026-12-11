@@ -16,6 +16,7 @@ LIB = Path(__file__).resolve().parents[1] / "lib"
 spec = importlib.util.spec_from_file_location("audit_for_dast", LIB / "audit.py")
 audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
+dast_scan = importlib.import_module("audit_dast")  # the DAST scan, beside audit.py
 
 TODAY = datetime.date(2026, 11, 28)
 NONE = {"accepted": []}
@@ -53,7 +54,7 @@ def _no_real_network(monkeypatch):
     def refused(url, timeout):
         raise AssertionError(f"a test opened {url}")
 
-    monkeypatch.setattr(audit.urllib.request, "urlopen", refused)
+    monkeypatch.setattr(dast_scan.urllib.request, "urlopen", refused)
 
 
 class Docker:
@@ -80,7 +81,7 @@ class Docker:
                 return 3, "", "zap: cannot reach the target"
             (work / "zap.json").write_text(json.dumps(report))
             return 0, "", ""
-        if argv[:4] == ["docker", "compose", "-p", audit.STACK]:
+        if argv[:4] == ["docker", "compose", "-p", dast_scan.STACK]:
             if "up" in argv:
                 return self.up, "", "no such service"
             return self.down, "", "volume in use"
@@ -121,7 +122,7 @@ def dast(root, docker, conf, **kw):
     kw.setdefault("platform", "linux")
     kw.setdefault("canary", canary)
     accepted = kw.pop("accepted", NONE)
-    return audit.dast_all(root, docker, TODAY, accepted=accepted, conf=conf, probes=audit.Probes(**kw))
+    return dast_scan.dast_all(root, docker, TODAY, accepted=accepted, conf=conf, probes=dast_scan.Probes(**kw))
 
 
 CONF = {"dast": {"targets": [APP]}}
@@ -144,10 +145,10 @@ def test_the_baseline_scans_the_app_with_the_pinned_image_and_high_and_medium_bl
     ]
     assert report["findings"][0]["title"] == f"Content Security Policy (CSP) Header Not Set (first at {APP}/)"
     canary_run, run = docker.scans()
-    assert canary_run[canary_run.index(audit.ZAP) + 1 :][:3] == ["zap-baseline.py", "-t", "http://127.0.0.1:9999/"]
-    assert run[:5] == ["docker", "run", "--rm", "--network", "host"] and audit.ZAP in run
-    assert audit.ZAP.startswith("ghcr.io/zaproxy/zaproxy:") and "@sha256:" in audit.ZAP  # pinned by digest
-    assert run[run.index(audit.ZAP) + 1 :] == ["zap-baseline.py", "-t", APP, "-J", "zap.json", "-I"]
+    assert canary_run[canary_run.index(dast_scan.ZAP) + 1 :][:3] == ["zap-baseline.py", "-t", "http://127.0.0.1:9999/"]
+    assert run[:5] == ["docker", "run", "--rm", "--network", "host"] and dast_scan.ZAP in run
+    assert dast_scan.ZAP.startswith("ghcr.io/zaproxy/zaproxy:") and "@sha256:" in dast_scan.ZAP  # pinned by digest
+    assert run[run.index(dast_scan.ZAP) + 1 :] == ["zap-baseline.py", "-t", APP, "-J", "zap.json", "-I"]
     said = audit.render(report)
     assert "BLOCKING HIGH     40012" in said and "BLOCKING MEDIUM   10038" in said
     assert "listed   LOW      10010" in said and "accepted-risks.json" in said
@@ -167,7 +168,7 @@ def test_a_canary_comes_first_and_a_zap_that_finds_nothing_on_it_proves_nothing(
 
 
 def test_the_canary_is_a_real_page_without_any_security_header():
-    with audit.canary_server() as url:
+    with dast_scan.canary_server() as url:
         where = urllib.parse.urlsplit(url)
         conn = http.client.HTTPConnection(where.hostname, where.port, timeout=5)
         conn.request("GET", "/")
@@ -193,7 +194,7 @@ def test_the_projects_own_zap_rules_are_used_and_a_fail_rule_blocks(tmp_path):
     assert docker.rules.startswith("# rule") and docker.calls[-1][-2:] == ["-c", "rules.tsv"]
     assert "-c" not in docker.scans()[0]  # the canary is scanned without the project's rules
     assert {f["id"] for f in report["blocking"]} == {"10038", "10010", "40012"}
-    assert audit.zap_rules("10038\tFAIL\n# 1\tFAIL\nbroken\n2\tWARN\n") == {"10038"}
+    assert dast_scan.zap_rules("10038\tFAIL\n# 1\tFAIL\nbroken\n2\tWARN\n") == {"10038"}
 
 
 def test_a_file_audit_dast_names_that_is_not_there_is_absent_or_a_problem(tmp_path):
@@ -313,7 +314,7 @@ def test_the_api_is_scanned_on_the_throwaway_stack(tmp_path):
     report = dast(tmp_path, docker, with_compose(tmp_path, api=api), reach=stack([False, True]))
     assert report["scanned"] == [f"zap baseline {APP}", f"zap api {APP}/openapi.json"]
     run = docker.scans()[-1]
-    assert run[run.index(audit.ZAP) + 1 :] == [
+    assert run[run.index(dast_scan.ZAP) + 1 :] == [
         "zap-api-scan.py",
         "-t",
         f"{APP}/openapi.json",
@@ -374,21 +375,21 @@ def test_reachable_is_any_answer_and_never_a_refused_connection(monkeypatch):
         def __exit__(self, *_):
             return False
 
-    monkeypatch.setattr(audit.urllib.request, "urlopen", lambda url, timeout: Answer())
-    assert audit.reachable(APP)
-    assert not audit.reachable("file:///etc/passwd")  # never another scheme
+    monkeypatch.setattr(dast_scan.urllib.request, "urlopen", lambda url, timeout: Answer())
+    assert dast_scan.reachable(APP)
+    assert not dast_scan.reachable("file:///etc/passwd")  # never another scheme
 
     def refused(url, timeout):
         raise urllib.error.URLError("refused")
 
-    monkeypatch.setattr(audit.urllib.request, "urlopen", refused)
-    assert not audit.reachable(APP)
+    monkeypatch.setattr(dast_scan.urllib.request, "urlopen", refused)
+    assert not dast_scan.reachable(APP)
 
     def status(url, timeout):
         raise urllib.error.HTTPError(url, 404, "not found", {}, None)
 
-    monkeypatch.setattr(audit.urllib.request, "urlopen", status)
-    assert audit.reachable(APP)
+    monkeypatch.setattr(dast_scan.urllib.request, "urlopen", status)
+    assert dast_scan.reachable(APP)
 
 
 def test_post_json_sends_json_and_reads_the_answer(monkeypatch):
@@ -411,20 +412,20 @@ def test_post_json_sends_json_and_reads_the_answer(monkeypatch):
         sent.append((request.full_url, request.get_method(), request.data, request.get_header("Content-type")))
         return Answer(b'{"access_token": "x"}' if request.full_url.endswith("/login") else b"")
 
-    monkeypatch.setattr(audit.urllib.request, "urlopen", urlopen)
-    assert audit.post_json(f"{APP}/login", {"a": 1}) == {"access_token": "x"}
-    assert audit.post_json(f"{APP}/setup", {}) == {}
+    monkeypatch.setattr(dast_scan.urllib.request, "urlopen", urlopen)
+    assert dast_scan.post_json(f"{APP}/login", {"a": 1}) == {"access_token": "x"}
+    assert dast_scan.post_json(f"{APP}/setup", {}) == {}
     assert sent[0] == (f"{APP}/login", "POST", b'{"a": 1}', "application/json")
     with pytest.raises(ValueError, match="not an http"):
-        audit.post_json("file:///etc/passwd", {})
+        dast_scan.post_json("file:///etc/passwd", {})
 
 
 def test_main_runs_dast_into_its_own_results(tmp_path, monkeypatch, capsys):
     (tmp_path / "crissp/testsuite").mkdir(parents=True)
     (tmp_path / "crissp/testsuite/suites.json").write_text(json.dumps({"steps": [], "audit": CONF}))
     monkeypatch.setattr(audit, "runner", Docker(CLEAN))
-    monkeypatch.setattr(audit, "reachable", up)
-    monkeypatch.setattr(audit, "canary_server", canary)
+    monkeypatch.setattr(dast_scan, "reachable", up)
+    monkeypatch.setattr(dast_scan, "canary_server", canary)
     assert audit.main(["audit.py", "dast"], tmp_path) == 0
     assert json.loads((tmp_path / "crissp/testsuite/results/dast.json").read_text())["kind"] == "dast"
     assert "No high or medium risk" in capsys.readouterr().out
