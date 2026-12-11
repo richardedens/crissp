@@ -544,6 +544,32 @@ def only_crissp(text: str) -> bool:
     )
 
 
+def vibe_untrusted(root: Path, home: Path | None) -> Path | None:
+    """Vibe's trust file when Vibe is installed and this folder is not in it (F-26: untrusted or unknown: left alone)."""
+    if home is None or not home.is_dir() or vibe.state(home, root) != "absent":
+        return None
+    return home / vibe.FILE
+
+
+def vibe_rewrite(config: Path, root: Path) -> tuple[str | None, bool]:
+    """.vibe/config.toml's text (None: not there), and whether crissp writes it: not there, or only crissp's server."""
+    text = config.read_text() if config.is_file() else None
+    return text, text is None or (not vibe.pinned(text, root) and only_crissp(text))
+
+
+def vibe_config_said(text: str | None, command: str, args: list[str]) -> str:
+    """Why .vibe/config.toml is written: it is not there, or it does not name this folder (F-100)."""
+    if text is None:
+        return (
+            f".vibe/config.toml is not there → {Path(command).name} {' '.join(args[-2:])}, started in this "
+            "folder (the server .mcp.json registers for Claude Code)"
+        )
+    return (
+        ".vibe/config.toml does not name this folder (cwd, CRISSP_ROOT) or this shell's PATH: Vibe's "
+        "desktop app starts the server elsewhere, with its own PATH → written anew for this folder"
+    )
+
+
 def fix_vibe(root: Path, version: str | None, home: Path | None) -> Repair | None:
     """F-24: Vibe onboarding for a project brought in before it: .vibe/config.toml with the MCP pin, and the folder
     trusted when Vibe is installed (home None or not a folder: only the config). F-100: a config that does not name
@@ -553,35 +579,22 @@ def fix_vibe(root: Path, version: str | None, home: Path | None) -> Repair | Non
     if not (engine or (brought_in(root) and version)):
         return None
     config = root / ".vibe" / "config.toml"
-    db = home / vibe.FILE if home is not None and home.is_dir() else None
-    trusted = db is None or vibe.state(home, root) != "absent"  # F-26: untrusted or unknown: left as it is
-    text = config.read_text() if config.is_file() else None
-    stale = text is not None and not vibe.pinned(text, root) and only_crissp(text)
-    if (text is not None and not stale) and trusted:
+    text, rewrite = vibe_rewrite(config, root)
+    untrusted = vibe_untrusted(root, home)
+    if not rewrite and untrusted is None:
         return None
     command, args = vibe.server(root, newest(version, pin.project_pin(root)), engine)
-    parts = []
-    if text is None:
-        parts.append(
-            f".vibe/config.toml is not there → {Path(command).name} {' '.join(args[-2:])}, started in this "
-            "folder (the server .mcp.json registers for Claude Code)"
-        )
-    elif stale:
-        parts.append(
-            ".vibe/config.toml does not name this folder (cwd, CRISSP_ROOT) or this shell's PATH: Vibe's "
-            "desktop app starts the server elsewhere, with its own PATH → written anew for this folder"
-        )
-    if not trusted:
-        parts.append(f"not trusted in {db} → added (never removed)")
+    said = [vibe_config_said(text, command, args)] if rewrite else []
+    said += [f"not trusted in {untrusted} → added (never removed)"] if untrusted else []
 
     def do() -> None:
-        if text is None or stale:
+        if rewrite:
             config.parent.mkdir(parents=True, exist_ok=True)
             config.write_text(vibe.config(root, command, args))
-        if not trusted:
+        if untrusted:
             vibe.trust(home, root)
 
-    return Repair("vibe", "; ".join(parts), do)
+    return Repair("vibe", "; ".join(said), do)
 
 
 def vibe_needs(root: Path) -> list[str]:
@@ -597,18 +610,7 @@ def vibe_needs(root: Path) -> list[str]:
             f'.vibe/config.toml has servers of its own: give the crissp server cwd = "{root}" and '
             f'[mcp_servers.env] CRISSP_ROOT = "{root}" by hand, so Vibe\'s desktop app finds it'
         )
-    try:
-        tracked = (
-            subprocess.run(
-                ["git", "-C", str(root), "ls-files", "--error-unmatch", ".vibe/config.toml"],
-                capture_output=True,
-                check=False,
-            ).returncode
-            == 0
-        )
-    except OSError:  # no git at all
-        tracked = False
-    if tracked:
+    if git_ok(root, "ls-files", "--error-unmatch", ".vibe/config.toml"):
         out.append(
             "`.vibe/config.toml` is in git, but it names this machine's folder now: git rm --cached "
             ".vibe/config.toml and commit (each clone's crissp repair --yes writes its own)"
@@ -838,16 +840,16 @@ def python_needs(root: Path) -> list[str]:
     ]
 
 
-def committed(root: Path) -> bool:
+def git_ok(root: Path, *args: str) -> bool:
+    """Whether git says yes (exit 0) in the project; False without git at all."""
     try:
-        return (
-            subprocess.run(
-                ["git", "-C", str(root), "rev-parse", "--verify", "-q", "HEAD"], capture_output=True, check=False
-            ).returncode
-            == 0
-        )
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False).returncode == 0
     except OSError:  # no git at all
         return False
+
+
+def committed(root: Path) -> bool:
+    return git_ok(root, "rev-parse", "--verify", "-q", "HEAD")
 
 
 def needs(root: Path) -> list[str]:
