@@ -4349,7 +4349,7 @@
    "id": "E11-F8-02",
    "title": "The testsuite's Python below the limits",
    "problem": "crissp's own testsuite had 26 functions above complexity 15 (activity.py::session 48, workers.py::step_state 47, gate.py::check 44, collect.py::main 43 ...) and more above cognitive 15: the code an agent finds hardest to change safely.",
-   "fix": "One commit per function, biggest first, each pinned by tests before the split, split by responsibility (reading, deciding, writing apart; tables instead of if/else chains), the score in the commit message. Where a file would have grown, the parts that do one job moved out: lib/advice.py (measure's recommendations) and lib/audit_report.py (a scan's report as it is read). The quality baseline went from 30 to 6 complex functions; ruff's held findings from 113 to 95.",
+   "fix": "One commit per function, biggest first, each pinned by tests before the split, split by responsibility (reading, deciding, writing apart; tables instead of if/else chains), the score in the commit message. Where a file would have grown, the parts that do one job moved out: lib/advice.py (measure's recommendations) and lib/audit_report.py (a scan's report as it is read). The quality baseline went from 30 to 6 complex functions; ruff's held findings from 113 to 95. Then tripwire, stages.discover, setup_plan.apply (Machine and Install objects), gatekeep.check (Yes and Request objects), place, level and guards' shell reader: the reader moved into lib/shellread.py (guards.py 1050 → 759 code lines, its behaviour checked identical over 36,309 commands); their held ruff findings cleared (95 → 75).",
    "sources": [
     {
      "file": "crissp/testsuite/lib/activity.py",
@@ -4378,6 +4378,10 @@
     {
      "file": "crissp/testsuite/lib/audit_report.py",
      "symbol": "render"
+    },
+    {
+     "file": "crissp/testsuite/lib/shellread.py",
+     "symbol": "commands"
     }
    ],
    "tests": [
@@ -4394,7 +4398,14 @@
     "test_cluster_plan.py",
     "test_run.py",
     "test_impact.py",
-    "test_repair.py"
+    "test_repair.py",
+    "test_guards.py",
+    "test_tripwire.py",
+    "test_stages.py",
+    "test_setup_plan.py",
+    "test_gatekeep.py",
+    "test_place.py",
+    "test_level.py"
    ]
   },
   {

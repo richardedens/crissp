@@ -2,6 +2,15 @@
  "$comment": "The lint ratchet (lib/lint_ratchet.py): per lint folder, per file its sha256 and its findings per rule. Findings only go down: a changed or new file is clean. Written by frontend_lint.py --baseline, shrunk by green runs.",
  "folders": {
   ".": {
+   "files": {
+    "crissp/look/look.css": {
+     "sha256": "8e4be7c00977ecbd6f5eec6bbe8fb51608c63e0d0ca2df5b229fce10d8403828",
+     "rules": {
+      "selector-max-id": 1,
+      "selector-max-specificity": 1
+     }
+    }
+   },
    "functions": {
     "crissp/testsuite/lib/approvers.py::_same_question": {
      "PLR0917": 1
@@ -82,36 +91,6 @@
     "crissp/testsuite/lib/frontend_lint.py::write_baseline": {
      "PLR0917": 1
     },
-    "crissp/testsuite/lib/gatekeep.py::_asked": {
-     "PLR0913": 1,
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/gatekeep.py::approve": {
-     "PLR0913": 1,
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/gatekeep.py::baseline": {
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/gatekeep.py::platform_yes": {
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/gatekeep.py::record": {
-     "PLR0913": 1,
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/guards.py::_read": {
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/guards.py::_simple": {
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/guards.py::image_problems": {
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/guards.py::reachable": {
-     "S310": 1
-    },
     "crissp/testsuite/lib/hook.py::_each": {
      "PLR0917": 1
     },
@@ -143,24 +122,6 @@
      "PLR0917": 1
     },
     "crissp/testsuite/lib/sessionview.py::branch": {
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/setup_plan.py::apply": {
-     "PLR0911": 1,
-     "PLR0913": 1,
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/setup_plan.py::make_venv": {
-     "PLR0913": 1,
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/setup_plan.py::plan": {
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/stages.py::stage": {
-     "PLR0917": 1
-    },
-    "crissp/testsuite/lib/tripwire.py::run": {
      "PLR0917": 1
     },
     "crissp/testsuite/lib/workers.py::state": {
@@ -255,15 +216,6 @@
     },
     "src/crissp/cli.py::main": {
      "PLR0911": 1
-    }
-   },
-   "files": {
-    "crissp/look/look.css": {
-     "sha256": "8e4be7c00977ecbd6f5eec6bbe8fb51608c63e0d0ca2df5b229fce10d8403828",
-     "rules": {
-      "selector-max-id": 1,
-      "selector-max-specificity": 1
-     }
     }
    }
   }

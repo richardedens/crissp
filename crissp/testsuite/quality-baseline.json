@@ -1,30 +1,16 @@
 {
- "complex": {
-  "crissp/testsuite/lib/stages.py::discover": 21
- },
+ "complex": {},
  "cognitive": {
   "crissp/testsuite/lib/audit.py::built_here": 18,
   "crissp/testsuite/lib/audit.py::image_roles": 19,
   "crissp/testsuite/lib/audit.py::licenses_all": 22,
   "crissp/testsuite/lib/audit.py::local_images": 16,
   "crissp/testsuite/lib/audit.py::main": 16,
-  "crissp/testsuite/lib/check.py::everything": 17,
-  "crissp/testsuite/lib/gatekeep.py::check": 19,
-  "crissp/testsuite/lib/guards.py::_closing": 21,
-  "crissp/testsuite/lib/guards.py::_patched": 16,
-  "crissp/testsuite/lib/guards.py::_simple": 21,
-  "crissp/testsuite/lib/guards.py::_substitutions": 18,
-  "crissp/testsuite/lib/guards.py::_tokens": 16,
-  "crissp/testsuite/lib/level.py::overlaps": 16,
-  "crissp/testsuite/lib/place.py::place": 18,
-  "crissp/testsuite/lib/setup_plan.py::apply": 22,
-  "crissp/testsuite/lib/stages.py::discover": 21,
-  "crissp/testsuite/lib/tripwire.py::claude_calls": 27,
-  "crissp/testsuite/lib/tripwire.py::vibe_calls": 22
+  "crissp/testsuite/lib/check.py::everything": 17
  },
  "long_files": {
   "crissp/testsuite/lib/audit.py": 1061,
-  "crissp/testsuite/lib/guards.py": 1050,
+  "crissp/testsuite/lib/guards.py": 759,
   "crissp/testsuite/lib/repair.py": 751,
   "crissp/testsuite/lib/sessionview.py": 509
  },
