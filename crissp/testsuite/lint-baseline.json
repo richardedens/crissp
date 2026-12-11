@@ -271,13 +271,6 @@
       "max-lines-per-function": 1,
       "no-nested-ternary": 1
      }
-    },
-    "crissp/testsuite/dashboard/workers.js": {
-     "sha256": "20fab1495148d63ab91c08d879e3a4705796b68377d7f01ab6d87255bbab032d",
-     "rules": {
-      "max-lines-per-function": 1,
-      "no-nested-ternary": 5
-     }
     }
    }
   }
