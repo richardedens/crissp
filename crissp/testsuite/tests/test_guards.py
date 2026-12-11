@@ -14,6 +14,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 import guard_policy
+import guard_writes
 import guards
 
 ENGINE = Path(__file__).resolve().parents[2]  # this checkout's crissp/: the engine
@@ -544,7 +545,13 @@ def test_git_apply_and_patch_write_the_files_their_patch_names(tmp_path):
     # E11-F8-02: every name a +++ line gives, pinned before _patched was split
     lines = ["+++ b/one\t2026-12-11", "+++ /dev/null", "+++ two", "+++ a/three", "+++ ", "+++ a/", "++ four", "+five"]
     write(tmp_path / "y.diff", "\n".join(lines) + "\n")
-    assert guards._patched(["/nowhere/x.diff", "y.diff", "x.diff"], tmp_path) == ["one", "two", "three", "", VALUES]
+    assert guard_writes._patched(["/nowhere/x.diff", "y.diff", "x.diff"], tmp_path) == [
+        "one",
+        "two",
+        "three",
+        "",
+        VALUES,
+    ]
 
 
 @pytest.mark.parametrize(

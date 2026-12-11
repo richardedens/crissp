@@ -81,6 +81,7 @@ def product(tmp_path: Path) -> Path:
         "approvers.py",
         "guards.py",
         "guard_policy.py",  # the one Python and the image policy, read by guards.py (E11-F8-02)
+        "guard_writes.py",  # what a simple shell command writes, read by guards.py (E11-F8-02)
         "shellread.py",  # the guard's and the tripwire's one reader of shell commands (E11-F8-02)
         "clean.py",
         "tripwire.py",
