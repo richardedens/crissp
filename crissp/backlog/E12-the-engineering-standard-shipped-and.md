@@ -81,7 +81,7 @@ Done when  uvx crissp init in an empty repository has crissp/standards; repair r
 Tests      test_package.py, test_repair.py, test_init (test_cli.py)
 Depends    E12-F1-01
 
-### E12-F1-06 · A product upgrades to stricter limits without going red on old code      [doing] [M]
+### E12-F1-06 · A product upgrades to stricter limits without going red on old code      [review] [M]
 Why        E12-F1-04 made the limits the stricter of the standard's and crissp's (complexity 10, 50 lines, 4 parameters,
            nesting 3, files 400). crissp's own code over them was taken in by hand (D-08, the product owner chose B); a
            product that upgrades to 0.2.9 finds its old functions newly over the limits in its backend lint (ruff_hold),
@@ -108,7 +108,7 @@ Why        When one agent writes both the code and its test, the test records wh
            approves them in a form they can judge: screens and journeys from the UX/UI design, or requests and answers
            for the API and backend.
 
-### E12-F2-01 · The design: how tests are written apart and shown to the customer        [todo] [S]
+### E12-F2-01 · The design: how tests are written apart and shown to the customer        [review] [S]
 Why        D-08 (3): split the work for better quality; tests are shown properly to the customer, who approves them,
            based on the UX/UI design or on the API/backend. Before building, the shape must be the product owner's
            choice.
@@ -121,6 +121,119 @@ Done when  The product owner took the decision; F2's PBIs are written from it.
 Tests      none: a decision
 Standards  TEST-ROLE-*, TEST-TRACE-*, GOV-ROLE-002, 00
 Depends    D-08
+
+### E12-F2-02 · An approved test is locked by its content hash, whoever touches it       [todo] [M]
+Why        D-09 (1) and (4): a test the customer approved is the specification. If any agent can still change it,
+           approval means nothing. Roles (test agent, implementer) only order the work. The lock holds whoever edits.
+What       crissp/testsuite/approvals.json gets entries of kind "test", each with the item (E12-F2-02), the criterion
+           (AC-2), the test's path (a file, or a named test within one) and the sha256 of its normalised content. One
+           pure module (lib/test_lock.py: read entries, hash a test, compare) and thin callers: crissp guard refuses an
+           agent's edit of a locked test's file. The commit hook and crissp check go red when a locked test's hash no
+           longer matches, and they name the item, the criterion and the file. A changed test goes back to unapproved
+           and waits for crissp approve (E12-F2-06). Nothing unlocks it by hand. Roles only order the work: the test
+           agent's worktree is opened first and the implementer's after, both by the main session. The hash does not
+           depend on who made the edit.
+Done when  AC-1: an approved test whose content changes makes the commit hook and crissp check red, naming item,
+           criterion and file. AC-2: crissp guard refuses an agent's write to a locked test's file, test agent and
+           implementer alike. AC-3: whitespace-only or line-ending changes hash the same (normalised). AC-4: a test not
+           in approvals.json is not locked and is listed as waiting for approval. AC-5: re-approving through crissp
+           approve writes the new hash, and the check is green again. AC-6: approvals.json is a protected path; an edit
+           by hand is refused like any other crissp-owned file.
+Tests      test_test_lock.py: hashing and normalisation, matching entries, unapproved listing (pure, no stand-ins);
+           test_guards.py: a write to a locked test refused for every role; hook and check tests: the red message for a
+           changed locked test, green after re-approval; planted: a locked test edited in a throwaway project turns the
+           package step's full run red.
+Standards  TEST-ROLE-002, TEST-ROLE-003, GOV-ROLE-002, SEC-INT-001, SEC-INT-003, AI-SDLC-001, AI-SDLC-011, TEST-
+           TRACE-001
+Depends    D-09, E12-F2-01, E12-F2-06
+
+### E12-F2-03 · API tests as data: per acceptance criterion the request and the expected answer, which crissp runs [todo] [L]
+Why        D-09 (2): a customer can judge a request and its answer, but not test code. When the cases are data, they can
+           be approved before the code exists, and the implementer cannot bend them to fit what was built.
+What       A plain file format, tests/api/<item>.json: per case the item, the criterion, the request (method, path,
+           headers, body, and the role or tenant it acts as) and the expected answer (status, the fields that must
+           match, RFC 9457 problem details for errors). A schema check for the format, a pure matcher (expected against
+           actual: exact, present, absent, type) and a runner that sends the cases to the running app at its compose
+           address with the standard library (urllib) and reports per criterion. A file of cases is approved and locked
+           as a whole like any test (E12-F2-02, kind test). Before the code exists, its cases are red with "not built
+           yet", never skipped. It becomes a step in a product's suites.json (api-cases), next to the contract and fuzz
+           tests, never instead of them.
+Done when  AC-1: a case file that breaks the format is refused with the case and the field named. AC-2: the runner
+           reports per item and criterion: passed, failed (expected vs actual, secrets masked), or not built yet. AC-3:
+           every case names an item and a criterion; a case without one is refused (traceability). AC-4: the case file
+           is approvable and locked before any route exists; its cases run red, never skipped. AC-5: a product's api-
+           cases step runs in check and check-all and in the package test's throwaway project. AC-6: the engine stays
+           standard-library only.
+Tests      test_api_cases.py: the format check, the matcher per rule (pure); the runner against a local stand-in HTTP
+           server on 127.0.0.1 (no real service); the step wired in a template project in the package test; a planted
+           case with a wrong expectation turns the step red.
+Standards  TEST-ROLE-001, TEST-ROLE-003, TEST-TRACE-001, TEST-TRACE-002, TEST-GATE-003, TEST-BEH-001, API-TEST-001, API-
+           ERR-001
+Depends    E12-F2-02
+
+### E12-F2-04 · Screen tests as words beside the approved mockup, with screenshots added after the build [todo] [L]
+Why        D-09 (2): for a screen, the customer judges a journey, not a test file. The steps in plain words beside the
+           mockup they approved are what they sign. After the build, screenshots per step show that it holds.
+What       A journey file per item and screen (tests/ui/<item>.json): the approved mockup it belongs to (the uxsuite's
+           design, E7-F5-01), and per criterion the steps in plain words. Each step is an action and what the user sees,
+           by role, label and text, never by class or internals. The uxsuite reads the journey and drives it in the
+           browser. After the build it adds a screenshot per step next to the mockup. Screenshots are evidence and are
+           not part of the hash: the journey's words are what is approved and locked (E12-F2-02). A step the browser
+           cannot carry out is red with the step named. Before the build, the journey is approvable and runs red with
+           "not built yet".
+Done when  AC-1: a journey file names its mockup, item and criteria, and its steps use only role, label and text;
+           anything else is refused. AC-2: the uxsuite runs the journey after the build and stores one screenshot per
+           step beside the mockup. AC-3: adding or replacing screenshots leaves the approval intact; changing a step's
+           words unlocks it. AC-4: a step that fails names the criterion, the step and what was seen. AC-5: before the
+           build, the journey is approvable and red ("not built yet"), never skipped.
+Tests      test_journey.py: the format and the role/label/text rule (pure); the hash covers the words and not the
+           screenshots; uxsuite tests drive a journey against a static stand-in page (no real app, no real Claude round)
+           and check one screenshot per step; a planted journey with a wrong label turns the step red.
+Standards  TEST-ROLE-001, TEST-ROLE-003, TEST-TRACE-001, TEST-TRACE-002, TEST-BEH-005, TEST-GATE-003, GOV-ROLE-002
+Depends    E12-F2-02, E7-F5-01
+
+### E12-F2-05 · The views show what waits for approval; they never approve               [todo] [M]
+Why        D-09 (3): the customer has to see what they are asked to approve, in the form they can judge. A button on a
+           page served by the project would be an approval an agent could press, so the pages show and only point to the
+           route that approves.
+What       One read model (lib/approvals_view.py, pure): per item and criterion, its tests with their state (waiting,
+           approved, changed since approval) and their form (API cases as request and answer, journeys as steps beside
+           the mockup and the screenshots). The dashboard shows it on an Approvals view, and the UX page's Review tab
+           shows the journeys. stage Review lists the waiting count, and brief names it. Every waiting test shows the
+           exact crissp approve command to run in a terminal. The pages have no approve button, no form and no POST
+           route for approval.
+Done when  AC-1: every test waiting for approval appears per item and criterion, with its form (request and answer, or
+           steps beside the mockup). AC-2: a test changed since its approval shows as changed, with what changed. AC-3:
+           no page has a control or route that writes approvals.json; a test proves there is no such route. AC-4: stage
+           Review and brief show the number of tests waiting. AC-5: secrets in requests or answers are masked on the
+           page.
+Tests      test_approvals_view.py: the read model from a fixture approvals.json and test files (pure); dashboard tests:
+           the view renders each form, and every POST/PUT to an approval-like path is refused (404/405); stage and brief
+           tests for the waiting count; ESLint and the limits on the page's script.
+Standards  GOV-ROLE-001, GOV-ROLE-002, TEST-ROLE-003, FE-SEC-006, FE-SEC-003, TEST-BEH-005
+Depends    E12-F2-02, E12-F2-03, E12-F2-04
+
+### E12-F2-06 · Approval only through crissp approve's route: the agent's own question tool, a terminal, a trusted platform's signature [todo] [M]
+Why        D-09 (3), GOV-ROLE-001: an agent never approves its own work. crissp approve already holds this for a
+           loosened gate. Approving a test has to go through the same route, so an agent cannot write the approval
+           itself.
+What       crissp approve learns kind test: approve test <item> [<criterion>] shows what is approved (the cases or the
+           journey's words, the hash) and writes the entries to approvals.json. Only these three routes are accepted:
+           (1) the agent's own question tool, where the product owner's answer is read from the session log the guard
+           protects (lib/asked.py); (2) a terminal with a person at it (a TTY, never stdin piped from an agent); (3) a
+           trusted platform's signature, checked against a key the product owner configured (for example a signed CI
+           approval), verified with the standard library or refused. An agent's direct write to approvals.json is
+           refused (SEC-INT-001). Each entry records the route and when. There is no other route and no bypass.
+Done when  AC-1: crissp approve test writes a kind-test entry (item, criterion, path, hash, route, time) only after the
+           product owner's yes on one of the three routes. AC-2: an approval without a TTY, without an answer in the
+           protected session log and without a valid signature is refused. AC-3: an agent's own edit of approvals.json
+           is refused by crissp guard. AC-4: an invalid or unknown signature is refused, and the reason is named. AC-5:
+           what is approved is shown before the yes (the cases or the steps, and the hash).
+Tests      test_approve.py: each route accepted and refused (a stand-in TTY, a fixture session log, a test key pair;
+           never a real Claude round or platform); test_guards.py: a direct write to approvals.json refused; a planted
+           approval written by hand turns check red.
+Standards  GOV-ROLE-001, GOV-ROLE-002, TEST-ROLE-003, SEC-INT-001, SEC-INT-003, AI-SDLC-001, AI-SDLC-011
+Depends    D-09, E12-F2-01
 
 ## E12-F3 · crissp's guard completed: roles, protected paths, a check after every edit   [todo]
 Why        crissp's guard stays (it reads shell commands properly and fails closed); what the standard's hook template
