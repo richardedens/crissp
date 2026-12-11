@@ -56,7 +56,7 @@ Tests      test_standards.py (every path and command the standard names exists),
            test_generic_names.py
 Depends    D-08
 
-### E12-F1-04 · One source of limits, the stricter                                       [todo] [M]
+### E12-F1-04 · One source of limits, the stricter                                       [review] [M]
 Why        D-08 (1): "the stricter one". The standard's thresholds.toml and crissp's limits.py disagree (complexity 10
            vs 15, 50 vs 60 lines, 4 vs 6 parameters, nesting 3 vs 4, files 400 vs 500, components 200 vs 150 lines).
 What       limits.py reads its numbers from crissp/standards/thresholds.toml, the stricter of both per limit (complexity
