@@ -469,107 +469,142 @@ def _report(
     }
 
 
-def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> dict:
-    """Every scan the project's audit configuration names (suites.json, audit), and what they found."""
-    findings, problems, scanned = [], [], []
-    scan = _scanner(run, findings, problems, scanned)
+class Audit:
+    """One audit run: where it runs, how it runs a scanner, its configuration, and what it found so far."""
 
-    skip = conf.get("missing") == "skip"
-    absent: list[str] = []
+    def __init__(self, root: Path, run, conf: dict) -> None:
+        self.root, self.run, self.conf = root, run, conf
+        self.skip = conf.get("missing") == "skip"
+        self.findings: list[dict] = []
+        self.problems: list[str] = []
+        self.scanned: list[str] = []
+        self.absent: list[str] = []
+        self.scan = _scanner(run, self.findings, self.problems, self.scanned)
 
-    def there(label: str, path: str) -> bool:
-        """A place the audit names: there, or listed as absent (missing: skip), or a problem."""
-        if (root / path).exists():
-            return True
-        if skip:
-            absent.append(path)
+    def missing(self, place: str, problem: str) -> None:
+        """A place the audit names that is not there: listed as absent (missing: skip), or a problem."""
+        if self.skip:
+            self.absent.append(place)
         else:
-            problems.append(f"{label}: {path} is not there")
+            self.problems.append(problem)
+
+    def there(self, label: str, path: str) -> bool:
+        """A place the audit names: there, or said missing."""
+        if (self.root / path).exists():
+            return True
+        self.missing(path, f"{label}: {path} is not there")
         return False
 
-    python = project_python(root, conf)
-    for req in [r for r in conf.get("pip", []) if there(f"pip-audit {r}", r)]:
-        # resolved first (every transitive package, pinned), then audited as is: no throwaway environment, no pip run
-        with tempfile.TemporaryDirectory(prefix="audit-") as tmp:
-            resolved = str(Path(tmp) / "resolved.txt")
-            code, _, err = run(
-                ["uv", "pip", "compile", "--quiet", "--python-version", python, req, "-o", resolved], root
+
+AUDITED = ("pip", "npm", "fs", "config", "dockerfiles", "images")  # what an audit configuration can name to scan
+
+
+def pip_audit_argv(resolved: str) -> list[str]:
+    """pip-audit on resolved requirements, audited as they are: no throwaway environment, no pip run."""
+    return [
+        "uv",
+        "run",
+        "--quiet",
+        "--no-project",
+        "--with",
+        PIP_AUDIT,
+        "pip-audit",
+        "-r",
+        resolved,
+        "--no-deps",
+        "--disable-pip",
+        "--format",
+        "json",
+        "--progress-spinner",
+        "off",
+    ]
+
+
+def audit_requirements(audit: Audit, req: str, python: str) -> None:
+    """One requirements file: resolved first (every transitive package, pinned), then audited as is."""
+    with tempfile.TemporaryDirectory(prefix="audit-") as tmp:
+        resolved = str(Path(tmp) / "resolved.txt")
+        argv = ["uv", "pip", "compile", "--quiet", "--python-version", python, req, "-o", resolved]
+        code, _, err = audit.run(argv, audit.root)
+        if code != 0:
+            audit.problems.append(
+                f"pip-audit {req}: could not resolve the requirements (exit {code}): {err.strip()[-300:]}"
             )
-            if code != 0:
-                problems.append(
-                    f"pip-audit {req}: could not resolve the requirements (exit {code}): {err.strip()[-300:]}"
-                )
-                continue
-            scan(
-                f"pip-audit {req}",
-                [
-                    "uv",
-                    "run",
-                    "--quiet",
-                    "--no-project",
-                    "--with",
-                    PIP_AUDIT,
-                    "pip-audit",
-                    "-r",
-                    resolved,
-                    "--no-deps",
-                    "--disable-pip",
-                    "--format",
-                    "json",
-                    "--progress-spinner",
-                    "off",
-                ],
-                root,
-                from_pip_audit,
-                str(Path(req).parent),
-            )
-    for app in conf.get("npm", []):
-        if (root / app / "package-lock.json").is_file():
-            scan(f"npm audit {app}", ["npm", "audit", "--json"], root / app, from_npm_audit, app)
-        elif skip:
-            absent.append(f"{app}/package-lock.json")
+            return
+        audit.scan(f"pip-audit {req}", pip_audit_argv(resolved), audit.root, from_pip_audit, str(Path(req).parent))
+
+
+def audit_pip(audit: Audit) -> None:
+    """pip-audit on every requirements file the configuration names, for the project's one Python."""
+    python = project_python(audit.root, audit.conf)
+    for req in [r for r in audit.conf.get("pip", []) if audit.there(f"pip-audit {r}", r)]:
+        audit_requirements(audit, req, python)
+
+
+def audit_npm(audit: Audit) -> None:
+    """npm audit in every app the configuration names, on its package-lock.json."""
+    for app in audit.conf.get("npm", []):
+        if (audit.root / app / "package-lock.json").is_file():
+            audit.scan(f"npm audit {app}", ["npm", "audit", "--json"], audit.root / app, from_npm_audit, app)
         else:
-            problems.append(f"npm audit {app}: no package-lock.json to audit")
-    fs = [a for a in conf.get("fs", []) if there(f"trivy fs {a}", a)]
+            audit.missing(f"{app}/package-lock.json", f"npm audit {app}: no package-lock.json to audit")
+
+
+def trivy_binary(problems: list[str]) -> str | None:
+    """The pinned trivy, or None with why not."""
+    try:
+        return binary("trivy")
+    except tools.ToolError as e:
+        problems.append(f"trivy: {e}")
+        return None
+
+
+def trivy_targets(audit: Audit) -> tuple[list[str], list[str]]:
+    """What trivy scans besides images: the folders (fs) that are there, and the Dockerfiles and configurations."""
+    root, conf = audit.root, audit.conf
+    fs = [a for a in conf.get("fs", []) if audit.there(f"trivy fs {a}", a)]
     configs = [
         *(str(p.relative_to(root)) for p in dockerfiles(root, conf)),
-        *(c for c in conf.get("config", []) if there(f"trivy config {c}", c)),
+        *(c for c in conf.get("config", []) if audit.there(f"trivy config {c}", c)),
     ]
+    return fs, configs
+
+
+def audit_trivy(audit: Audit, roles: dict[str, str]) -> list[dict]:
+    """trivy on the folders (fs), the configurations and the images the audit names; the images it scanned."""
+    root = audit.root
+    fs, configs = trivy_targets(audit)
+    trivy = trivy_binary(audit.problems) if fs or configs or roles else None
+    if not trivy:
+        return []
+    for app in fs:
+        argv = [trivy, "fs", "--quiet", "--scanners", "vuln", *UNBUILT_TRIVY, "--format", "json", app]
+        audit.scan(f"trivy fs {app}", argv, root, from_trivy, app)
+    for target in configs:
+        argv = [trivy, "config", "--quiet", "--format", "json", target]
+        audit.scan(f"trivy config {target}", argv, root, from_trivy, target)
+    return scan_images(root, audit.conf, audit.run, audit.problems, audit.scan, roles, [trivy, "image", "--quiet"])
+
+
+def run_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict) -> dict:
+    """Every scan the project's audit configuration names (suites.json, audit), and what they found."""
+    audit = Audit(root, run, conf)
+    audit_pip(audit)
+    audit_npm(audit)
     roles = image_roles(root, conf)
-    found_images = list(roles)
-    trivy_bin = None
-    if fs or configs or found_images:
-        try:
-            trivy_bin = binary("trivy")
-        except tools.ToolError as e:
-            problems.append(f"trivy: {e}")
-
-    def trivy(sub: str) -> list[str]:
-        return [trivy_bin, sub, "--quiet"]
-
-    for app in fs if trivy_bin else []:
-        scan(
-            f"trivy fs {app}",
-            [*trivy("fs"), "--scanners", "vuln", *UNBUILT_TRIVY, "--format", "json", app],
-            root,
-            from_trivy,
-            app,
-        )
-    for target in configs if trivy_bin else []:
-        scan(f"trivy config {target}", [*trivy("config"), "--format", "json", target], root, from_trivy, target)
-    found = scan_images(root, conf, run, problems, scan, roles, trivy("image")) if trivy_bin else []
-    problems += rule_problems(root, conf, found_images)
-    if not skip and not any(conf.get(k) for k in ("pip", "npm", "fs", "config", "dockerfiles", "images")):
-        problems.append("nothing to audit: name what to scan in crissp/testsuite/suites.json (audit)")
+    found = audit_trivy(audit, roles)
+    audit.problems += rule_problems(root, conf, list(roles))
+    if not audit.skip and not any(conf.get(k) for k in AUDITED):
+        audit.problems.append("nothing to audit: name what to scan in crissp/testsuite/suites.json (audit)")
     return _report(
         "audit",
         on,
-        scanned,
-        problems,
-        findings,
+        audit.scanned,
+        audit.problems,
+        audit.findings,
         accepted,
         not_scanned=own_images(root, conf),
-        absent=absent,
+        absent=audit.absent,
         images=found,
     )
 
