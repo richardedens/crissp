@@ -289,7 +289,7 @@ def load(suite: Suite) -> dict | None:
     return _json(suite.results / "map" / "screens.json")
 
 
-def _open(page, p: dict, device: str, n: int, at: tuple[str, str | None]) -> dict:
+def _open(page, p: dict, device: str, *, n: int, at: tuple[str, str | None]) -> dict:
     """One page opened: its title, its shot and the links the crawl may follow, or why it did not open."""
     path, parent = at
     entry = {"path": path, "device": device, "from": parent, "title": "", "file": "", "links": []}
@@ -321,7 +321,7 @@ def _crawl(page, p: dict, device: str, found: list[tuple[str, str | None]]) -> l
     seen = {screen_key(t[0]) for t in todo}
     pages = []
     while todo and len(pages) < p["max"]:
-        entry = _open(page, p, device, len(pages) + 1, todo.pop(0))
+        entry = _open(page, p, device, n=len(pages) + 1, at=todo.pop(0))
         pages.append(entry)
         if not found:
             todo += _unseen(entry["links"], seen, entry["path"])

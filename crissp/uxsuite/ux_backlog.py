@@ -89,12 +89,10 @@ def _feature(suite: Suite, epic: str, walk: dict, crissp) -> str:
     return said.split()[0]
 
 
-def file_pbi(
-    suite: Suite, conf: dict, walk_id: str, version: int, proposal: dict, crissp=None, remark: str = ""
-) -> str:
+def file_pbi(suite: Suite, conf: dict, walk_id: str, version: int, *, proposal: dict, remark: str = "") -> str:
     """The PBI of an approved design: the existing one when it was written before, otherwise a new one. The product
     owner's remark on the approval, when given, comes first in its What: the builder reads it before the changes."""
-    crissp = crissp or tool(suite)
+    crissp = tool(suite)
     key = f"{walk_id}#v{version}"
     known = pbis(suite, crissp)
     if key in known:

@@ -232,7 +232,7 @@ def after(suite: Suite, conf: dict, line: dict) -> dict:
     if line["verdict"] == "approve":
         return {
             "pbi": ux_backlog.file_pbi(
-                suite, conf, walk, int(n), _result(suite, "proposal", walk, int(n)), remark=line["reason"]
+                suite, conf, walk, int(n), proposal=_result(suite, "proposal", walk, int(n)), remark=line["reason"]
             )
         }
     try:

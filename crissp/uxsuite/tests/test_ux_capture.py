@@ -189,16 +189,19 @@ def test_a_shot_brings_what_the_browser_measured_with_its_rule(tmp_path, monkeyp
     ]
 
 
-def crawl(tmp_path, monkeypatch, *, links, fails=(), start=("/",), most=10, devices=("laptop", "phone")):
+def crawl(tmp_path, monkeypatch, *, links, fails=(), **given):
+    """The crawl of a stand-in site; `given` changes the plan's start, max or devices (by name)."""
+    devices = given.pop("devices", ("laptop", "phone"))
     out = tmp_path / "crawl"
     web = Web(out, links=links, fails=fails)
     web.install(monkeypatch)
     plan = {
         "url": web.base,
         "out": str(out),
-        "start": list(start),
-        "max": most,
+        "start": ["/"],
+        "max": 10,
         "devices": {d: ux_shoot.VIEWPORTS[d] for d in devices},
+        **given,
     }
     (tmp_path / "plan.json").write_text(json.dumps(plan))
     ux_map.capture(tmp_path / "plan.json")
@@ -237,7 +240,7 @@ def test_the_laptop_finds_the_pages_and_every_other_device_opens_the_same_ones(t
 
 
 def test_the_crawl_stops_at_its_most_pages_per_device(tmp_path, monkeypatch):
-    pages, _ = crawl(tmp_path, monkeypatch, links=LINKS, most=2, start=("/", "/about"), devices=("laptop",))
+    pages, _ = crawl(tmp_path, monkeypatch, links=LINKS, max=2, start=["/", "/about"], devices=("laptop",))
     assert [p["path"] for p in pages] == ["/", "/about"]
 
 

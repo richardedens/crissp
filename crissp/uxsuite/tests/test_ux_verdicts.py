@@ -74,7 +74,9 @@ def test_an_approved_design_becomes_one_pbi_in_the_backlog_s_own_format(done):
     # a second design of the walk: the same epic and feature, the next PBI
     finish(done, "proposal", "first-visit", 2, {"changes": [{"what": f"c{i}"} for i in range(6)]})
     assert (
-        ux_backlog.file_pbi(done, conf, "first-visit", 2, ux_verdicts._result(done, "proposal", "first-visit", 2))
+        ux_backlog.file_pbi(
+            done, conf, "first-visit", 2, proposal=ux_verdicts._result(done, "proposal", "first-visit", 2)
+        )
         == "E1-F1-02"
     )
     text = (done.root / "crissp" / "backlog" / "E1-ux-approved-designs.md").read_text()
@@ -91,19 +93,19 @@ def test_the_epic_can_be_named_and_a_big_design_is_large(done):
     )
     conf = {**ux_config.load(done), "backlog": {"epic": "E1", "epic_title": "unused"}}
     pid = ux_backlog.file_pbi(
-        done, conf, "first-visit", 1, {"title": "A | B", "changes": [{"what": "x"}] * 11, "summary": ""}
+        done, conf, "first-visit", 1, proposal={"title": "A | B", "changes": [{"what": "x"}] * 11, "summary": ""}
     )
     text = (done.root / "crissp" / "backlog" / "E1-shop.md").read_text()
     assert pid == "E1-F2-01" and "A / B" in text and "[L]" in text
     with pytest.raises(LookupError, match="E7 is not an open epic"):
-        ux_backlog.file_pbi(done, {**conf, "backlog": {"epic": "E7", "epic_title": ""}}, "first-visit", 2, {})
+        ux_backlog.file_pbi(done, {**conf, "backlog": {"epic": "E7", "epic_title": ""}}, "first-visit", 2, proposal={})
 
 
 def test_an_existing_ux_epic_is_found_by_its_title(done):
     crissp = ux_backlog.tool(done)
     crissp.epic(done.root, {"title": "Other", "why": "w"})
     crissp.epic(done.root, {"title": "UX: approved designs", "why": "w"})
-    assert ux_backlog.file_pbi(done, ux_config.load(done), "first-visit", 1, PROPOSAL) == "E2-F1-01"
+    assert ux_backlog.file_pbi(done, ux_config.load(done), "first-visit", 1, proposal=PROPOSAL) == "E2-F1-01"
 
 
 def test_without_the_crissp_tool_no_pbi_is_written(done, monkeypatch):

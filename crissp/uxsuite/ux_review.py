@@ -63,7 +63,7 @@ def _approved(designs: list[dict]) -> dict | None:
     return next((p for p in reversed(designs) if (p.get("verdict") or {}).get("verdict") == "approve"), None)
 
 
-def _reached(w: dict, rounds: list, designs: list, pending: list, approved: dict | None, built: dict) -> dict:
+def _reached(w: dict, rounds: list, designs: list, pending: list, *, approved: dict | None, built: dict) -> dict:
     """Which steps a screen has reached: shot, a round, its advice decided, a design, approved, built, accepted (what
     was built is the walk shot again after the approval)."""
     rebuilt = bool(approved and w["shot_at"] and w["shot_at"] > approved["verdict"]["at"])
@@ -85,7 +85,7 @@ def screen(walk: dict, w: dict, verdicts: dict) -> dict:
     pending = [i for _, i in held]
     approved = _approved(designs)
     built = (approved or {}).get("built") or {}
-    reached = _reached(w, rounds, designs, pending, approved, built)
+    reached = _reached(w, rounds, designs, pending, approved=approved, built=built)
     status = next((s for s in reversed(STEPS[1:]) if reached[s]), "new")
     design = approved or (designs[-1] if designs else None)
     waits, said = _next(walk, w, reached, pending, designs, built)

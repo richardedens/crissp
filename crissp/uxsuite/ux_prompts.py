@@ -7,8 +7,20 @@ the team, the walk and its screenshots, what the browser measured, the rules and
 from __future__ import annotations
 
 from pathlib import Path
+from typing import NamedTuple
 
 from ux_config import Suite
+
+
+class Run(NamedTuple):
+    """What a round or a design of a walk is told about: the suite, its configuration, the walk, the run's own
+    folder and the walk's screenshots."""
+
+    suite: Suite
+    conf: dict
+    walk: dict
+    vdir: Path
+    seen: list[dict]
 
 
 def on(conf: dict) -> list[dict]:
@@ -55,7 +67,8 @@ def _measured(seen: list[dict]) -> str:
     )
 
 
-def _common(suite: Suite, conf: dict, walk: dict, vdir: Path, seen: list[dict]) -> str:
+def _common(run: Run) -> str:
+    suite, conf, walk, vdir, seen = run
     shot_lines = [f"  {s['device']} {s['n']} · {s['title']}: " + (s["path"] or f"(none: {s['error']})") for s in seen]
     rules = suite.root / "CLAUDE.md"
     return f"""You run the UX team of "{conf["product"]}". {conf["about"]} Who uses it: {conf["audience"] or "see the product"}.
@@ -88,11 +101,12 @@ every running agent with it: never end your turn while an agent is running, and 
 (or one failed and you wrote why in status.json)."""
 
 
-def round_prompt(suite: Suite, conf: dict, walk: dict, vdir: Path, seen: list[dict]) -> str:
+def round_prompt(run: Run) -> str:
+    conf, vdir = run.conf, run.vdir
     lookers = [p["key"] for p in on(conf) if not p["moderator"]] or [on(conf)[0]["key"]]
     moderator = next(p["key"] for p in on(conf) if p["moderator"])
     return (
-        _common(suite, conf, walk, vdir, seen)
+        _common(run)
         + f"""
 DO THIS, writing {vdir}/status.json as {{"phase": "...", "note": "..."}} at the start of each phase (phases: "review",
 "debate", "moderate", "done"):
@@ -129,10 +143,11 @@ There may be no screen for it yet: design the screen a person would need, where 
 """
 
 
-def proposal_prompt(suite: Suite, conf: dict, walk: dict, vdir: Path, seen: list[dict], focus: str) -> str:
+def proposal_prompt(run: Run, focus: str) -> str:
+    conf, walk, vdir = run.conf, run.walk, run.vdir
     moderator = next(p["key"] for p in on(conf) if p["moderator"])
     return (
-        _common(suite, conf, walk, vdir, seen)
+        _common(run)
         + f"""
 {_brief(walk)}THE PRODUCT OWNER'S FOCUS for this design: {focus or "(none given: the must-advice of the last round first)"}
 The last round's advice is in {vdir}/inputs/round.json when there was one; earlier designs and the verdicts on them are

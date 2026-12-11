@@ -124,7 +124,7 @@ ACTIONS = {
 }
 
 
-def _shot(page, p: dict, device: str, touch: bool, n: int, title: str) -> dict:
+def _shot(page, p: dict, device: str, touch: bool, *, n: int, title: str) -> dict:
     """The page as it is now, as the n-th shot of the walk on this device, with what the browser measured on it."""
     file = f"{device}/{n:02d}-{slug(title)}.png"
     page.screenshot(path=str(Path(p["out"]) / file))
@@ -138,7 +138,7 @@ def _shot(page, p: dict, device: str, touch: bool, n: int, title: str) -> dict:
     }
 
 
-def _stuck(device: str, n: int, i: int, step: dict, e: Exception) -> dict:
+def _stuck(device: str, step: dict, e: Exception, *, n: int, i: int) -> dict:
     return {
         "device": device,
         "n": n + 1,
@@ -157,9 +157,9 @@ def _walk(page, p: dict, device: str, touch: bool) -> list[dict]:
                 ACTIONS[step["do"]](page, p["url"], step)
                 continue
             n += 1
-            shots.append(_shot(page, p, device, touch, n, step["title"]))
+            shots.append(_shot(page, p, device, touch, n=n, title=step["title"]))
         except Exception as e:
-            shots.append(_stuck(device, n, i, step, e))
+            shots.append(_stuck(device, step, e, n=n, i=i))
             break
     return shots
 

@@ -34,7 +34,7 @@ from pathlib import Path
 
 import ux_cards
 from ux_config import Suite, speak
-from ux_prompts import discovery_prompt, proposal_prompt, round_prompt
+from ux_prompts import Run, discovery_prompt, proposal_prompt, round_prompt
 
 KINDS = ("round", "proposal", "discovery")
 PREFIX = {"round": "r", "proposal": "v", "discovery": "d"}
@@ -399,10 +399,8 @@ def start(suite: Suite, conf: dict, kind: str, walk_id: str, focus: str = "") ->
         seen = _ready(suite, conf, kind, walk)
         vdir, n = _next(suite, kind, walk_id, walk["title"], focus)
         _inputs(suite, kind, walk_id, vdir)
-        if kind == "round":
-            prompt = round_prompt(suite, conf, walk, vdir, seen)
-        else:
-            prompt = proposal_prompt(suite, conf, walk, vdir, seen, focus)
+        run = Run(suite, conf, walk, vdir, seen)
+        prompt = round_prompt(run) if kind == "round" else proposal_prompt(run, focus)
         _launch(suite, vdir, prompt)
         return {"kind": kind, "walk": walk_id, "version": n}
 

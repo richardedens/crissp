@@ -306,27 +306,11 @@
     "crissp/uxsuite/tests/ux_kit.py::finish": {
      "PLR0917": 1
     },
-    "crissp/uxsuite/ux_backlog.py::file_pbi": {
-     "PLR0913": 1,
-     "PLR0917": 1
-    },
     "crissp/uxsuite/ux_config.py::_whole": {
      "PLR0917": 1
     },
-    "crissp/uxsuite/ux_map.py::build": {
-     "C901": 1
-    },
-    "crissp/uxsuite/ux_map.py::capture": {
-     "PLR1702": 1
-    },
     "crissp/uxsuite/ux_review.py::_next": {
      "PLR0911": 1,
-     "PLR0917": 1
-    },
-    "crissp/uxsuite/ux_shoot.py::capture": {
-     "PLR1702": 1
-    },
-    "crissp/uxsuite/ux_team.py::_common": {
      "PLR0917": 1
     },
     "crissp/uxsuite/ux_team.py::_next": {
@@ -335,13 +319,7 @@
     "crissp/uxsuite/ux_team.py::enqueue": {
      "PLR0917": 1
     },
-    "crissp/uxsuite/ux_team.py::proposal_prompt": {
-     "PLR0917": 1
-    },
     "crissp/uxsuite/ux_team.py::request": {
-     "PLR0917": 1
-    },
-    "crissp/uxsuite/ux_team.py::round_prompt": {
      "PLR0917": 1
     },
     "crissp/uxsuite/ux_team.py::start": {
@@ -352,10 +330,6 @@
     },
     "crissp/uxsuite/ux_verdicts.py::after": {
      "PLR0911": 1
-    },
-    "crissp/uxsuite/ux_verdicts.py::record": {
-     "C901": 1,
-     "PLR0912": 1
     },
     "src/crissp/cli.py::init": {
      "PLR0917": 1
