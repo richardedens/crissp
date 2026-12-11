@@ -4396,6 +4396,36 @@
     "test_impact.py",
     "test_repair.py"
    ]
+  },
+  {
+   "id": "E11-F8-03",
+   "title": "The dashboard's script below the limits",
+   "problem": "The Tests page was one 470-line function (app.js) with overview at complexity 32, and activity.js::session, workers.js and stages.js were over crissp's limits: the dashboard could not join the clean parts.",
+   "fix": "One function per tile and section, tabs drawn through a table (Tests.tabs), the Tests page split into app.js and tests-*.js through window.Tests, and the pure rendering of the other pages in activity-session.js, workers-step.js and stages-view.js; id selectors in style.css became classes. crissp/testsuite/dashboard is a clean part.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/dashboard/app.js",
+     "symbol": "render"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/activity-session.js",
+     "symbol": "session"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/workers-step.js",
+     "symbol": "step"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/stages-view.js",
+     "symbol": "view"
+    }
+   ],
+   "tests": [
+    "test_dashboard_page.py",
+    "test_activity_page.py",
+    "test_stages_page.py",
+    "test_workers_page.py"
+   ]
   }
  ],
  "gaps": [

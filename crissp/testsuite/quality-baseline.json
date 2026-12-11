@@ -1,9 +1,5 @@
 {
  "complex": {
-  "crissp/testsuite/dashboard/activity.js::session": 17,
-  "crissp/testsuite/dashboard/app.js::(anonymous)": 17,
-  "crissp/testsuite/dashboard/app.js::overview": 32,
-  "crissp/testsuite/dashboard/app.js::render": 17,
   "crissp/testsuite/lib/stages.py::discover": 21
  },
  "cognitive": {
