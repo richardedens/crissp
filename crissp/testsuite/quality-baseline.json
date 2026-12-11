@@ -21,7 +21,6 @@
   "crissp/testsuite/lib/repair.py::fix_vibe": 17,
   "crissp/testsuite/lib/run.py::select": 17,
   "crissp/testsuite/lib/stages.py::discover": 21,
-  "crissp/tool/server.py::backlog": 28,
   "crissp/tool/server.py::status": 16
  },
  "cognitive": {
@@ -54,15 +53,13 @@
   "crissp/testsuite/lib/stages.py::discover": 21,
   "crissp/testsuite/lib/tripwire.py::claude_calls": 27,
   "crissp/testsuite/lib/tripwire.py::vibe_calls": 22,
-  "crissp/tool/server.py::backlog": 34,
   "crissp/tool/server.py::status": 22
  },
  "long_files": {
   "crissp/testsuite/lib/audit.py": 1102,
   "crissp/testsuite/lib/guards.py": 1050,
   "crissp/testsuite/lib/repair.py": 755,
-  "crissp/testsuite/lib/sessionview.py": 509,
-  "crissp/tool/server.py": 798
+  "crissp/testsuite/lib/sessionview.py": 509
  },
  "duplicated_lines": 0
 }

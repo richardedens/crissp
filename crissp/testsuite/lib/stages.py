@@ -28,13 +28,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # the engine's modules, beside this file
+import project
+import rewrite  # E11-F5-02: the debt and the rewrite
+
 LIB = Path(__file__).resolve().parent
 ENGINE = LIB.parents[1]  # crissp/ of the framework: its tool and its UX suite, beside this file
 UX_API = ENGINE / "uxsuite" / "api.py"
-sys.path.insert(0, str(LIB))
-import project  # noqa: E402
-
-rewrite = importlib.import_module("rewrite")  # E11-F5-02: the debt and the rewrite, beside this file
 
 PLACED = re.compile(
     r"^\s*(fixed|removed|closed|done)\b|\bE\d+(-F\d+)?(-\d+)?\b", re.IGNORECASE
