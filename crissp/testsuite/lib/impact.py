@@ -73,31 +73,45 @@ def classify(path: str, conf: dict) -> tuple[str, object]:
     return "full", f"{path}: not mapped to a part of {conf['product']} (crissp/testsuite/suites.json, paths)"
 
 
-def plan(files: list[str], conf: dict, root: Path) -> dict:
-    """What to run for these changed files."""
-    out: dict = {"files": files, "nothing": [], "full": [], "light": [], "suites": [], "minutes": 0}
-    light, suites = set(), set()
+def sort_changes(files: list[str], conf: dict) -> dict[str, list]:
+    """The changed files by what they need (classify's kinds): the files that need nothing, the light checks, the
+    steps each part names, the reasons for a full run."""
+    needs: dict[str, list] = {"nothing": [], "light": [], "suites": [], "full": []}
     for f in files:
         kind, detail = classify(f, conf)
-        if kind == "nothing":
-            out["nothing"].append(f)
-        elif kind == "light":
-            light.add(detail)
-        elif kind == "suites":
-            suites.update(detail)
-        else:
-            out["full"].append(detail)
-    every = project.steps(conf, root)
+        needs[kind].append(f if kind == "nothing" else detail)
+    return needs
+
+
+def gated(suites: set[str], every: list[dict]) -> set[str]:
+    """The steps to run, with the gate when a gated part runs: its coverage is held by the gate."""
     if any(s["gate"] and s["key"] in suites for s in every):
-        suites.add(project.GATE)  # a gated part's coverage is held by the gate
-    absent = sorted(k for k in suites if k not in {s["key"] for s in every})
-    out["full"] += [f"step {k}: named in suites.json but not there now (its `when` is missing)" for k in absent]
+        return suites | {project.GATE}
+    return suites
+
+
+def absent_steps(suites: set[str], every: list[dict]) -> list[str]:
+    """A step suites.json names for a change that is not there now: a reason for a full run."""
+    there = {s["key"] for s in every}
+    return [f"step {k}: named in suites.json but not there now (its `when` is missing)" for k in sorted(suites - there)]
+
+
+def plan(files: list[str], conf: dict, root: Path) -> dict:
+    """What to run for these changed files."""
+    needs = sort_changes(files, conf)
+    light = sorted(set(needs["light"]))
+    every = project.steps(conf, root)
+    suites = gated({key for steps in needs["suites"] for key in steps}, every)
     chosen = [s for s in every if s["key"] in suites]
-    out["light"] = sorted(light)
-    out["suites"] = [s["key"] for s in chosen]
-    out["minutes"] = math.ceil((sum(s["seconds"] for s in chosen) + 2 * len(light)) / 60)
-    out["split"] = too_long(chosen, measured(root))
-    return out
+    return {
+        "files": files,
+        "nothing": needs["nothing"],
+        "full": needs["full"] + absent_steps(suites, every),
+        "light": light,
+        "suites": [s["key"] for s in chosen],
+        "minutes": math.ceil((sum(s["seconds"] for s in chosen) + 2 * len(light)) / 60),
+        "split": too_long(chosen, measured(root)),
+    }
 
 
 def measured(root: Path) -> dict[str, int]:
