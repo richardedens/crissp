@@ -49,7 +49,7 @@ COMPOSE = {
 
 
 def _plan(**kw):
-    args = {
+    a = {
         "gate": [],
         "notes": [],
         "deployed": {"commit": "a" * 40, "version": "0.1.0"},
@@ -60,8 +60,16 @@ def _plan(**kw):
         "product": "shop",
         "port": "8080",
         "has_file": True,
+        "why_all": "",
+        **kw,
     }
-    return dp.plan(**{**args, **kw})
+    return dp.plan(
+        gate=a["gate"],
+        notes=a["notes"],
+        release=dp.Release(a["version"], a["head"], a["product"]),
+        since=dp.Since(a["deployed"], a["changed"], a["why_all"]),
+        stack=dp.Stack(a["compose"], a["port"], a["has_file"]),
+    )
 
 
 # ------------------------------------------------------------------------------------------------ the settings
@@ -133,7 +141,7 @@ def test_without_a_compose_file_nothing_is_rebuilt_and_it_is_said():
     assert "No compose file (docker-compose.yml): nothing to deploy locally." in text
     assert "crissp/deploy.sh --cluster" in text
     assert "PLAN_COMPOSE=0" in dp.render_shell(p)
-    empty = dp.plan(
+    empty = _plan(
         gate=[],
         notes=[],
         deployed=None,

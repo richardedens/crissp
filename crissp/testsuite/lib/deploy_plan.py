@@ -23,6 +23,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(os.environ.get("CRISSP_ROOT") or os.getcwd()).resolve()  # the project; never this file's place
 LIB = Path(__file__).resolve().parent
@@ -98,30 +99,42 @@ def port(compose: dict, root: Path, environ: dict[str, str]) -> str:
     return str(p.get("default", ""))
 
 
-def plan(
-    *,
-    gate: list[str],
-    notes: list[str],
-    deployed: dict | None,
-    changed: list[str] | None,
-    head: str,
-    version: str,
-    compose: dict,
-    product: str,
-    port: str,
-    has_file: bool,
-    why_all: str = "",
-) -> dict:
-    """The whole decision. `deployed`: the last record or None; `changed`: the files changed since its commit, or None
-    when every service is rebuilt (`why_all` says why); `has_file`: the compose file exists."""
-    rebuild = rebuilds(compose, changed, why_all) if has_file else {}
-    url = compose.get("url", "").replace("{port}", port)
+class Release(NamedTuple):
+    """What would go out: the version, the commit and the product's name."""
+
+    version: str
+    head: str
+    product: str
+
+
+class Since(NamedTuple):
+    """The last deploy: its record or None, and the files changed since its commit, or None when every service is
+    rebuilt (why_all says why)."""
+
+    deployed: dict | None
+    changed: list[str] | None
+    why_all: str = ""
+
+
+class Stack(NamedTuple):
+    """The product's Docker Compose stack: deploy.json's compose settings, the port, and whether the file exists."""
+
+    compose: dict
+    port: str
+    has_file: bool
+
+
+def plan(*, gate: list[str], notes: list[str], release: Release, since: Since, stack: Stack) -> dict:
+    """The whole decision: the release gate's and the release notes' stops, what goes out, and what is rebuilt."""
+    compose = stack.compose
+    rebuild = rebuilds(compose, since.changed, since.why_all) if stack.has_file else {}
+    url = compose.get("url", "").replace("{port}", stack.port)
     return {
-        "version": version,
-        "commit": head,
-        "deployed": deployed,
-        "product": product,
-        "compose": has_file,
+        "version": release.version,
+        "commit": release.head,
+        "deployed": since.deployed,
+        "product": release.product,
+        "compose": stack.has_file,
         "file": compose.get("file", ""),
         "stops": [f"Release gate: {r}" for r in gate] + [f"Release notes: {r}" for r in notes],
         "rebuild": rebuild,
@@ -208,15 +221,9 @@ def collect(root: Path = ROOT, deployed_path: Path = DEPLOYED) -> dict:
     return plan(
         gate=_load("release").check(root, root / "crissp" / "testsuite" / "results"),
         notes=_load("impact").check_release_notes(root),
-        deployed=deployed,
-        changed=changed,
-        head=head,
-        version=version,
-        compose=compose,
-        product=settings.get("product", "the product"),
-        port=port(compose, root, dict(os.environ)),
-        has_file=has_file,
-        why_all=why_all,
+        release=Release(version, head, settings.get("product", "the product")),
+        since=Since(deployed, changed, why_all),
+        stack=Stack(compose, port(compose, root, dict(os.environ)), has_file),
     )
 
 
