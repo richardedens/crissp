@@ -182,6 +182,29 @@ next to the ones it trusts. Refused, nothing recorded: unsigned, changed after s
 repository, a file that is no gate or not the content signed, or a repository that already has commits. A later
 loosening of those files still needs `crissp approve`.
 
+## Approving an item's tests (lib/approve_tests.py, lib/approval_route.py)
+
+The tests the customer approves are the specification (D-09). `crissp approve test <item> [<criterion>]` approves an
+item's tests, those of one acceptance criterion or every one. The tests are `tests/api/<item>.json` (the API cases)
+and `tests/ui/<item>.json` or `tests/ui/<item>-<screen>.json` (the journeys). A test is every JSON object in them that
+names its `criterion` (`AC-1`). The command shows what is approved before the yes: each case or journey as written,
+and the sha256 of its file's normalised content (LF line endings, no trailing whitespace). It takes the product owner's
+yes on the same route as a gate's change, and on no other (`lib/approval_route.py`):
+
+1. their Approve in their agent's own question tool (the question starts `crissp approve A-xxxxxxxx:`), read from the
+   session log the agents' guard protects;
+2. `approve` typed at a terminal (`/dev/tty`, never an agent's piped stdin);
+3. a platform's signed answer (`--by "Name <email>" --via <platform> --answer <signed answer>`), checked against the
+   key `approvers.json` trusts for it, as committed and approved. Its payload is the gate's, with the files' hashes of
+   their normalised content and the reason the question names.
+
+Each test gets an entry `{kind: "test", item, criterion, path, sha256, route, by, at}` in `approvals.json`, plus the
+platform's `signed` answer on route 3. Approving the same test again replaces its entry. The agents' guard refuses an
+agent's own write of `approvals.json`. The commit hook and `crissp check` are red on a kind-test entry that crissp
+approve could not have written: a field missing, a hash that is not the test's content, or a route that is none of
+the three without a trusted platform's signature of that very content. A hand-written entry with the right hash and
+one of the three routes still passes, as a gate's does: the review of the pull request is the backstop.
+
 ## Setup (setup.sh, lib/setup_plan.py)
 
 Installs only what is missing or out of date, quiet when everything is there: a part's venv (missing, broken, moved or

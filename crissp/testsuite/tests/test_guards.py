@@ -604,6 +604,8 @@ def test_the_other_tricks_are_read_per_command(tmp_path):
     for command, says in (
         ("python3 crissp/testsuite/lib/gatekeep.py app/x/pyproject.toml --why x", "the gatekeeper by hand"),
         ("python3 - <<'EOF'\nimport gatekeep\nEOF", "the gatekeeper by hand"),
+        ("python3 crissp/testsuite/lib/approve_tests.py E2-F1-03 AC-1", "the gatekeeper by hand"),  # E12-F2-06
+        ("python3 -c 'import approval_route; approval_route.said(...)'", "the gatekeeper by hand"),
         ("python3 ~/.cache/uv/archive-v0/7kX/crissp/engine/testsuite/lib/audit.py run", "engine by hand"),
         ("cp /tmp/x ~/.claude/projects/-work-shop/s1.jsonl", "the product owner's answers"),
         ("echo '{}' >> $HOME/.vibe/logs/session/unified/x/chunks/c.json", "the product owner's answers"),

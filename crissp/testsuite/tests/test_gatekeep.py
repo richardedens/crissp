@@ -7,8 +7,6 @@ import base64
 import datetime
 import io
 import json
-import os
-import pty
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
+import approvals_file
 import gatekeep
 import signed
 
@@ -241,7 +240,7 @@ def test_approve_needs_the_owners_yes_and_a_reason(tmp_path):
     assert gatekeep.approve(root, ["/etc/passwd"], "why", out=io.StringIO()) == 2
     out = io.StringIO()
     assert gatekeep.approve(root, ["pyproject.toml"], "why", yes=gatekeep.Yes(ask=lambda q: False), out=out) == 1
-    assert "Not approved yet" in out.getvalue() and gatekeep.approvals(root) == []
+    assert "Not approved yet" in out.getvalue() and approvals_file.approvals(root) == []
     asked = []
     at = lambda: datetime.datetime(2026, 11, 28, 16, 0, tzinfo=datetime.UTC)  # noqa: E731
     assert (
@@ -255,7 +254,7 @@ def test_approve_needs_the_owners_yes_and_a_reason(tmp_path):
         == 0
     )
     assert "pyproject.toml (its content now)" in asked[0] and "Why: ruff 0.17" in asked[0]
-    entry = gatekeep.approvals(root)[0]
+    entry = approvals_file.approvals(root)[0]
     assert entry == {
         "file": "pyproject.toml",
         "sha256": gatekeep.sha(b"[tool.ruff]\n"),
@@ -268,44 +267,15 @@ def test_approve_needs_the_owners_yes_and_a_reason(tmp_path):
         gatekeep.approve(root, ["pyproject.toml"], "again", yes=gatekeep.Yes(ask=lambda q: True), out=io.StringIO())
         == 0
     )
-    assert [a["why"] for a in gatekeep.approvals(root)] == ["again"]  # one per file: the newest
+    assert [a["why"] for a in approvals_file.approvals(root)] == ["again"]  # one per file: the newest
 
 
 def test_an_approvals_file_that_is_not_one_holds_nothing(tmp_path):
-    assert gatekeep.approvals(tmp_path) == []
+    assert approvals_file.approvals(tmp_path) == []
     write(tmp_path / gatekeep.APPROVALS, "[1]")
-    assert gatekeep.approvals(tmp_path) == []
+    assert approvals_file.approvals(tmp_path) == []
     write(tmp_path / gatekeep.APPROVALS, json.dumps({"approvals": [1, {"file": "a", "sha256": "", "why": ""}]}))
     assert gatekeep.approved(tmp_path, "a", None) is None  # no reason: no approval
-
-
-def test_the_yes_comes_from_the_terminal_itself(tmp_path):
-    class Tty:
-        def __init__(self, answer):
-            self.answer, self.said = answer, ""
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-        def write(self, text):
-            self.said += text
-
-        def flush(self):
-            pass
-
-        def readline(self):
-            return self.answer
-
-    assert gatekeep.tty_yes("? ", opener=lambda *a, **k: Tty("approve\n"))
-    assert not gatekeep.tty_yes("? ", opener=lambda *a, **k: Tty("yes\n"))
-
-    def no_tty(*a, **k):
-        raise OSError("no terminal")
-
-    assert not gatekeep.tty_yes("? ", opener=no_tty, err=io.StringIO())
 
 
 def test_the_owners_approve_in_their_agents_own_question_is_the_yes(tmp_path, monkeypatch):
@@ -321,7 +291,7 @@ def test_the_owners_approve_in_their_agents_own_question_is_the_yes(tmp_path, mo
     never = lambda q: pytest.fail("the terminal is not asked")  # noqa: E731
     assert gatekeep.approve(root, ["pyproject.toml"], " ruff 0.17 ", yes=gatekeep.Yes(ask=never), out=out) == 0
     assert seen == [(root, [("pyproject.toml", b"[tool.ruff]\n")], "ruff 0.17")]
-    (entry,) = gatekeep.approvals(root)
+    (entry,) = approvals_file.approvals(root)
     assert entry["via"] == "Mistral Vibe" and entry["why"] == "ruff 0.17"
     assert "approved pyproject.toml" in out.getvalue() and "(Mistral Vibe)" in out.getvalue()
 
@@ -335,41 +305,7 @@ def test_not_asked_yet_says_the_one_question_to_ask(tmp_path):
     question = gatekeep.asked.question([("pyproject.toml", b"[tool.ruff]\n")], "ruff 0.17")
     assert question in said and "AskUserQuestion" in said and "ask_user_question" in said
     assert "crissp approve pyproject.toml --why 'ruff 0.17'" in said
-    assert gatekeep.approvals(root) == []
-
-
-def test_tty_yes_reads_approve_from_a_real_terminal():
-    """A terminal cannot seek: /dev/tty opened "r+" in text mode raised UnsupportedOperation (an OSError), so crissp
-    approve said "Not approved" at every real terminal without asking. Here on a real pseudo-terminal."""
-    master, slave = pty.openpty()
-    try:
-        name = os.ttyname(slave)
-        os.write(master, b"approve\n")  # the owner's answer, waiting in the terminal's line buffer
-        err = io.StringIO()
-        assert gatekeep.tty_yes("Type approve: ", err=err, path=name)  # the real open()
-        assert err.getvalue() == ""
-        assert b"Type approve: " in os.read(master, 4096)  # the question was shown
-    finally:
-        os.close(master)
-        os.close(slave)
-
-
-def test_tty_yes_says_why_without_a_terminal():
-    def no_tty(*a, **k):
-        raise OSError(6, "Device not configured")  # ENXIO: what an agent's tool gets
-
-    err = io.StringIO()
-    assert not gatekeep.tty_yes("? ", opener=no_tty, err=err)
-    assert "no terminal" in err.getvalue() and "Device not configured" in err.getvalue()
-
-
-def test_who_is_the_git_name_else_the_user(tmp_path, monkeypatch):
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "none"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("USER", "someone")
-    assert gatekeep.who(tmp_path) == "someone"
-    monkeypatch.delenv("USER")
-    assert gatekeep.who(tmp_path) == "the product owner"
+    assert approvals_file.approvals(root) == []
 
 
 def test_main_reads_the_files_and_the_reason(tmp_path, monkeypatch):
@@ -394,7 +330,7 @@ def test_what_crissp_init_and_repair_write_into_the_gates_is_crissps_own(tmp_pat
         ".claude/settings.json",
         "crissp/testsuite/suites.json",
     ]
-    assert gatekeep.approvals(root)[0] == {
+    assert approvals_file.approvals(root)[0] == {
         "file": ".claude/settings.json",
         "sha256": gatekeep.sha(b"{}\n"),
         "why": "written by crissp init 0.2.3",
@@ -482,7 +418,7 @@ def test_a_signed_baseline_makes_the_template_gates_the_first_commits_own(tmp_pa
     assert "starting gates of webshop" in out.getvalue() and PERSON in out.getvalue()
     trusts = {"approvers": [{"via": "DevOS", "key": PLATFORM_KEY}]}
     assert json.loads((root / gatekeep.APPROVERS).read_text()) == trusts
-    first = gatekeep.approvals(root)[0]
+    first = approvals_file.approvals(root)[0]
     assert first["file"] == "app/backend/pyproject.toml" and first["sha256"] == gatekeep.sha(PYPROJECT.encode())
     assert first["by"] == PERSON and first["via"] == "DevOS (signed baseline)"
     assert first["at"] == "2026-12-09T10:00:00+00:00"
@@ -510,7 +446,7 @@ def test_a_signed_baseline_makes_the_template_gates_the_first_commits_own(tmp_pa
 def refused(root: Path, token: str, trust: tuple[str, str] | None = TRUST) -> str:
     out = io.StringIO()
     assert gatekeep.baseline(root, token, gatekeep.gate_files(root), trust, out=out) == 2
-    assert gatekeep.approvals(root) == [] and not (root / gatekeep.APPROVERS).exists()  # nothing recorded
+    assert approvals_file.approvals(root) == [] and not (root / gatekeep.APPROVERS).exists()  # nothing recorded
     return out.getvalue()
 
 
@@ -580,7 +516,7 @@ def test_another_platforms_key_is_added_next_to_the_ones_trusted(tmp_path):
     assert "not signed by the key this project trusts for Forge" in out.getvalue()
     assert gatekeep.baseline(root, baseline_of(root), gatekeep.gate_files(root), TRUST, out=out) == 0
     assert gatekeep.trusted(root) == [("Forge", other), TRUST]
-    assert gatekeep.approvals(root)[0]["via"] == "DevOS (signed baseline)"
+    assert approvals_file.approvals(root)[0]["via"] == "DevOS (signed baseline)"
 
 
 def test_working_is_every_change_not_committed_yet_untracked_files_too(tmp_path):

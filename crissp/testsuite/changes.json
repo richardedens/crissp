@@ -2715,7 +2715,7 @@
     "test_gatekeep.py::test_a_loosened_lint_setting_stops_until_the_product_owner_approves_it",
     "test_gatekeep.py::test_a_new_suppression_comment_stops_in_any_file",
     "test_gatekeep.py::test_a_baseline_may_get_stricter_but_never_looser",
-    "test_gatekeep.py::test_the_yes_comes_from_the_terminal_itself",
+    "test_approval_route.py::test_the_yes_comes_from_the_terminal_itself",
     "test_check_scripts.py::test_a_loosened_gate_since_the_last_green_state_keeps_check_sh_red"
    ]
   },
@@ -2870,8 +2870,8 @@
     }
    ],
    "tests": [
-    "test_gatekeep.py::test_tty_yes_reads_approve_from_a_real_terminal",
-    "test_gatekeep.py::test_tty_yes_says_why_without_a_terminal"
+    "test_approval_route.py::test_tty_yes_reads_approve_from_a_real_terminal",
+    "test_approval_route.py::test_the_yes_comes_from_the_terminal_itself"
    ]
   },
   {
@@ -4733,6 +4733,49 @@
     "test_quality.py::test_an_upgrade_to_stricter_limits_takes_in_what_was_within_the_old_ones_once",
     "test_quality.py::test_a_take_in_never_holds_what_was_over_the_old_limits_and_a_red_run_writes_nothing",
     "test_package.py::test_a_product_upgrades_to_stricter_limits_and_stays_green"
+   ]
+  },
+  {
+   "id": "E12-F2-06",
+   "title": "Approval only through crissp approve's route: the agent's own question tool, a terminal, a trusted platform's signature",
+   "problem": "D-09 (3), GOV-ROLE-001/002: the customer approves an item's tests as the specification, but crissp approve only knew a gate's files. There was no way to approve a test, nothing showed what was approved, and nothing stopped an approval of a test written by hand.",
+   "fix": "crissp approve test <item> [<criterion>] (lib/approve_tests.py, dispatched by gatekeep.main) finds the item's tests (tests/api/<item>.json, tests/ui/<item>[-<screen>].json; every JSON object naming its criterion: lib/approved_tests.py, pure), shows them and the sha256 of the normalised content, and writes kind-test entries (item, criterion, path, sha256, route, by, at; signed for a platform) to approvals.json only after the product owner's yes. The yes comes from one route for gates and tests alike (lib/approval_route.py, moved out of gatekeep.py with the approvals repository lib/approvals_file.py): a trusted platform's signature (approvers.verify), their Approve in the agent's own question (asked.heard, the session log the guard protects), or approve typed at /dev/tty; nothing else. gatekeep.check reports a kind-test entry that crissp approve could not have written (fields, hash, an unknown route without a trusted signature of that content), so the hook and crissp check are red on it. The guard's APPROVE pattern also refuses approve_tests and approval_route run by hand.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/approve_tests.py",
+     "symbol": "def approve("
+    },
+    {
+     "file": "crissp/testsuite/lib/approved_tests.py",
+     "symbol": "def forged("
+    },
+    {
+     "file": "crissp/testsuite/lib/approval_route.py",
+     "symbol": "def said("
+    },
+    {
+     "file": "crissp/testsuite/lib/approvals_file.py",
+     "symbol": "def write("
+    },
+    {
+     "file": "crissp/testsuite/lib/asked.py",
+     "symbol": "def heard("
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def check("
+    },
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "APPROVE = "
+    }
+   ],
+   "tests": [
+    "test_approve.py",
+    "test_approved_tests.py",
+    "test_approval_route.py",
+    "test_asked.py::test_any_question_crissp_asks_is_heard_the_same_way",
+    "test_guards.py::test_the_other_tricks_are_read_per_command"
    ]
   }
  ],

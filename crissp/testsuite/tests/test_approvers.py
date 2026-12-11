@@ -17,6 +17,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
+import approvals_file
 import approvers
 import gatekeep
 import signed
@@ -99,7 +100,7 @@ def run(root: Path, answer: str, files=("pyproject.toml",), why=WHY, by=BY, via=
 
 
 def approvals_of(root: Path, rel: str = "pyproject.toml") -> list[dict]:
-    return [a for a in gatekeep.approvals(root) if a["file"] == rel]
+    return [a for a in approvals_file.approvals(root) if a["file"] == rel]
 
 
 def test_a_signed_answer_from_a_trusted_platform_approves_like_the_owners_own_yes(tmp_path):
@@ -134,9 +135,9 @@ def test_a_removal_and_a_non_ascii_reason_are_signed_the_same_way(tmp_path):
 
 
 def refused(root: Path, answer: str, **flags) -> str:
-    before = gatekeep.approvals(root)
+    before = approvals_file.approvals(root)
     code, said = run(root, answer, **flags)
-    assert code == 1 and gatekeep.approvals(root) == before, said  # nothing recorded
+    assert code == 1 and approvals_file.approvals(root) == before, said  # nothing recorded
     assert said.startswith("Not approved: ") and said.count("\n") == 1  # one sentence
     return said
 
@@ -308,7 +309,7 @@ def test_some_of_the_platforms_flags_without_the_rest_is_a_usage_error(tmp_path)
     root = project(tmp_path, trust_file(DEVOS))
     out = io.StringIO()
     assert gatekeep.approve(root, ["pyproject.toml"], WHY, gatekeep.Yes(platform={"via": "DevOS"}), out=out) == 2
-    assert "--by" in out.getvalue() and gatekeep.approvals(root) == approvals_of(root, approvers.APPROVERS)
+    assert "--by" in out.getvalue() and approvals_file.approvals(root) == approvals_of(root, approvers.APPROVERS)
     assert gatekeep.main(["pyproject.toml", "--why", WHY, "--via", "DevOS"], root) == 2
 
 

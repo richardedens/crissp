@@ -4,6 +4,14 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
+- **You approve an item's tests, and only you (E12-F2-06).** `crissp approve test <item> [<criterion>]` shows the
+  tests you are asked to approve, the API cases or the journey's words of `tests/api/<item>.json` and
+  `tests/ui/<item>*.json` with their hash, before you say yes. Your yes counts only on crissp approve's route: your
+  Approve in the agent's own question, `approve` typed at a terminal, or a platform's answer signed with a key the
+  project trusts. A bad or unknown signature is refused, and the message says why. Each approval goes into
+  `crissp/testsuite/approvals.json` as a kind-test entry with the item, criterion, file, hash, route and time. An
+  agent's own write of that file is refused. A test approval that crissp approve could not have written makes the
+  commit hook and `crissp check` red: a wrong hash, a missing field, or an unsigned unknown route.
 - **Upgrading to stricter limits stays green (E12-F1-06).** 0.2.9's limits are stricter (complexity 10, 50 lines,
   4 parameters, nesting 3, files 400), and a product's old functions over them would have turned its lint and quality
   step red on code nobody touched. Now every baseline records the limits it was taken at. `uvx crissp@latest repair

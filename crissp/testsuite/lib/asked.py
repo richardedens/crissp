@@ -10,6 +10,7 @@ own session log. crissp approve reads it there:
                             the question the product owner answered
     answered(root, ...)     "Claude Code" or "Mistral Vibe" when the product owner chose "Approve" for that question in
                             a main session of this project, and no "Not approved" for it anywhere; else None
+    heard(root, asking)     the same for any question crissp asks (a test's approval too: E12-F2-06)
 
 What it is and is not: the agents' guard refuses an agent's writes into the session logs (lib/guards.py), and the
 tripwire says one that got through (crissp check, the Activity page). An agent with a shell could still forge a log
@@ -131,14 +132,26 @@ def _journal_pairs(journal: list[dict]):
 def answered(
     root: Path, files: list[tuple[str, bytes | None]], why: str, *, projects: Path | None = None, vibe_home=None
 ) -> str | None:
-    want = _normal(question(files, why))
-    said = {}
-    sources = (
-        ("Claude Code", claude_answers(root, sv.PROJECTS if projects is None else projects)),
-        ("Mistral Vibe", vibe_answers(root, vibe.home(os.environ) if vibe_home is None else vibe_home)),
-    )
+    return heard(root, question(files, why), projects=projects, vibe_home=vibe_home)
+
+
+def _given(asking: str, sources) -> dict[str, str]:
+    """Every answer given to this question, with the app it was first given in: {answer: app}."""
+    want = _normal(asking)
+    said: dict[str, str] = {}
     for app, pairs in sources:
         for q, a in pairs:
             if want in _normal(q or ""):
                 said.setdefault(_normal(a or ""), app)
+    return said
+
+
+def heard(root: Path, asking: str, *, projects: Path | None = None, vibe_home=None) -> str | None:
+    """E12-F2-06: "Claude Code" or "Mistral Vibe" when the product owner chose Approve for this question (a gate's
+    or a test's) in a main session of this project, and no other answer to it anywhere; else None."""
+    sources = (
+        ("Claude Code", claude_answers(root, sv.PROJECTS if projects is None else projects)),
+        ("Mistral Vibe", vibe_answers(root, vibe.home(os.environ) if vibe_home is None else vibe_home)),
+    )
+    said = _given(asking, sources)
     return None if any(a != YES for a in said) else said.get(YES)

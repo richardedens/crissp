@@ -69,6 +69,13 @@ def test_a_claude_code_answer_approve_is_the_yes(tmp_path):
     assert asked.answered(ROOT, FILES, "ruff 0.17", projects=tmp_path, vibe_home=tmp_path / "v") == "Claude Code"
 
 
+def test_any_question_crissp_asks_is_heard_the_same_way(tmp_path):  # E12-F2-06: a test's approval too
+    asking = "crissp approve A-12345678: approve, as the product owner, these tests?"
+    claude_session(tmp_path, claude_answer(asking, "Approve"))
+    assert asked.heard(ROOT, asking, projects=tmp_path, vibe_home=tmp_path / "v") == "Claude Code"
+    assert asked.heard(ROOT, asking + " more", projects=tmp_path, vibe_home=tmp_path / "v") is None
+
+
 def test_a_vibe_answer_approve_is_the_yes(tmp_path):
     vibe_session(tmp_path, "v1", [{"role": "assistant", "content": "asking"}, vibe_answer(QUESTION, "Approve")])
     assert asked.answered(ROOT, FILES, "ruff 0.17", projects=tmp_path / "c", vibe_home=tmp_path) == "Mistral Vibe"
