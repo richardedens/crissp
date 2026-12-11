@@ -98,26 +98,34 @@ def _mac(run) -> tuple[int | None, int | None]:
     return total, available
 
 
+def _mac_memory(root: Path, run) -> tuple[int | None, int | None, list[str]]:
+    """A Mac's memory in MB (total, available) and where it came from."""
+    total, available = _mac(run)
+    return total, available, ["sysctl hw.memsize, vm_stat"] if total else []
+
+
+def _linux_memory(root: Path, run) -> tuple[int | None, int | None, list[str]]:
+    """Linux's memory in MB (total, available), capped by the cgroup's memory.max, and where it came from."""
+    total, available = _meminfo(root)
+    if not total:
+        return None, available, []
+    limit = _cgroup_memory(root)
+    if not limit:
+        return total, available, ["/proc/meminfo"]
+    return min(total, limit[0]), min(available or limit[1], limit[1]), ["/proc/meminfo", "cgroup memory.max"]
+
+
 def machine(root: Path = Path("/"), run=_command, platform: str = sys.platform, os_=os) -> dict:
     """This machine: its usable CPUs and its memory in MB (total, available), with where each came from."""
     n = usable_cpus(os_)
     called = "os.process_cpu_count" if hasattr(os_, "process_cpu_count") else "os.cpu_count"  # Python 3.12: cpu_count
     cpus, cpu_from = (n, called) if n else (1, "unknown: 1 CPU assumed")
-    total = available = None
-    sources = []
-    if platform == "darwin":
-        total, available = _mac(run)
-        sources = ["sysctl hw.memsize, vm_stat"] if total else []
-    elif platform.startswith("linux"):
-        total, available = _meminfo(root)
-        sources = ["/proc/meminfo"] if total else []
-        quota = _cgroup_cpus(root)
-        if quota:
-            cpus, cpu_from = min(cpus, math.ceil(quota)), f"cgroup cpu.max: {quota:g} of {n} CPUs"
-        limit = _cgroup_memory(root)
-        if limit and total:
-            total, available = min(total, limit[0]), min(available or limit[1], limit[1])
-            sources.append("cgroup memory.max")
+    linux = platform.startswith("linux")
+    memory = _mac_memory if platform == "darwin" else _linux_memory if linux else None
+    total, available, sources = memory(root, run) if memory else (None, None, [])
+    quota = _cgroup_cpus(root) if linux else None
+    if quota:
+        cpus, cpu_from = min(cpus, math.ceil(quota)), f"cgroup cpu.max: {quota:g} of {n} CPUs"
     return {
         "cpus": cpus,
         "cpu_from": cpu_from,
