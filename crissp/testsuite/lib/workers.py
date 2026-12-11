@@ -211,68 +211,124 @@ def _order(lane: dict) -> tuple:
     return (int(digits) if digits else -1, lane["worker"])
 
 
-def step_state(folder: Path, path: Path, label: str, now: float, alive) -> dict | None:
-    """One step's run, from its timing file and its workers' now files; None without a start line."""
-    key, rows = path.stem, _rows(path)
-    start = next((r for r in rows if r.get("kind") == "start"), None)
-    if start is None:
-        return None
-    began = start.get("at") or now
-    finish = next((r for r in rows if r.get("kind") == "finish"), None)
-    gone = finish is None and not alive(start.get("pid"))
-    running = finish is None and not gone
-    tests = [r for r in rows if r.get("kind") == "test"]
+OUTCOMES = ("passed", "failed", "skipped")
+
+
+def _count(lane: dict, test: dict) -> None:
+    """One finished test into its worker's lane (an outcome it does not know counts as passed)."""
+    outcome = test.get("outcome") if test.get("outcome") in OUTCOMES else "passed"
+    lane["done"] += 1
+    lane[outcome] += 1
+    lane["busy"] += test.get("seconds") or 0.0
+    lane["last"], lane["last_at"] = test.get("id"), test.get("at")
+
+
+def _lanes(tests: list[dict]) -> dict[str, dict]:
+    """One lane per worker, with what it finished."""
     lanes: dict[str, dict] = {}
-    for r in tests:
-        lane = lanes.setdefault(r.get("worker") or "main", _lane(r.get("worker") or "main"))
-        outcome = r.get("outcome") if r.get("outcome") in ("passed", "failed", "skipped") else "passed"
-        lane["done"] += 1
-        lane[outcome] += 1
-        lane["busy"] += r.get("seconds") or 0.0
-        lane["last"], lane["last_at"] = r.get("id"), r.get("at")
+    for test in tests:
+        name = test.get("worker") or "main"
+        _count(lanes.setdefault(name, _lane(name)), test)
+    return lanes
+
+
+def _current(folder: Path, key: str, began: float) -> list[tuple[str, dict, float]]:
+    """What each worker of this run runs now (its now file): the worker, the test and since when; a worker of an
+    earlier run is left out."""
+    out = []
     for now_file in sorted(folder.glob(f"{key}.now.*.json")):
         cur = read_json(now_file)
         at = cur.get("at") or 0
-        if at < began:  # a worker of an earlier run
-            continue
-        name = now_file.name[len(key) + 5 : -5]
+        if at >= began:
+            out.append((now_file.name[len(key) + 5 : -5], cur, at))
+    return out
+
+
+def _mark_current(lanes: dict[str, dict], current: list[tuple[str, dict, float]], running: bool) -> None:
+    """Each worker gets its lane; while the step runs, the test it runs now unless it finished one since."""
+    for name, cur, at in current:
         lane = lanes.setdefault(name, _lane(name))
-        if running and not (lane["last_at"] and lane["last_at"] >= at):  # not finished since
+        finished_since = lane["last_at"] and lane["last_at"] >= at
+        if running and not finished_since:
             lane["now"], lane["now_at"] = cur.get("id"), at
-    end = (
-        finish.get("at", now)
-        if finish
-        else now
-        if running
-        else max((r.get("at") or began for r in rows), default=began)
-    )
-    elapsed, done = end - began, len(tests)
-    collected = max((r.get("n") or 0 for r in rows if r.get("kind") == "collected"), default=0)
-    out_lanes = []
-    for lane in sorted(lanes.values(), key=_order):
-        since = round(now - lane["now_at"]) if lane["now"] else None
-        out_lanes.append(
-            {
-                **{k: v for k, v in lane.items() if k not in ("last_at", "now_at")},
-                "busy": round(lane["busy"], 1),
-                "since": since,
-                "quiet": bool(since is not None and since > QUIET_S),
-            }
-        )
+
+
+def _end(rows: list[dict], finish: dict | None, running: bool, times: tuple[float, float]) -> float:
+    """When the step ended: its finish, now while it runs, else the last time it wrote (stopped)."""
+    began, now = times
+    if finish:
+        return finish.get("at", now)
+    if running:
+        return now
+    return max((r.get("at") or began for r in rows), default=began)
+
+
+def _status(finish: dict | None, running: bool) -> str:
+    if finish:
+        return "failed" if finish.get("status") else "passed"
+    return "running" if running else "stopped"
+
+
+def _left(elapsed: float, done: int, collected: int, running: bool) -> int | None:
+    """About how many seconds are left, at the pace so far; None when it cannot be said."""
+    if not (running and done and collected > done):
+        return None
+    return round(elapsed / done * (collected - done))
+
+
+def _shown(lane: dict, now: float) -> dict:
+    """A lane as /workers shows it: since when it runs its current test, and quiet past QUIET_S."""
+    since = round(now - lane["now_at"]) if lane["now"] else None
+    return {
+        **{k: v for k, v in lane.items() if k not in ("last_at", "now_at")},
+        "busy": round(lane["busy"], 1),
+        "since": since,
+        "quiet": bool(since is not None and since > QUIET_S),
+    }
+
+
+def _first(rows: list[dict], kind: str) -> dict | None:
+    return next((r for r in rows if r.get("kind") == kind), None)
+
+
+def _collected(rows: list[dict]) -> int:
+    """How many tests the step collected (the most any worker said)."""
+    return max((r.get("n") or 0 for r in rows if r.get("kind") == "collected"), default=0)
+
+
+def _tally(tests: list[dict]) -> dict:
+    """How many tests finished, per outcome, and the first 50 that failed."""
+    return {
+        "done": len(tests),
+        "outcomes": {k: sum(1 for r in tests if r.get("outcome") == k) for k in OUTCOMES},
+        "failed": [r.get("id") for r in tests if r.get("outcome") == "failed"][:50],
+    }
+
+
+def step_state(folder: Path, path: Path, label: str, now: float, alive) -> dict | None:
+    """One step's run, from its timing file and its workers' now files; None without a start line."""
+    key, rows = path.stem, _rows(path)
+    start, finish = _first(rows, "start"), _first(rows, "finish")
+    if start is None:
+        return None
+    began = start.get("at") or now
+    running = finish is None and bool(alive(start.get("pid")))
+    tests = [r for r in rows if r.get("kind") == "test"]
+    lanes = _lanes(tests)
+    _mark_current(lanes, _current(folder, key, began), running)
+    elapsed, tally, collected = _end(rows, finish, running, (began, now)) - began, _tally(tests), _collected(rows)
     return {
         "key": key,
         "label": label,
         "workers": start.get("workers") or 1,
         "why": start.get("why") or "",
-        "status": ("failed" if finish.get("status") else "passed") if finish else "running" if running else "stopped",
+        "status": _status(finish, running),
         "began": began,
         "elapsed": round(elapsed),
         "collected": collected,
-        "done": done,
-        "left": round(elapsed / done * (collected - done)) if running and done and collected > done else None,
-        "outcomes": {k: sum(1 for r in tests if r.get("outcome") == k) for k in ("passed", "failed", "skipped")},
-        "failed": [r.get("id") for r in tests if r.get("outcome") == "failed"][:50],
-        "lanes": out_lanes,
+        **tally,
+        "left": _left(elapsed, tally["done"], collected, running),
+        "lanes": [_shown(lane, now) for lane in sorted(lanes.values(), key=_order)],
     }
 
 

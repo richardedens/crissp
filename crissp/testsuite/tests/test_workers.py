@@ -334,3 +334,29 @@ def test_a_worker_file_being_written_or_broken_runs_nothing(project_root):
     (folder / "unit.now.gw1.json").write_text("[1]")
     (step,) = workers.state(project_root, now=T0 + 5, alive=lambda pid: True, found=FOUND, env={})["steps"]
     assert step["lanes"] == []  # no time in either: from before the run, so no lane
+
+
+def test_rows_with_parts_missing_still_make_a_step(project_root):
+    """E11-F8-02: what step_state did before it was split, pinned: a start without a time began now; an outcome it
+    does not know counts as passed in the lane, in no outcome; no seconds is no busy time; more done than collected
+    leaves nothing left; a finish without a time ends now; a stopped step ends at its last time; at most 50 failed."""
+    rows = [{"kind": "start", "pid": 11}, {"kind": "collected", "n": 1}]
+    timing(project_root, "unit", [*rows, ran("t.py::a", "gw0", "error", None), ran("t.py::b", "gw0", "error", None)])
+    (step,) = workers.state(project_root, now=T0 + 9, alive=lambda pid: True, found=FOUND, env={})["steps"]
+    assert (step["began"], step["elapsed"], step["done"], step["left"], step["status"]) == (
+        T0 + 9,
+        0,
+        2,
+        None,
+        "running",
+    )
+    assert step["outcomes"] == {"passed": 0, "failed": 0, "skipped": 0}
+    (lane,) = step["lanes"]
+    assert (lane["done"], lane["passed"], lane["busy"], lane["now"], lane["since"]) == (2, 2, 0.0, None, None)
+    timing(project_root, "unit", [{"kind": "start", "at": T0, "pid": 11}, {"kind": "finish", "status": 0}])
+    (step,) = workers.state(project_root, now=T0 + 9, alive=lambda pid: False, found=FOUND, env={})["steps"]
+    assert (step["status"], step["elapsed"]) == ("passed", 9)
+    failing = [ran(f"t.py::f{i}", "gw0", "failed", at=None) for i in range(60)]
+    timing(project_root, "unit", [{"kind": "start", "at": T0, "pid": 11}, *failing])
+    (step,) = workers.state(project_root, now=T0 + 9, alive=lambda pid: False, found=FOUND, env={})["steps"]
+    assert (step["status"], step["elapsed"], len(step["failed"]), step["outcomes"]["failed"]) == ("stopped", 0, 50, 60)
