@@ -289,45 +289,59 @@ def load(suite: Suite) -> dict | None:
     return _json(suite.results / "map" / "screens.json")
 
 
-def capture(
-    plan_file: Path,
-) -> None:  # pragma: no cover — drives a real browser; plan(), follow() and build() are tested
+def _open(page, p: dict, device: str, n: int, at: tuple[str, str | None]) -> dict:
+    """One page opened: its title, its shot and the links the crawl may follow, or why it did not open."""
+    path, parent = at
+    entry = {"path": path, "device": device, "from": parent, "title": "", "file": "", "links": []}
+    try:
+        page.goto(p["url"] + path, wait_until="networkidle", timeout=20000)
+        entry["title"] = page.title()
+        entry["file"] = f"{device}/{n:02d}.png"
+        page.screenshot(path=str(Path(p["out"]) / entry["file"]))
+        entry["links"] = follow(p["url"], page.eval_on_selector_all("a[href]", "els => els.map(a => a.href)"))
+    except Exception as e:  # a page that does not open is a gap on the map
+        entry["error"] = str(e).splitlines()[0][:200]
+    return entry
+
+
+def _unseen(links: list[str], seen: set[str], parent: str) -> list[tuple[str, str]]:
+    """The links to screens the crawl has not met yet, each with the page it was found on; now seen."""
+    out = []
+    for link in links:
+        if screen_key(link) not in seen:
+            seen.add(screen_key(link))
+            out.append((link, parent))
+    return out
+
+
+def _crawl(page, p: dict, device: str, found: list[tuple[str, str | None]]) -> list[dict]:
+    """The pages one device opens, at most map.max: from home and the walks' pages following the links, or the pages
+    the first device found."""
+    todo = list(found) if found else [(s, None) for s in p["start"]]
+    seen = {screen_key(t[0]) for t in todo}
+    pages = []
+    while todo and len(pages) < p["max"]:
+        entry = _open(page, p, device, len(pages) + 1, todo.pop(0))
+        pages.append(entry)
+        if not found:
+            todo += _unseen(entry["links"], seen, entry["path"])
+    return pages
+
+
+def capture(plan_file: Path) -> None:
+    """Run in the browser by crawl() (under uv with Playwright): the first device finds the pages, every other device
+    opens the same ones; all listed in crawl.json."""
     from playwright.sync_api import sync_playwright
 
     p = json.loads(plan_file.read_text())
     out, pages = Path(p["out"]), []
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        found: list[tuple[str, str | None]] = []  # the laptop finds the pages; every other device opens the same ones
+        found: list[tuple[str, str | None]] = []
         for device, vp in p["devices"].items():
             ctx = ux_shoot.device_context(browser, out, device, vp)
-            page = ctx.new_page()
-            todo = list(found) if found else [(s, None) for s in p["start"]]
-            seen = {screen_key(t[0]) for t in todo}
-            n = 0
-            while todo and n < p["max"]:
-                path, parent = todo.pop(0)
-                n += 1
-                entry = {"path": path, "device": device, "from": parent, "title": "", "file": "", "links": []}
-                try:
-                    page.goto(p["url"] + path, wait_until="networkidle", timeout=20000)
-                    entry["title"] = page.title()
-                    entry["file"] = f"{device}/{n:02d}.png"
-                    page.screenshot(path=str(out / entry["file"]))
-                    entry["links"] = follow(
-                        p["url"], page.eval_on_selector_all("a[href]", "els => els.map(a => a.href)")
-                    )
-                except Exception as e:  # a page that does not open is a gap on the map
-                    entry["error"] = str(e).splitlines()[0][:200]
-                pages.append(entry)
-                if found and device != next(iter(p["devices"])):
-                    continue
-                for link in entry["links"]:
-                    if screen_key(link) not in seen:
-                        seen.add(screen_key(link))
-                        todo.append((link, path))
-            if not found:
-                found = [(e["path"], e["from"]) for e in pages]
+            pages += _crawl(ctx.new_page(), p, device, found)
+            found = found or [(e["path"], e["from"]) for e in pages]
             ctx.close()
         browser.close()
     (out / "crawl.json").write_text(json.dumps(pages, indent=1) + "\n")
