@@ -506,7 +506,7 @@ def file_list(names: list[str], limit: int = 10) -> str:
     return f"<ul class=small>{''.join(f'<li><code>{html.escape(f)}</code></li>' for f in names[:limit])}{more}</ul>"
 
 
-def branch(css: str, kind: str, title: str, body: str = "", children: str = "", open_: bool = False) -> str:
+def branch(css: str, kind: str, title: str, body: str = "", *, children: str = "", open_: bool = False) -> str:
     """One node of the tree; with a body it unfolds (like a subagent in the VS Code panel)."""
     inner = (
         f"<details{' open' if open_ else ''}><summary><span class=kind>{kind}</span><b>{title}</b></summary>{body}"
@@ -561,7 +561,7 @@ def column(i: int, t: dict, most: int = 0) -> str:
             "Claude · main session",
             f"{len(t['acts'])} actions{cost(t.get('tokens', Counter()))}",
             chips(kinds) + file_list(changed) + actions(t["acts"]),
-            kids,
+            children=kids,
         )
     for a in t["agents"]:
         status = "<span class=status>done</span>" if a["done"] else '<span class="status busy">not finished</span>'
