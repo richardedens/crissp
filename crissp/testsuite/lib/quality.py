@@ -464,7 +464,7 @@ def _ratchet(path: Path, measured: dict, held: dict, reason: str | None) -> tupl
     return regressions, said
 
 
-def _report(root: Path, conf: dict, code: list[str], functions: dict, measured: dict, held: dict) -> dict:
+def _report(root: Path, conf: dict, code: list[str], functions: dict, *, measured: dict, held: dict) -> dict:
     """What was measured, for results/quality.json: the worst first."""
     return {
         "date": datetime.date.today().isoformat(),
@@ -502,7 +502,7 @@ def main(argv: list[str], root: Path | None = None) -> int:
     regressions, said, clean = ([], "held", []) if problems else _held_back(root, code, measured, held, reason=reason)
     late = overdue(loaded["complexity"]["steps"], datetime.date.today().isoformat(), scores_of(functions, measured))
     report = {
-        **_report(root, conf, code, functions, measured, held),
+        **_report(root, conf, code, functions, measured=measured, held=held),
         "regressions": regressions,
         "problems": problems,
         "overdue": late,
@@ -528,7 +528,7 @@ def scores(root: Path, run=None) -> dict:
     conf = (loaded["audit"] or {}).get("quality") or {}
     held = loaded["complexity"]["limits"]
     code, functions, measured, problems = _measure(root, conf, held, run or runner)
-    return {**_report(root, conf, code, functions, measured, held), "problems": problems}
+    return {**_report(root, conf, code, functions, measured=measured, held=held), "problems": problems}
 
 
 def _write(root: Path, report: dict) -> None:
