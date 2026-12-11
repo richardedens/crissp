@@ -939,7 +939,7 @@ def test_each_finding_is_said_with_what_to_do_about_it():
         _found(blocks=True, fixed="1.1"),
         _found(blocks=True, id="CVE-2"),
         _found(id="CVE-3", fixed="2.0"),
-        _found(id="CVE-4"),  # as it is: an audit finding without a fix says "fixed in " (its title is never said)
+        _found(id="CVE-4"),  # F-210: without a fix, its title (it said "fixed in " with nothing after it)
         _found(id="CVE-5", accepted="until the vendor ships it"),
     ]
     assert _said("audit", ["pip-audit r"], findings, problems=["npm audit app: no package-lock.json to audit"]) == [
@@ -948,7 +948,7 @@ def test_each_finding_is_said_with_what_to_do_about_it():
         "BLOCKING HIGH     CVE-1  pkg 1.0  (app): a hole — fixed in 1.1",
         "BLOCKING HIGH     CVE-2  pkg 1.0  (app): a hole",
         "listed   HIGH     CVE-3  pkg 1.0  (app): fixed in 2.0",
-        "listed   HIGH     CVE-4  pkg 1.0  (app): fixed in ",
+        "listed   HIGH     CVE-4  pkg 1.0  (app): a hole",
         "listed   HIGH     CVE-5  pkg 1.0  (app): accepted: until the vendor ships it",
         report_text.NOT_GREEN["audit"],
     ]

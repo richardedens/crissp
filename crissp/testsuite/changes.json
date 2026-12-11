@@ -4230,6 +4230,21 @@
     "test_ux_config.py",
     "test_complexity_view.py::test_a_part_the_architecture_page_links_opens_filtered"
    ]
+  },
+  {
+   "id": "F-210",
+   "title": "The audit says what a listed finding without a fix is about",
+   "problem": "A listed audit finding with no fixed version and no acceptance was said as \"fixed in \" with nothing after it; its title was never shown.",
+   "fix": "audit_report.listed_line says the fix only when there is one, else the title.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/audit_report.py",
+     "symbol": "listed_line"
+    }
+   ],
+   "tests": [
+    "test_audit.py::test_each_finding_is_said_with_what_to_do_about_it"
+   ]
   }
  ],
  "gaps": [

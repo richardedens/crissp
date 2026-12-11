@@ -58,7 +58,8 @@ def blocking_line(f: dict, fix: str) -> str:
 
 def listed_line(f: dict, fix: str) -> str:
     """A finding that does not block: why it is accepted, else its fix, else its title."""
-    note = f"accepted: {f['accepted']}" if f.get("accepted") else f"{fix}{f['fixed']}" or f["title"]
+    fixed = f"{fix}{f['fixed']}" if f["fixed"] else ""  # F-210: "fixed in " alone was said when there is no fix
+    note = f"accepted: {f['accepted']}" if f.get("accepted") else fixed or f["title"]
     return f"listed   {f['severity']:<8} {f['id']}  {f['package']} {f['installed']}  ({f['target']}): {note}"
 
 
