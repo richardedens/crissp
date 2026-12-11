@@ -39,11 +39,23 @@ def select(every: list[dict], quick: bool, wanted: list[str]) -> list[dict]:
     unknown = [w for w in wanted if w not in known]
     if unknown:
         raise ValueError(f"unknown step {', '.join(unknown)} (known: {' '.join(known) or 'none'})")
-    chosen = (
-        [s for s in every if s["key"] in wanted] if wanted else [s for s in every if not (quick and s["full_only"])]
-    )
+    chosen = chosen_steps(every, quick, wanted)
     ran = {s["key"] for s in chosen}
-    return [{**s, "suites": [k for k in s["suites"] if k in ran]} if s["key"] == project.GATE else s for s in chosen]
+    return [gating_what_ran(s, ran) for s in chosen]
+
+
+def chosen_steps(every: list[dict], quick: bool, wanted: list[str]) -> list[dict]:
+    """The steps named (in run order), else every step (a quick run without the full-only ones)."""
+    if wanted:
+        return [s for s in every if s["key"] in wanted]
+    return [s for s in every if not (quick and s["full_only"])]
+
+
+def gating_what_ran(step: dict, ran: set[str]) -> dict:
+    """A step as it runs: the gate checks only the suites that ran in this run; any other step as it is."""
+    if step["key"] != project.GATE:
+        return step
+    return {**step, "suites": [k for k in step["suites"] if k in ran]}
 
 
 def env_for(step: dict, root: Path, results: Path) -> dict:

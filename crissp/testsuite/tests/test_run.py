@@ -124,6 +124,22 @@ def test_a_step_the_product_does_not_have_or_a_broken_configuration_is_refused(s
         run.select([], False, ["x"])
 
 
+def test_the_steps_of_a_run_are_chosen_in_run_order_and_the_gate_checks_what_ran():
+    every = [
+        {"key": "unit", "full_only": False, "suites": []},
+        {"key": "e2e", "full_only": True, "suites": []},
+        {"key": "gate", "full_only": False, "suites": ["unit", "e2e"]},
+    ]
+    assert [s["key"] for s in run.select(every, False, [])] == ["unit", "e2e", "gate"]
+    quick = run.select(every, True, [])
+    assert [s["key"] for s in quick] == ["unit", "gate"] and quick[-1]["suites"] == ["unit"]
+    named = run.select(every, True, ["gate", "e2e"])  # a step named is run, also a full-only one in a quick run
+    assert [s["key"] for s in named] == ["e2e", "gate"] and named[-1]["suites"] == ["e2e"]
+    assert every[2]["suites"] == ["unit", "e2e"]  # the project's own steps are left as they are
+    with pytest.raises(ValueError, match=r"unknown step a, b \(known: unit e2e gate\)"):
+        run.select(every, False, ["a", "unit", "b"])
+
+
 def test_covered_runs_pytest_under_coverage_with_the_step_s_settings(tmp_path):
     """lib/steps.sh: pytest under coverage, lines and branches, of the sources; JUnit and JSON where the gate reads them.
     Coverage is measured one way on one worker or many (an rcfile: parallel, patch = subprocess, then combine), so the
