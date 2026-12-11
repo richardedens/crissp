@@ -3588,6 +3588,60 @@
     "test_quality::test_a_lizard_that_misses_the_planted_knots_is_red_never_green_by_being_blind",
     "test_touch::test_a_lizard_that_misses_the_planted_knots_stops_the_commit"
    ]
+  },
+  {
+   "id": "E11-F1-03-eslint-complexity-rules",
+   "title": "E11-F1-03: ESLint's complexity rules for TypeScript and React",
+   "problem": "crissp's ESLint configurations (the frontend-lint kit a product's frontend is linted with, and crissp's own) had no complexity, cognitive complexity, length or nesting rule, so 150-branch components grew unseen; the kit was not audited and its typescript-eslint and cross-spawn had known advisories",
+   "fix": "Both configs name crissp's hard limits (lib/limits.py) in one LIMITS object: complexity 15, sonarjs/cognitive-complexity 15, max-depth 4, max-lines-per-function 60 (150 for .tsx), max-lines 500, max-statements 50, max-nested-callbacks 3, no-nested-ternary, no-else-return; the kit adds @typescript-eslint/max-params 6, react/jsx-max-depth 6, react/no-multi-comp; tests may be long, never branchy. eslint-plugin-sonarjs 4.2.3 pinned; the kit's typescript-eslint 8.75.0, and the kit audited. lint/planted.py lints code planted one over each limit with the real tools in the lint step; lint/own_lint.py holds crissp's own 67 existing findings with the lint ratchet (lint-baseline.json)",
+   "sources": [
+    {
+     "file": "crissp/testsuite/frontend-lint/eslint.config.mjs",
+     "symbol": "LIMITS"
+    },
+    {
+     "file": "crissp/testsuite/lint/eslint.config.js",
+     "symbol": "LIMITS"
+    },
+    {
+     "file": "crissp/testsuite/lint/planted.py",
+     "symbol": "def main("
+    },
+    {
+     "file": "crissp/testsuite/lint/own_lint.py",
+     "symbol": "def main("
+    }
+   ],
+   "tests": [
+    "test_lint_limits::test_every_configuration_holds_crissps_hard_limits",
+    "test_lint_limits::test_eslint_holds_every_measure_by_its_limit_and_tests_may_be_long_but_never_branchy",
+    "test_own_lint::test_the_baseline_holds_what_was_there_and_a_new_finding_is_red",
+    "test_lint::test_the_step_holds_the_limits_with_planted_code_and_the_ratchet"
+   ]
+  },
+  {
+   "id": "E11-F1-04-stylelint-nesting-and-specificity",
+   "title": "E11-F1-04: stylelint's nesting and specificity rules",
+   "problem": "stylelint held crissp's CSS and a product's to its recommended rules only, so deeply nested and specific CSS, as hard to change as a deep function, passed",
+   "fix": "lib/limits.py gains css_specificity (hard 4); both stylelint configs name the limits in one LIMITS object: max-nesting-depth 3, selector-max-compound-selectors 4, selector-max-id 0, selector-max-specificity 0,4,0; lint/planted.py plants CSS one over each limit (red) and at each limit (green); crissp's own 16 findings (ids in look.css and the dashboard's style.css) are held by the lint ratchet",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/limits.py",
+     "symbol": "CRISSP = "
+    },
+    {
+     "file": "crissp/testsuite/frontend-lint/stylelint.config.mjs",
+     "symbol": "LIMITS"
+    },
+    {
+     "file": "crissp/testsuite/lint/stylelint.config.mjs",
+     "symbol": "LIMITS"
+    }
+   ],
+   "tests": [
+    "test_lint_limits::test_stylelint_holds_nesting_and_specificity_and_never_an_id",
+    "test_lint_limits::test_the_planted_css_is_one_over_each_stylelint_limit"
+   ]
   }
  ],
  "gaps": [
