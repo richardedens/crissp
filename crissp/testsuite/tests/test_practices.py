@@ -5,7 +5,9 @@ Mistral Vibe get the same, each in its own hook format. Lizard is stood in: neve
 
 import io
 import json
+import re
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -204,3 +206,63 @@ def test_claude_code_checks_each_turn_and_each_agent_s_turn():
     hooks = practices.claude_settings({}, "crissp guard")["hooks"]
     for name in ("Stop", "SubagentStop"):
         assert hooks[name][0]["hooks"][0]["command"] == "crissp practices --claude stop", name
+
+
+def test_a_write_that_adds_a_suppression_is_denied_before_it_lands(repo):
+    """E11-F4-04 (E11-F3-01): never silenced: the pre-tool hook denies a write or an edit that adds a suppression
+    comment to code; prose that names one, and a write that adds none, go through."""
+    (repo / "app/orders.py").write_text(SMALL)
+    write = {"file_path": str(repo / "app/orders.py"), "content": SMALL + "x = 1  # noqa: C901\n"}
+    said = hook(
+        repo, "claude", "pre_tool", {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": write}
+    )
+    out = said["hookSpecificOutput"]
+    assert out["permissionDecision"] == "deny" and "app/orders.py adds # noqa" in out["permissionDecisionReason"]
+    edit = {"file_path": "app/orders.py", "old_string": "return 0", "new_string": "return 0  # pragma: no cover"}
+    vibe = hook(repo, "vibe", "pre_tool", {"tool_name": "file_system.edit", "tool_input": edit})
+    assert vibe["decision"] == "deny" and "pragma: no cover" in vibe["reason"]
+    many = {"file_path": "app/orders.py", "edits": [{"old_string": "a", "new_string": "a  # type: ignore"}]}
+    assert hook(repo, "claude", "pre_tool", {"tool_name": "MultiEdit", "tool_input": many}) is not None
+    prose = {"file_path": "app/README.md", "content": "We never write # noqa.\n"}
+    assert hook(repo, "claude", "pre_tool", {"tool_name": "Write", "tool_input": prose}) is None
+    clean = {"file_path": "app/orders.py", "content": SMALL + "y = 2\n"}
+    assert hook(repo, "claude", "pre_tool", {"tool_name": "Write", "tool_input": clean}) is None
+    assert hook(repo, "claude", "pre_tool", {"tool_name": "Write", "tool_input": {"content": "# noqa"}}) is None
+
+
+def test_crissps_own_checkout_writes_its_suppression_tests(repo, monkeypatch):
+    monkeypatch.setattr(practices.guards, "is_engine", lambda root: True)  # crissp itself is held by its review
+    write = {"file_path": "app/x.py", "content": "x = 1  # noqa\n"}
+    assert hook(repo, "claude", "pre_tool", {"tool_name": "Write", "tool_input": write}) is None
+
+
+def test_vibe_gets_every_hook_in_a_hooks_file_vibe_accepts():
+    """E11-F4-04: .vibe/hooks.toml carries crissp's guard and the practices: session_start, pre_agent and post_agent
+    for the main agent, post_tool on the file tools and the item tool, pre_tool against suppressions (strict)."""
+    text = practices.vibe_hooks('uvx "crissp==9.9.9" guard')
+    hooks = tomllib.loads(text)["hooks"]
+    by = {h["name"]: h for h in hooks}
+    assert by["crissp-guard"]["type"] == "pre_tool"
+    assert {h["type"] for h in hooks} == {"pre_tool", "session_start", "pre_agent", "post_tool", "post_agent"}
+    for h in hooks:
+        assert set(h) <= {"name", "type", "command", "match", "timeout", "strict", "description"}, h
+        assert h["command"].strip() and (h.get("match") is None or h["match"].strip())
+        assert not h.get("strict") or h["type"] in {"pre_tool", "post_tool", "pre_agent"}, h  # Vibe refuses others
+    assert by["crissp-practices-post_agent"]["match"] == "main"
+    assert by["crissp-practices-post_agent"]["command"] == 'uvx "crissp==9.9.9" practices --vibe post_agent'
+    assert by["crissp-practices-pre_tool"]["strict"] is True
+    tools = by["crissp-practices-post_tool"]["match"].removeprefix("re:")
+    for name in ("file_system.read_file", "file_system.write_file", "file_system.edit", "mcp_crissp.item"):
+        assert re.fullmatch(tools, name), name
+    assert not re.fullmatch(tools, "file_system.bash")
+
+
+def test_claude_code_denies_a_suppression_before_the_write():
+    hooks = practices.claude_settings({}, "crissp guard")["hooks"]["PreToolUse"]
+    mine = [h for h in hooks if "practices" in h["hooks"][0]["command"]]
+    assert mine == [
+        {
+            "matcher": "Write|Edit|MultiEdit",
+            "hooks": [{"type": "command", "command": "crissp practices --claude pre_tool", "timeout": 60}],
+        }
+    ]

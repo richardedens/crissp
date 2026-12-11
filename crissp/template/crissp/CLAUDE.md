@@ -95,8 +95,9 @@ stricter, and the commit hook, the lint steps and the quality ratchet refuse wha
   is the product owner's to switch off, with why (`crissp approve`).
 - **In front of the agent**: the agents' hooks (`crissp practices`, written by `crissp repair --yes` for Claude Code
   and Vibe) give this card when a session starts and when a PBI is picked up, and the card of a kind of file (Python by
-  layer, React, script, CSS) with the scores of its functions the first time a session reads or writes one. A project
-  adds its own in `crissp/practices/<kind>.md`.
+  layer, React, script, CSS) with the scores of its functions the first time a session reads or writes one; a turn
+  that made a function new over the limits, or grew one, is sent back at its end, and a write that adds a suppression
+  is denied before it lands. A project adds its own practices in `crissp/practices/<kind>.md`.
 
 ## Fixing — every fix proves itself
 

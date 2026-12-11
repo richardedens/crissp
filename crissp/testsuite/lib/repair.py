@@ -803,7 +803,7 @@ def fix_guard(root: Path, version: str | None) -> Repair | None:
     if line is None:
         return None
     hooks, settings = root / ".vibe" / "hooks.toml", root / ".claude" / "settings.json"
-    vibe_text = guards.vibe_hooks(line)
+    vibe_text = practices.vibe_hooks(line)
     have = read(settings) if settings.is_file() else {}
     claude = practices.claude_settings(have, line) if have is not None else None
     for_vibe = not hooks.is_file() or hooks.read_text() != vibe_text

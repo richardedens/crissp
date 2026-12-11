@@ -305,7 +305,7 @@ def guard_files(root: Path) -> list[str]:
     hooks = root / ".vibe" / "hooks.toml"
     if not hooks.exists():
         hooks.parent.mkdir(parents=True, exist_ok=True)
-        hooks.write_text(guards.vibe_hooks(line))
+        hooks.write_text(practices.vibe_hooks(line))
         made.append(".vibe/hooks.toml (crissp's guard for Vibe)")
     settings = root / ".claude" / "settings.json"
     try:

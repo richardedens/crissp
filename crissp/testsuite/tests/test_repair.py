@@ -878,6 +878,7 @@ def test_the_guard_is_written_for_vibe_and_claude_and_kept_when_only_one_is_off(
     hooks, settings = tmp_path / ".vibe/hooks.toml", tmp_path / ".claude/settings.json"
     assert "guard" in hooks.read_text() and "PreToolUse" in settings.read_text()
     assert "crissp==0.2.3 practices --claude post_tool" in settings.read_text()  # E11-F4-03: the practices too
+    assert "crissp==0.2.3 practices --vibe post_agent" in hooks.read_text()  # E11-F4-04: Vibe's too
     assert repair.fix_guard(tmp_path, "0.2.3") is None
     hooks.write_text("# mine\n")
     fix = repair.fix_guard(tmp_path, "0.2.3")

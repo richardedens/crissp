@@ -147,6 +147,32 @@ def turn(payload: dict, root: Path, lizard) -> tuple[str, str] | None:
     return ("refuse", "\n".join(refused)) if refused else None
 
 
+def before_after(root: Path, rel: str, args: dict) -> tuple[bytes | None, bytes]:
+    """What a write or an edit replaces, and what it puts there (an edit: its strings; a write: the whole file)."""
+    if "content" in args:
+        path = root / rel
+        return (path.read_bytes() if path.is_file() else None), str(args["content"]).encode()
+    edits = [e for e in args.get("edits") or [args] if isinstance(e, dict)]
+    old, new = ("".join(str(e.get(k) or "") for e in edits).encode() for k in ("old_string", "new_string"))
+    return old, new
+
+
+def suppression(payload: dict, root: Path, lizard) -> tuple[str, str] | None:
+    """E11-F4-04 (E11-F3-01): a write or an edit that adds a suppression comment to code is denied before it lands
+    (prose may name one; crissp's own checkout is held by its review)."""
+    args = payload.get("tool_input")
+    rel = relative(root, args)
+    if rel is None or Path(rel).suffix in gatekeep.PROSE or guards.is_engine(root):
+        return None
+    added = gatekeep.added_suppressions(*before_after(root, rel, args))
+    if not added:
+        return None
+    return "deny", (
+        f"{rel} adds {', '.join(added)}: crissp's tools ignore a suppression and the commit hook refuses it "
+        "(crissp/CRISSP.md, Readable code: never silenced). Change the code so the rule holds."
+    )
+
+
 HANDLERS = {
     "session_start": start,
     "prompt": pickup,
@@ -154,6 +180,7 @@ HANDLERS = {
     "post_tool": first_of_kind,
     "stop": turn,
     "post_agent": turn,
+    "pre_tool": suppression,
 }
 AGENTS = ("--claude", "--vibe")
 
@@ -161,8 +188,18 @@ AGENTS = ("--claude", "--vibe")
 def say(agent: str, payload: dict, found: tuple[str, str]) -> dict:
     """The answer in the agent's own format."""
     kind, text = found
+    if agent == "--vibe" and kind != "context":
+        return {"decision": "deny", "reason": text}
     if kind == "refuse":
-        return {"decision": "deny" if agent == "--vibe" else "block", "reason": text}
+        return {"decision": "block", "reason": text}
+    if kind == "deny":
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": text,
+            }
+        }
     if agent == "--vibe":
         return {"hook_specific_output": {"additional_context": text}}
     return {
@@ -200,6 +237,7 @@ CLAUDE_EVENTS = {
     "SessionStart": ("session_start", None),
     "UserPromptSubmit": ("prompt", None),
     "PostToolUse": ("post_tool", "Read|Write|Edit|MultiEdit|mcp__crissp__item"),
+    "PreToolUse": ("pre_tool", "Write|Edit|MultiEdit"),
     "Stop": ("stop", None),
     "SubagentStop": ("stop", None),
 }
@@ -226,3 +264,25 @@ def claude_settings(data: dict, guard_line: str) -> dict:
         mine = [h for h in hooks.get(name) or [] if not _is_practices(h)]
         hooks[name] = [*mine, {**({"matcher": matcher} if matcher else {}), **entry}]
     return {**out, "hooks": hooks}
+
+
+VIBE_EVENTS = (  # (event, match, strict): Vibe accepts strict only for pre_tool, post_tool and pre_agent
+    ("session_start", None, False),
+    ("pre_agent", "main", False),
+    ("post_tool", r"re:(file_system\.)?(read_file|write_file|edit)|.*crissp\w*[._]item", False),
+    ("post_agent", "main", False),
+    ("pre_tool", r"re:(file_system\.)?(write_file|edit)", True),
+)
+
+
+def vibe_hooks(guard_line: str) -> str:
+    """.vibe/hooks.toml: crissp's guard (guards.py) and the practices, one entry per event."""
+    entries = [
+        f'\n[[hooks]]\nname = "crissp-practices-{event}"\ntype = "{event}"\n'
+        + (f"match = {json.dumps(match)}\n" if match else "")
+        + ("strict = true\n" if strict else "")
+        + f"timeout = 60\ncommand = {json.dumps(line_for(guard_line, 'vibe', event))}\n"
+        for event, match, strict in VIBE_EVENTS
+    ]
+    head = "\n# E11-F4-03..05: the building practices when work starts, the judgement at the end of each turn\n"
+    return guards.vibe_hooks(guard_line) + head + "".join(entries)
