@@ -174,6 +174,15 @@ def test_a_baseline_may_get_stricter_but_never_looser(tmp_path):
     assert gatekeep.check(tmp_path, [(lint, old, old)]) == []  # nothing changed
 
 
+def test_on_touch_strict_back_to_simpler_waits_for_the_product_owner(tmp_path):
+    """E11-F2-03: once a project holds touched legacy functions to the limits (on_touch strict), going back to "simpler"
+    loosens a gate: suites.json is the product owner's, so it waits for crissp approve."""
+    suites = "crissp/testsuite/suites.json"
+    strict = b'{"complexity": {"on_touch": "strict"}}'
+    said = gatekeep.check(tmp_path, [(suites, strict, b'{"complexity": {"on_touch": "simpler"}}')])
+    assert said[0] == f"{suites} changed (every step crissp runs)" and "crissp approve" in said[-1]
+
+
 def test_the_clean_paths_may_only_grow(tmp_path):  # E11-F2-02
     clean = "crissp/testsuite/clean-paths.json"
     old = json.dumps({"clean": ["app/backend/shop", "app/frontend"]}).encode()
