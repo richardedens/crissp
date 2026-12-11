@@ -70,6 +70,28 @@ Done when  scores match Sonar's published examples; a function of cognitive 16 o
 Tests      test_cognitive (Sonar's reference cases), test_quality
 Depends    E11-F1-01, D-05
 
+### E11-F1-06 · Upgrading never blocks on old code: limit rules judged per function, new style rules taken in once [todo] [M]
+Why        F-207: with the new rules, the lint ratchet makes every unchanged file that breaks a limit red after an
+           upgrade, and every changed file must have no finding at all, so a one-line fix in a file with one old knot is
+           refused. D-06 says legacy code never blocks a fix: the per-function hook (lib/touch.py) and the quality
+           ratchet judge the limits
+What       lib/lint_ratchet.py knows crissp's limit rules (ESLint complexity, sonarjs/cognitive-complexity, max-depth,
+           max-lines-per-function, max-lines, max-statements, max-params, max-nested-callbacks, react/jsx-max-depth;
+           stylelint max-nesting-depth, selector-max-compound-selectors, selector-max-specificity; ruff C90 and PLR09xx,
+           PLR1702): outside clean-paths.json their findings are left to touch.py and the quality ratchet and are not
+           counted; inside a clean part they count like any rule. The other new rules (no-nested-ternary, no-else-
+           return, react/no-multi-comp, selector-max-id, ruff RET, PIE, SIM, ERA): crissp repair takes the findings of a
+           folder's files into its lint baseline once, when the baseline does not yet name the rules crissp's version
+           brings (a "rules" list per folder), as crissp's own write into the gates; after that a changed file is clean
+           as before
+Done when  in a seeded product with an existing lint baseline and an old 30-branch function, upgrading and running
+           repair leaves frontend-lint and backend-lint green; a one-line change elsewhere in that file commits; growing
+           that function is refused by the hook; a new nested ternary in a changed file is red; in a clean part a limit
+           finding is red
+Tests      test_lint_ratchet (limit rules outside and inside clean parts, rules list), test_repair (takes new rules in
+           once, never again), the package test (a seeded legacy product upgrades green)
+Depends    E11-F1-02, E11-F1-03, E11-F2-02, F-207
+
 ## E11-F2 · The per-function commit hook                                                 [todo]
 Why        Legacy code can neither block a one-line fix nor grow: new functions meet the limits, touched legacy
            functions leave simpler, a clean part stays clean

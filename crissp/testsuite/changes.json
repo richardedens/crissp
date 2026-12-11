@@ -3642,6 +3642,87 @@
     "test_lint_limits::test_stylelint_holds_nesting_and_specificity_and_never_an_id",
     "test_lint_limits::test_the_planted_css_is_one_over_each_stylelint_limit"
    ]
+  },
+  {
+   "id": "E11-F1-02",
+   "title": "ruff's complexity rules, for crissp and every product",
+   "problem": "ruff selected no complexity rule (C90, PLR), so a function of any size passed crissp's python-lint and every product's backend-lint; a project's own ruff configuration could set any threshold.",
+   "fix": "lib/ruff_limits.py passes C90, PLR0/PLR1/PLR5, RET, PIE and ERA on top of the selection, preview with explicit-preview-rules for PLR1702, PLR0904, PLR0914 and PLR0917 only (D-07), and lib/limits.py's hard limits as --config overrides at the stricter of the project's limit and the folder's own ruff configuration (D-04); limits.py gains positional (4). lib/ruff_hold.py holds ruff's findings per function and rule in crissp/testsuite/lint-baseline.json (\"functions\"): held knots do not block, a new knot or one more finding is red, a full green run shrinks it (D-06). A folder's entry holds the ratchet's \"files\" and ruff_hold's \"functions\" side by side: lint_ratchet.part and put write one part and keep the other, lint_start writes and redoes each on its own. ruff_check (lib/steps.sh) and crissp's python_lint.py use both; lint_start writes a ruff_check folder's baseline at init, repair and crissp lint --baseline. crissp's 124 existing findings in 94 functions are held; touch.py and quality.main were made clean instead.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/ruff_limits.py",
+     "symbol": "args"
+    },
+    {
+     "file": "crissp/testsuite/lib/ruff_limits.py",
+     "symbol": "thresholds"
+    },
+    {
+     "file": "crissp/testsuite/lib/ruff_hold.py",
+     "symbol": "judge"
+    },
+    {
+     "file": "crissp/testsuite/lib/ruff_hold.py",
+     "symbol": "verdict"
+    },
+    {
+     "file": "crissp/testsuite/lib/ruff_hold.py",
+     "symbol": "start"
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_ratchet.py",
+     "symbol": "part"
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_ratchet.py",
+     "symbol": "put"
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_ratchet.py",
+     "symbol": "judge"
+    },
+    {
+     "file": "crissp/testsuite/lib/frontend_lint.py",
+     "symbol": "write_baseline"
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_start.py",
+     "symbol": "writers"
+    },
+    {
+     "file": "crissp/testsuite/lib/lint_start.py",
+     "symbol": "pending"
+    },
+    {
+     "file": "crissp/testsuite/lib/limits.py",
+     "symbol": "CRISSP"
+    },
+    {
+     "file": "crissp/testsuite/lib/steps.sh",
+     "symbol": "ruff_check"
+    },
+    {
+     "file": "crissp/testsuite/lint/python_lint.py",
+     "symbol": "ruff"
+    },
+    {
+     "file": "pyproject.toml",
+     "symbol": "tool.ruff.lint"
+    }
+   ],
+   "tests": [
+    "test_ruff_limits.py::test_the_rules_come_on_top_of_the_selection_with_four_preview_rules_only",
+    "test_ruff_limits.py::test_a_looser_ruff_configuration_does_not_loosen_a_threshold_and_a_stricter_one_holds",
+    "test_ruff_limits.py::test_a_projects_max_complexity_of_30_does_not_loosen_it_and_suites_json_ccn_12_holds",
+    "test_ruff_hold.py::test_a_held_function_keeps_its_count_and_one_more_or_a_new_function_blocks",
+    "test_ruff_hold.py::test_the_functions_part_is_written_and_shrunk_next_to_the_files_part",
+    "test_lint_ratchet.py::test_a_folder_holds_its_files_and_its_functions_side_by_side_and_each_writer_keeps_the_other",
+    "test_lint_start.py::test_a_folder_both_lints_hold_gets_each_part_of_its_baseline_on_its_own",
+    "test_lint_start.py::test_a_ruff_check_step_whose_folder_is_there_gets_its_baseline_as_its_step_runs",
+    "test_run.py::test_ruff_check_is_red_on_a_new_knot_and_holds_the_knots_its_baseline_names",
+    "test_python_lint.py::test_crissps_lint_is_red_on_a_new_knot_and_holds_the_ones_its_baseline_names",
+    "test_package.py::test_init_makes_a_crissp_project_that_is_green"
+   ]
   }
  ],
  "gaps": [
