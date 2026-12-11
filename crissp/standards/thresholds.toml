@@ -1,0 +1,126 @@
+# crissp/standards/thresholds.toml
+# Limits the guards read. Guards load this file from the protected base ref (SEC-INT-002).
+# Ceilings apply to new code; ratchets apply to touched existing code.
+
+version = 1
+
+[protected]
+# Paths no agent role may write. Enforced by the harness and by integrity.protected-paths.
+paths = [
+  "crissp/standards/**",
+  "crissp/baseline/**",
+  "crissp/exceptions/*.toml",
+  "crissp/rules/**",
+  ".github/workflows/**",
+  ".github/CODEOWNERS",
+  ".claude/settings.json",
+  ".claude/hooks/**",
+  ".pre-commit-config.yaml",
+  "lefthook.yml",
+  "pyproject.toml#tool.ruff",
+  "pyproject.toml#tool.pyright",
+  "pyproject.toml#tool.mypy",
+  "pyproject.toml#tool.coverage",
+  "pyproject.toml#tool.importlinter",
+  "clippy.toml",
+  "deny.toml",
+  "rustfmt.toml",
+  "eslint.config.*",
+  "tsconfig*.json",
+  ".dependency-cruiser.*",
+  "vitest.config.*",
+  "playwright.config.*",
+  ".semgrep*",
+  ".gitleaks.toml",
+]
+
+[roles.implementer]
+deny_write = ["tests/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py", "e2e/**"]
+
+[roles.test_agent]
+allow_write = ["tests/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py", "e2e/**"]
+
+[roles.simplifier]
+deny_write = ["tests/**", "e2e/**"]
+require = ["behaviour_unchanged", "complexity_delta_negative"]
+
+[complexity.ceiling]           # new functions
+cognitive = 10
+cyclomatic = 10
+function_lines = 50
+parameters = 4
+nesting_depth = 3
+file_lines = 400
+
+[complexity.ratchet]           # touched existing functions
+allow_increase = false         # cognitive, cyclomatic, lines, parameters may not rise
+baseline = "crissp/baseline/complexity.json"
+
+[shared]
+shared_fan_in = 5              # callers above which a change is flagged for a person (QA-SIM-004)
+max_module_lines = 1500        # size limit of shared/common modules (ARC-006)
+
+[frontend.component]
+file_lines = 200
+props = 8
+hooks = 5
+jsx_depth = 5
+
+[frontend.budgets]
+js_kb_per_route_gzip = 170
+lcp_ms = 2500
+inp_ms = 200
+
+[duplication]
+max_percent = 3.0
+min_tokens = 70
+
+[suppressions]
+ratchet = true
+baseline = "crissp/baseline/suppressions.json"
+require_rule_and_reason = true
+
+[coverage]
+ratchet = true
+new_module_floor_line = 85
+new_module_floor_branch = 75
+
+[mutation]
+ratchet = true
+hotspot_top_percent = 10
+
+[input_limits]
+max_body_kb = 1024
+max_string_len = 10000
+max_array_len = 1000
+max_json_depth = 20
+max_page_size = 100
+max_upload_mb = 25
+
+[vulnerabilities]
+critical_days = 7
+high_days = 30
+medium_days = 90
+
+[dependencies]
+min_release_age_days = 3
+max_unmaintained_months = 12
+licences_allowed = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0", "Zlib", "Unicode-3.0", "Unicode-DFS-2016", "OFL-1.1"]
+
+[release]
+full_run_max_age_days = 7
+require_human_approval = true
+require_sbom = true
+require_signature = true
+require_provenance = true
+
+[threat_model]
+max_age_days = 183
+
+[sessions]
+idle_minutes = 30
+absolute_hours = 12
+
+[exceptions]
+max_validity_days = 183
+signers = ["CODEOWNERS"]

@@ -10,6 +10,11 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
   signed by a platform the project trusts), in `crissp/testsuite/tripwire-seen.json`, a gate. `crissp check` then says
   only how many you closed, and the Activity page counts them. A hit is one session and trick: the same trick in a new
   session is open again. A list an agent writes by hand closes nothing.
+- **The engineering standard (E12, D-08).** `crissp/standards` is the rulebook every product built with crissp
+  follows: principles, threat model, architecture, backend, API, frontend, identity, tenancy, data, testing, quality
+  gates, supply chain, operations, compliance (DORA, NIS2/Cbw, BIO2, the AI Act, the CRA, GDPR) and AI agents, each
+  rule with an ID and a level. It is crissp's own file: the agents' guard refuses their edits of it, a hand edit stops
+  the commit, and `crissp repair --yes` puts it back.
 - The README and the website show readable code, enforced (E11), with the Complexity page.
 
 ## 0.2.8 — 2026-12-11

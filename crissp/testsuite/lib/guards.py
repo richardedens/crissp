@@ -37,6 +37,8 @@ HERE = Path(__file__).resolve().parent
 # placeholders (the agreement, the backlog, suites.json) and the deploy settings are the product's to fill in
 OWNED = (
     ("crissp/CRISSP.md", "CRISSP.md"),
+    ("crissp/standards/*", "standards/*"),  # E12-F1-01 (D-08): the engineering standard, and its templates
+    ("crissp/standards/templates/*", "standards/templates/*"),
     (".githooks/pre-commit", "template/githooks/pre-commit"),
     (".agents/skills/crissp/SKILL.md", "template/agents/skills/crissp/SKILL.md"),
     ("crissp/deploy/helm/app/templates/*", "deploy/helm/app/templates/*"),
@@ -138,6 +140,10 @@ TOOLS_ONLY = (
     ("crissp/testsuite/approvals.json", "crissp approve writes it, after the product owner's own yes"),
     ("crissp/testsuite/tripwire-seen.json", "crissp tripwire --seen writes it, after the product owner's own yes"),
     ("crissp/CRISSP.md", REPAIR),
+    (
+        "crissp/standards/*",
+        REPAIR + "; the product owner approves a change to the standard (a pull request to crissp), an agent never",
+    ),
     (".githooks/*", REPAIR),
     (".agents/skills/crissp/*", REPAIR),
     ("crissp/deploy/helm/app/templates/*", REPAIR + "; the product's settings go in values.yaml and deploy.json"),

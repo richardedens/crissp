@@ -71,6 +71,24 @@ def test_a_hand_edit_of_crissps_own_files_is_named_and_put_back(tmp_path):
     assert (tmp_path / "crissp/not-crissp/crissp/deploy/helm/app/templates/extra.yaml").is_file()
 
 
+def test_the_standard_is_crissps_own_and_put_back(tmp_path):
+    """E12-F1-01 (D-08): the engineering standard in a project is crissp's, like CRISSP.md: a hand edit, its
+    templates' too, is named and stops the commit, and crissp repair --yes puts it back."""
+    for src in (ENGINE / "standards").rglob("*"):
+        if src.is_file():
+            write(tmp_path / "crissp/standards" / src.relative_to(ENGINE / "standards"), src.read_text())
+    assert guards.drift(tmp_path, ENGINE) == []
+    api = tmp_path / "crissp/standards/04-api.md"
+    api.write_text(api.read_text().replace("MUST", "MAY"))
+    (tmp_path / "crissp/standards/templates/adr.md").write_text("ours\n")
+    assert guards.drift(tmp_path, ENGINE) == [
+        "crissp/standards/04-api.md (changed)",
+        "crissp/standards/templates/adr.md (changed)",
+    ]
+    guards.restore(tmp_path, ENGINE)
+    assert guards.drift(tmp_path, ENGINE) == [] and "MUST" in api.read_text()
+
+
 def test_a_project_without_the_chart_and_the_engine_itself_have_nothing_to_drift(tmp_path):
     assert guards.drift(tmp_path, ENGINE) == [] and guards.restore(tmp_path, ENGINE) == []
     assert guards.is_engine(ENGINE.parent) and guards.drift(ENGINE.parent, ENGINE) == []
@@ -270,6 +288,8 @@ def call(tool: str, root: Path, **args) -> tuple[str, str] | None:
     [
         ("crissp/backlog/FINDINGS.md", "finding, decision, epic, feature and item"),
         ("crissp/deploy/helm/app/templates/backend.yaml", "crissp repair --yes"),
+        ("crissp/standards/04-api.md", "the product owner approves a change to the standard"),
+        ("crissp/standards/templates/adr.md", "the product owner approves a change to the standard"),
         ("crissp/testsuite/quality-baseline.json", "the steps write their baselines"),
         ("crissp/testsuite/approvals.json", "crissp approve"),
         (".githooks/pre-commit", "crissp repair --yes"),

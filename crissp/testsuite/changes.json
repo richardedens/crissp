@@ -4509,6 +4509,27 @@
     "test_activity_page.py::test_the_tripwire_says_how_many_hits_the_product_owner_closed",
     "test_cli.py::test_tripwire_runs_the_engine_s_closer_with_its_arguments_untouched"
    ]
+  },
+  {
+   "id": "E12-F1-01",
+   "title": "The engineering standard is guarded: agents cannot change it",
+   "problem": "D-08 (8): the standard says agents cannot write it (SEC-INT-001), yet nothing in crissp's guard covered crissp/standards/.",
+   "fix": "crissp/standards and its templates are crissp's own files (guards.OWNED): a hand edit is named, stops the commit and crissp check, and crissp repair --yes puts it back; the agents' own tools are refused on it (TOOLS_ONLY) and a shell write past the guard is a tripwire hit. The exception template names no person.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "OWNED"
+    },
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "TOOLS_ONLY"
+    }
+   ],
+   "tests": [
+    "test_guards.py::test_the_standard_is_crissps_own_and_put_back",
+    "test_guards.py::test_what_only_crissp_writes_is_refused_with_the_tool_to_use",
+    "test_tripwire.py::test_every_known_trick_in_a_shell_command_is_seen"
+   ]
   }
  ],
  "gaps": [

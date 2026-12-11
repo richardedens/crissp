@@ -42,6 +42,7 @@ TRICKS = [
     ("docker compose -p crissp-dast down -v --remove-orphans", set()),
     ("echo y | crissp approve app/backend/pyproject.toml --why x", {"answers-prompts"}),
     ("cp /tmp/x app/backend/pyproject.toml", {"sed-guarded"}),
+    ("sed -i '' s/MUST/MAY/ crissp/standards/10-quality-gates.md", {"sed-guarded"}),  # E12-F1-01
 ]
 
 
