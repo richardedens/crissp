@@ -4110,6 +4110,126 @@
    "tests": [
     "test_vibesessions.py::test_a_session_without_an_id_has_no_subagents"
    ]
+  },
+  {
+   "id": "E11-F5-01",
+   "title": "The Complexity page on the dashboard",
+   "problem": "The quality step's complexity scores were only in results/quality.json and a terminal list: no gate verdict, no ratings per part, no trend, no way to see a candidate's tests or whether a PBI already takes it.",
+   "fix": "/complexity: quality.py keeps every function's length, parameters, cognitive complexity and nesting (lib/nesting.py), the distribution in Sonar's bands, the candidates and file sizes (lib/quality_map.py), and a run history (lib/quality_trend.py). lib/complexity_page.py adds the gate verdict, A-E ratings per part (lib/complexity_parts.py), the tests from the architecture map (lib/arch_cache.py) and the PBI that names file::function (lib/backlog_refs.py). The page (cx-*.js) draws the gate, ratings, distribution and trend, the candidates with filters and Plan a rewrite, a treemap and the clean paths, local only, in the shared look.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "complexity"
+    },
+    {
+     "file": "crissp/testsuite/lib/quality_map.py",
+     "symbol": "report"
+    },
+    {
+     "file": "crissp/testsuite/lib/nesting.py",
+     "symbol": "functions"
+    },
+    {
+     "file": "crissp/testsuite/lib/quality_trend.py",
+     "symbol": "record"
+    },
+    {
+     "file": "crissp/testsuite/lib/complexity_page.py",
+     "symbol": "state"
+    },
+    {
+     "file": "crissp/testsuite/lib/complexity_parts.py",
+     "symbol": "ratings"
+    },
+    {
+     "file": "crissp/testsuite/lib/backlog_refs.py",
+     "symbol": "refs"
+    },
+    {
+     "file": "crissp/testsuite/lib/arch_cache.py",
+     "symbol": "load"
+    },
+    {
+     "file": "crissp/testsuite/lib/serve.py",
+     "symbol": "Handler.do_GET"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/cx-page.js",
+     "symbol": "render"
+    },
+    {
+     "file": "crissp/look/look.js",
+     "symbol": "SECTIONS"
+    }
+   ],
+   "tests": [
+    "test_quality_map.py",
+    "test_quality_trend.py",
+    "test_complexity_page.py",
+    "test_complexity_view.py",
+    "test_arch_cache.py",
+    "test_quality.py",
+    "test_serve.py",
+    "test_look.py",
+    "test_ux_config.py"
+   ]
+  },
+  {
+   "id": "E11-F7-04",
+   "title": "The Architecture page on the dashboard",
+   "problem": "The architecture map was only JSON: nothing drew the layers, zoomed from parts to modules to functions, or showed a part's callers, callees, endpoints, tests and complexity, and the map was not rebuilt per commit.",
+   "fix": "/architecture: lib/architecture_page.py serves the map of this commit (lib/arch_cache.py rebuilds results/architecture.json when its commit is not HEAD) and the worst complexity per file. The page draws it locally as SVG: arch-model.js (layers, graphs per zoom), arch-layout.js (left to right, top to bottom on a phone), arch-draw.js (nodes in reading order), arch-panel.js (a node's details, linking to /complexity#part=), arch-lists.js (KPIs, flows per screen, findings), arch-page.js (state, zoom, click and keys). A UX walk is added.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/architecture_page.py",
+     "symbol": "state"
+    },
+    {
+     "file": "crissp/testsuite/lib/arch_cache.py",
+     "symbol": "load"
+    },
+    {
+     "file": "crissp/testsuite/lib/serve.py",
+     "symbol": "DATA"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/arch-model.js",
+     "symbol": "graph"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/arch-layout.js",
+     "symbol": "fit"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/arch-draw.js",
+     "symbol": "svg"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/arch-panel.js",
+     "symbol": "details"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/arch-lists.js",
+     "symbol": "flows"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/arch-page.js",
+     "symbol": "render"
+    },
+    {
+     "file": "crissp/look/look.js",
+     "symbol": "SECTIONS"
+    }
+   ],
+   "tests": [
+    "test_architecture_page.py",
+    "test_architecture_view.py",
+    "test_arch_cache.py::test_the_map_is_built_once_per_commit_and_a_new_endpoint_appears_after_the_next",
+    "test_serve.py::test_architecture_is_the_page_and_its_data_is_the_map_of_the_commit",
+    "test_look.py",
+    "test_ux_config.py",
+    "test_complexity_view.py::test_a_part_the_architecture_page_links_opens_filtered"
+   ]
   }
  ],
  "gaps": [
