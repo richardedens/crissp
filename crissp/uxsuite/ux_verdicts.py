@@ -87,49 +87,88 @@ def _proposed(suite: Suite, conf: dict) -> list[dict]:
     return ux_review.proposed(suite, conf, latest(suite), ux_cards.rules(suite))
 
 
-def record(suite: Suite, conf: dict, body: dict) -> dict:
-    """Check one verdict and append it to the log; returns the stored line."""
-    item, verdict = str(body.get("id") or ""), body.get("verdict")
+def _choose(verdict, options: tuple, says: str) -> None:
+    if verdict not in options:
+        raise ValueError(says)
+
+
+def _walk_result(suite: Suite, conf: dict, kind: str, m: re.Match):
+    """The result of a round or design of a walk the suite knows, or None."""
+    return _result(suite, kind, m.group(1), int(m.group(2))) if m.group(1) in conf["walks"] else None
+
+
+def _advice(suite: Suite, conf: dict, m: re.Match, verdict) -> tuple[str, str]:
+    advice = (_walk_result(suite, conf, "round", m) or {}).get("advice", [])
+    if int(m.group(3)) >= len(advice):
+        raise ValueError("unknown advice")
+    _choose(verdict, ADVICE, "a verdict on advice is agree, disagree or later")
+    return "advice", advice[int(m.group(3))].get("title", "")
+
+
+def _built_design(suite: Suite, conf: dict, m: re.Match, verdict) -> tuple[str, str]:
+    return "built", _built(suite, conf, m.group(1), int(m.group(2)), verdict)
+
+
+def _need(suite: Suite, conf: dict, m: re.Match, verdict) -> tuple[str, str]:
+    needs = (_result(suite, "discovery", ux_team.PRODUCT, int(m.group(1))) or {}).get("needs", [])
+    if int(m.group(2)) >= len(needs):
+        raise ValueError("unknown need")
+    _choose(verdict, NEED, "a verdict on a need is approve or reject")
+    return "need", needs[int(m.group(2))].get("title", "")
+
+
+def _design(suite: Suite, conf: dict, m: re.Match, verdict) -> tuple[str, str]:
+    found = _walk_result(suite, conf, "proposal", m)
+    if not found:
+        raise ValueError("unknown design")
+    _choose(verdict, DESIGN, "a verdict on a design is approve, redo or reject")
+    return "design", found.get("title", "")
+
+
+def _tree(suite: Suite, conf: dict, m: re.Match, verdict) -> tuple[str, str]:
+    title = _node(suite, conf, m.group(1), m.group(2))
+    _choose(verdict, ADVICE, "a verdict on a rule, an area or a screen is agree, disagree or later")
+    return m.group(1), title
+
+
+def _proposal(suite: Suite, conf: dict, m: re.Match, verdict) -> tuple[str, str]:
+    found = next((p for p in _proposed(suite, conf) if p["id"] == m.group(0)), None)
+    if not found:
+        raise ValueError("unknown proposal")
+    _choose(verdict, PROPOSED, "a verdict on a proposed rule is approve or reject")
+    return "proposed", found["title"]
+
+
+# Per kind of item, its id and the check of a verdict on it (the item's level and title); the first that matches
+KINDS = (
+    (ADVICE_ID, _advice),
+    (BUILT_ID, _built_design),
+    (NEED_ID, _need),
+    (DESIGN_ID, _design),
+    (TREE_ID, _tree),
+    (PROPOSED_ID, _proposal),
+)
+
+
+def _judged(suite: Suite, conf: dict, item: str, verdict) -> tuple[str, str]:
+    """The level and title of the item a verdict is on, once the verdict is one that item takes."""
+    for pattern, check in KINDS:
+        if m := pattern.fullmatch(item):
+            return check(suite, conf, m, verdict)
+    raise ValueError("unknown item")
+
+
+def _reason(body: dict) -> str:
     reason = str(body.get("reason") or "").strip()
     if len(reason) > 4000:
         raise ValueError("the reason is too long (at most 4000 characters)")
-    if m := ADVICE_ID.fullmatch(item):
-        found = _result(suite, "round", m.group(1), int(m.group(2))) if m.group(1) in conf["walks"] else None
-        advice = (found or {}).get("advice", [])
-        if int(m.group(3)) >= len(advice):
-            raise ValueError("unknown advice")
-        if verdict not in ADVICE:
-            raise ValueError("a verdict on advice is agree, disagree or later")
-        level, title = "advice", advice[int(m.group(3))].get("title", "")
-    elif m := BUILT_ID.fullmatch(item):
-        level, title = "built", _built(suite, conf, m.group(1), int(m.group(2)), verdict)
-    elif m := NEED_ID.fullmatch(item):
-        needs = (_result(suite, "discovery", ux_team.PRODUCT, int(m.group(1))) or {}).get("needs", [])
-        if int(m.group(2)) >= len(needs):
-            raise ValueError("unknown need")
-        if verdict not in NEED:
-            raise ValueError("a verdict on a need is approve or reject")
-        level, title = "need", needs[int(m.group(2))].get("title", "")
-    elif m := DESIGN_ID.fullmatch(item):
-        found = _result(suite, "proposal", m.group(1), int(m.group(2))) if m.group(1) in conf["walks"] else None
-        if not found:
-            raise ValueError("unknown design")
-        if verdict not in DESIGN:
-            raise ValueError("a verdict on a design is approve, redo or reject")
-        level, title = "design", found.get("title", "")
-    elif m := TREE_ID.fullmatch(item):
-        level, title = m.group(1), _node(suite, conf, m.group(1), m.group(2))
-        if verdict not in ADVICE:
-            raise ValueError("a verdict on a rule, an area or a screen is agree, disagree or later")
-    elif PROPOSED_ID.fullmatch(item):
-        found = next((p for p in _proposed(suite, conf) if p["id"] == item), None)
-        if not found:
-            raise ValueError("unknown proposal")
-        if verdict not in PROPOSED:
-            raise ValueError("a verdict on a proposed rule is approve or reject")
-        level, title = "proposed", found["title"]
-    else:
-        raise ValueError("unknown item")
+    return reason
+
+
+def record(suite: Suite, conf: dict, body: dict) -> dict:
+    """Check one verdict and append it to the log; returns the stored line."""
+    item, verdict, reason = str(body.get("id") or ""), body.get("verdict"), _reason(body)
+    level, title = _judged(suite, conf, item, verdict)
     if verdict in NEEDS_A_REASON and not reason:
         raise ValueError("say why (for a redo: what the team should do differently)")
     line = {
