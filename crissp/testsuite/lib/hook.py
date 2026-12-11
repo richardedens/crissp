@@ -92,7 +92,7 @@ def run(root: Path, env: dict, runner=subprocess.run) -> int:
             listed = Path(tmp) / "staged"
             listed.write_text("".join(p + "\n" for p in paths), encoding="utf-8")
             extra["CRISSP_STAGED"] = str(listed)
-        red = _each(root, steps, paths, {**env, **extra}, runner)
+        red = _each(root, steps, paths, {**env, **extra}, runner=runner)
     if red:
         print(
             f"crissp hook: not committed, the lint is red ({', '.join(red)}). Fix the code it names (a suppression "
@@ -103,7 +103,7 @@ def run(root: Path, env: dict, runner=subprocess.run) -> int:
     return 0
 
 
-def _each(root: Path, steps: list[dict], paths: list[str] | None, env: dict, runner) -> list[str]:
+def _each(root: Path, steps: list[dict], paths: list[str] | None, env: dict, *, runner) -> list[str]:
     red = []
     for step in steps:
         if paths is not None and not _touches(step, paths):

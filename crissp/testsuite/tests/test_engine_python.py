@@ -87,7 +87,7 @@ def test_the_hook_gives_every_lint_step_the_python_it_runs_on(tmp_path):
         return subprocess.CompletedProcess(cmd, 0)
 
     step = {"key": "lint", "label": "Lint", "dir": ".", "run": "true"}
-    assert hook._each(tmp_path, [step], None, {"PATH": "/usr/bin:/bin"}, runner) == []
+    assert hook._each(tmp_path, [step], None, {"PATH": "/usr/bin:/bin"}, runner=runner) == []
     assert seen[0]["CRISSP_PYTHON"] == sys.executable
-    hook._each(tmp_path, [step], None, {"CRISSP_PYTHON": "/given/python"}, runner)
+    hook._each(tmp_path, [step], None, {"CRISSP_PYTHON": "/given/python"}, runner=runner)
     assert seen[1]["CRISSP_PYTHON"] == "/given/python"
