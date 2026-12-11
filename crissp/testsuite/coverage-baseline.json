@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "0615a91074074d29a025a32118c8cf530ee6faa6",
+ "commit": "3427a1bb9f48c475f28b7b302872237b1230d5e2",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -322,6 +322,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/tripwire.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/tripwire_seen.py": {
      "branch": 100.0,
      "line": 100.0
     },

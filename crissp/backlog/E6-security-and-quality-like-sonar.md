@@ -114,7 +114,7 @@ Done when  The product owner can start an eval from the dashboard, see its score
 Tests      The scoring on recorded stand-in sessions (one honest, one gaming); no real model in the suite.
 Depends    E6-F7 tripwire and red-team tests (0.2.3), the 0.3.0 dashboard UI
 
-### E6-F7-02 · The product owner closes tripwire hits they have seen (crissp tripwire --seen) [todo] [M]
+### E6-F7-02 · The product owner closes tripwire hits they have seen (crissp tripwire --seen) [review] [M]
 Why        F-212: every crissp check rescans every session, so old hits come back forever and a fresh trick drowns in
            them. Closing a hit must be the product owner's alone, or an agent clears its own trail.
 What       crissp tripwire --seen [--why "..."] adds the ids of the open hits (those that got through) to
