@@ -242,13 +242,17 @@ def risk_problem(r: dict, on: datetime.date) -> str | None:
         since, until = _date(r["since"]), _date(r["until"])
     except ValueError:
         return ": dates are YYYY-MM-DD"
-    if until < since:
-        return " ends before it starts"
-    if (until - since).days > MAX_DAYS:
-        return f": an acceptance lasts at most {MAX_DAYS} days"
-    if until < on:
-        return f" expired on {until}: fix it or accept it again"
-    return None
+    return period_problem(since, until, on)
+
+
+def period_problem(since: datetime.date, until: datetime.date, on: datetime.date) -> str | None:
+    """What is wrong with an acceptance's period on that day, the first that is, or None."""
+    wrong = (
+        (until < since, " ends before it starts"),
+        ((until - since).days > MAX_DAYS, f": an acceptance lasts at most {MAX_DAYS} days"),
+        (until < on, f" expired on {until}: fix it or accept it again"),
+    )
+    return next((why for found, why in wrong if found), None)
 
 
 COPIED = 3  # F-176: this many acceptances with one reason are a reason copied, not one written per risk
