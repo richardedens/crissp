@@ -1,8 +1,6 @@
 {
  "complex": {},
  "cognitive": {},
- "long_files": {
-  "crissp/testsuite/lib/audit.py": 936
- },
+ "long_files": {},
  "duplicated_lines": 0
 }
