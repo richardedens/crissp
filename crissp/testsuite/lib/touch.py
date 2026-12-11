@@ -10,7 +10,8 @@ matched by file and name (a renamed function is a new one; the same name twice i
 - a changed function that was within them must stay within them;
 - a changed function that was already over them must get strictly simpler on one measure and worse on none (with
   suites.json complexity.on_touch "strict": within the limits);
-- an untouched function is the quality step's ratchet's, not this.
+- an untouched function is the quality step's ratchet's, not this;
+- a new function that only games the counter is refused (lib/gaming.py: part1, helper2, a pass-through).
 
 What cannot be measured stops the commit: never a silent pass. A refusal says how to split, never how to silence.
 Standard library only (lizard runs through uv, as the quality step runs it).
@@ -24,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cognitive
+import gaming
 import project
 import quality
 
@@ -135,6 +137,19 @@ def verdict(name: str, old: dict | None, new: dict, held: dict, on_touch: str) -
     return f"{name} was within the limits and now is not: {_said(now)}." if now else None
 
 
+def gamed(rel: str, name: str, before: dict, now: dict, text: str) -> str | None:
+    """E11-F2-04: a new function that only games the counter (lib/gaming.py), or None."""
+    if name in before or now[name]["name"] == "(anonymous)":
+        return None
+    if gaming.meaningless(name, set(now)):
+        return f"{rel}::{name} is new and its name says nothing: name it for what it does or gives back."
+    fresh = {f["name"].rpartition(".")[2] for key, f in now.items() if key not in before}
+    target = gaming.pass_through(text, now[name]["line"], fresh) if rel.endswith(".py") else None
+    if target is None:
+        return None
+    return f"{rel}::{name} only hands its arguments on to {target}: fold it into {target} or give it a job of its own."
+
+
 def judged(rel: str, conf: dict) -> bool:
     """A file the quality step measures: code, under its paths, no test and nothing vendored."""
     skip = quality.EXCLUDE + tuple(conf.get("exclude", []))
@@ -181,6 +196,10 @@ def check(root: Path, changes, lizard=None) -> list[str]:
         line
         for rel, (before, now) in measured.items()
         for name, f in now.items()
-        if (line := verdict(f"{rel}::{name}", before.get(name), f, held, on_touch))
+        for line in (
+            verdict(f"{rel}::{name}", before.get(name), f, held, on_touch),
+            gamed(rel, name, before, now, sides[rel][2]),
+        )
+        if line
     ]
     return [*refused, ADVICE] if refused else []

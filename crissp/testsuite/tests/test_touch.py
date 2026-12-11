@@ -127,10 +127,30 @@ def test_cognitive_complexity_counts_for_python(repo):
 
 def test_other_languages_are_judged_by_lizard_alone(repo):
     def js(files):
-        return {p: [{"name": "render", "line": 1, "end": 70, "ccn": 3, "nloc": 70, "params": 1}] for p in files}
+        return {
+            p: [
+                {"name": "render", "line": 1, "end": 70, "ccn": 3, "nloc": 70, "params": 1},
+                {"name": "(anonymous)", "line": 2, "end": 2, "ccn": 1, "nloc": 1, "params": 0},
+            ]
+            for p in files
+        }
 
     said = judge(repo, [("app/ui.js", None, "function render(a) {}\n")], lizard=js)
     assert said[0] == "app/ui.js::render is new and over the limit: lines 70 (limit 60)."
+
+
+def test_a_split_that_only_games_the_counter_is_refused(repo):  # E11-F2-04
+    split = "def part1(a):\n    return a\n\n\ndef checkout(a):\n    return pay(a)\n\n\ndef pay(a):\n    return a\n"
+    said = judge(repo, [("app/shop.py", None, split)])
+    assert said[:2] == [
+        "app/shop.py::part1 is new and its name says nothing: name it for what it does or gives back.",
+        "app/shop.py::checkout only hands its arguments on to pay: fold it into pay or give it a job of its own.",
+    ]
+    old = "def pay(a):\n    return a\n"
+    seam = "def checkout(a):\n    return pay(a)\n\n\n" + old  # pay was there before: a seam, not a game
+    assert judge(repo, [("app/shop.py", old, seam)]) == []
+    named = "def part1(a):\n    return a\n"
+    assert judge(repo, [("app/shop.py", named, named + "\n# more\n")]) == []  # not new: not judged by its name
 
 
 def test_a_projects_stricter_limit_holds(repo):

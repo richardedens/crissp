@@ -68,6 +68,7 @@ def product(tmp_path: Path) -> Path:
         "touch.py",  # the hook and check judge each changed function (E11-F2-01)
         "quality.py",
         "cognitive.py",
+        "gaming.py",
         "workers.py",
         "gatekeep.py",
         "asked.py",

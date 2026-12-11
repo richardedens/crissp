@@ -3481,6 +3481,33 @@
     "test_hook::test_a_staged_function_over_the_limits_stops_the_commit_with_how_to_split",
     "test_check_scripts::test_a_function_over_the_limits_since_the_last_green_state_keeps_check_sh_red"
    ]
+  },
+  {
+   "id": "E11-F2-04-gaming-the-counter-refused",
+   "title": "E11-F2-04: a split that only games the counter is refused",
+   "problem": "Splitting a knot into part1 and part2, or a function that only hands its arguments to the next, passes the complexity counter and fails the reader.",
+   "fix": "lib/gaming.py: meaningless() refuses a bare generic name (helper, handle, process, doStuff), a generic name with a number (part1, step_2, helper3) and a numbered copy of a sibling (price2 beside price), while a number that belongs to a name stays allowed (utf8, sha256, base64); pass_through() finds a Python function whose only statement hands exactly its own arguments to another new function. lib/touch.py asks both for every new function; calling a function that was there before is a seam, not a game.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/gaming.py",
+     "symbol": "def meaningless("
+    },
+    {
+     "file": "crissp/testsuite/lib/gaming.py",
+     "symbol": "def pass_through("
+    },
+    {
+     "file": "crissp/testsuite/lib/touch.py",
+     "symbol": "def gamed("
+    }
+   ],
+   "tests": [
+    "test_gaming::test_a_numbered_or_empty_name_is_refused",
+    "test_gaming::test_a_name_that_says_what_it_does_is_allowed",
+    "test_gaming::test_a_numbered_copy_of_a_sibling_is_refused",
+    "test_gaming::test_a_function_that_only_hands_its_arguments_to_another_new_one_is_refused",
+    "test_touch::test_a_split_that_only_games_the_counter_is_refused"
+   ]
   }
  ],
  "gaps": [
