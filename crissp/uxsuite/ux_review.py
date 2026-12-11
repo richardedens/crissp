@@ -58,15 +58,16 @@ def open_advice(w: dict, verdicts: dict) -> list[tuple[int, str]]:
     )
 
 
-def screen(walk: dict, w: dict, verdicts: dict) -> dict:
-    """One screen's status, whose turn it is and what comes next. `w` is the walk as the page's state has it."""
-    rounds, designs = _done(w["rounds"]), _done(w["proposals"])
-    held = open_advice(w, verdicts)
-    pending = [i for _, i in held]
-    approved = next((p for p in reversed(designs) if (p.get("verdict") or {}).get("verdict") == "approve"), None)
+def _approved(designs: list[dict]) -> dict | None:
+    """The last design the product owner approved."""
+    return next((p for p in reversed(designs) if (p.get("verdict") or {}).get("verdict") == "approve"), None)
+
+
+def _reached(w: dict, rounds: list, designs: list, pending: list, approved: dict | None, built: dict) -> dict:
+    """Which steps a screen has reached: shot, a round, its advice decided, a design, approved, built, accepted (what
+    was built is the walk shot again after the approval)."""
     rebuilt = bool(approved and w["shot_at"] and w["shot_at"] > approved["verdict"]["at"])
-    built = (approved or {}).get("built") or {}
-    reached = {
+    return {
         "seen": any(s["path"] for s in w["shots"]) or bool(rounds),
         "discussed": bool(rounds),
         "decided": bool(rounds) and not pending,
@@ -75,6 +76,16 @@ def screen(walk: dict, w: dict, verdicts: dict) -> dict:
         "built": rebuilt,
         "accepted": rebuilt and built.get("verdict") == "accept",
     }
+
+
+def screen(walk: dict, w: dict, verdicts: dict) -> dict:
+    """One screen's status, whose turn it is and what comes next. `w` is the walk as the page's state has it."""
+    rounds, designs = _done(w["rounds"]), _done(w["proposals"])
+    held = open_advice(w, verdicts)
+    pending = [i for _, i in held]
+    approved = _approved(designs)
+    built = (approved or {}).get("built") or {}
+    reached = _reached(w, rounds, designs, pending, approved, built)
     status = next((s for s in reversed(STEPS[1:]) if reached[s]), "new")
     design = approved or (designs[-1] if designs else None)
     waits, said = _next(walk, w, reached, pending, designs, built)
@@ -168,29 +179,36 @@ def held(suite, conf: dict, verdicts: dict) -> dict:
     return out
 
 
-def proposed(suite, conf: dict, verdicts: dict, rules: list[dict]) -> list[dict]:
-    """Agreed advice without a rule, on two screens or more under one theme: proposed as a rule (not when that rule is
-    there already)."""
+def _agreed_by_theme(suite, conf: dict, verdicts: dict) -> dict[str, list]:
+    """The advice the product owner agreed with that no rule holds, grouped by its theme."""
     groups: dict[str, list] = {}
     for wid, aid, a in _advice(suite, conf):
         if not a.get("rule") and (verdicts.get(aid) or {}).get("verdict") == "agree" and theme(a):
             groups.setdefault(theme(a), []).append((wid, aid, a))
+    return groups
+
+
+def _rule_of(key: str, found: list, walks: list[str], verdicts: dict) -> dict:
+    """A proposed rule from the agreed advice of one theme: the first one's title, the heaviest weight, every text."""
+    first = found[0][2]
+    return {
+        "id": f"proposed/{key}",
+        "title": str(first.get("theme") or first.get("title")).strip(),
+        "severity": min((a.get("priority") for _, _, a in found), key=lambda p: PRIORITY.get(p, 3)),
+        "text": "\n".join(dict.fromkeys(str(a.get("detail") or a.get("title")).strip() for _, _, a in found)),
+        "walks": walks,
+        "advice": [i for _, i, _ in found],
+        "verdict": verdicts.get(f"proposed/{key}"),
+    }
+
+
+def proposed(suite, conf: dict, verdicts: dict, rules: list[dict]) -> list[dict]:
+    """Agreed advice without a rule, on two screens or more under one theme: proposed as a rule (not when that rule is
+    there already)."""
     have = {r["id"] for r in rules}
     out = []
-    for key, found in groups.items():
+    for key, found in _agreed_by_theme(suite, conf, verdicts).items():
         walks = list(dict.fromkeys(w for w, _, _ in found))
-        if len(walks) < 2 or key in have:
-            continue
-        first = found[0][2]
-        out.append(
-            {
-                "id": f"proposed/{key}",
-                "title": str(first.get("theme") or first.get("title")).strip(),
-                "severity": min((a.get("priority") for _, _, a in found), key=lambda p: PRIORITY.get(p, 3)),
-                "text": "\n".join(dict.fromkeys(str(a.get("detail") or a.get("title")).strip() for _, _, a in found)),
-                "walks": walks,
-                "advice": [i for _, i, _ in found],
-                "verdict": verdicts.get(f"proposed/{key}"),
-            }
-        )
+        if len(walks) >= 2 and key not in have:
+            out.append(_rule_of(key, found, walks, verdicts))
     return out
