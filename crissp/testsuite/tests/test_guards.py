@@ -188,7 +188,7 @@ def test_the_images_are_the_audits_reading_and_a_compose_files_own_are_left_out(
     assert built == {"shop-api:dev"}
 
 
-def test_dhi_io_answers_when_it_asks_for_a_login(tmp_path):
+def test_dhi_io_answers_when_it_asks_for_a_login(tmp_path, monkeypatch):
     class Answer:
         def __enter__(self):
             return self
@@ -196,14 +196,17 @@ def test_dhi_io_answers_when_it_asks_for_a_login(tmp_path):
         def __exit__(self, *a):
             return False
 
-    def login(url, timeout):
-        raise urllib.error.HTTPError(url, 401, "login", {}, None)
+    def login(timeout):
+        raise urllib.error.HTTPError(guards.DHI_PROBE, 401, "login", {}, None)
 
-    def down(url, timeout):
+    def down(timeout):
         raise OSError("no route")
 
-    assert guards.reachable(opener=lambda url, timeout: Answer())
+    assert guards.reachable(opener=lambda timeout: Answer())
     assert guards.reachable(opener=login) and not guards.reachable(opener=down)
+    asked = []  # the default opener: dhi.io's fixed https address, never the network in a test
+    monkeypatch.setattr(guards.urllib.request, "urlopen", lambda url, timeout: asked.append((url, timeout)) or Answer())
+    assert guards.reachable() and asked == [("https://dhi.io/v2/", 5)]
 
 
 def test_what_stops_a_commit_is_all_three(tmp_path):

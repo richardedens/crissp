@@ -256,7 +256,7 @@ def found(root: Path, conf: dict) -> tuple[list[str], set[str]]:
 
 
 def image_problems(
-    root: Path, conf: dict, image_list: list[str], built: set[str], dhi: bool | None = None
+    root: Path, conf: dict, image_list: list[str], built: set[str], *, dhi: bool | None = None
 ) -> list[str]:
     """Every image that is not pinned by digest, or comes from a registry the project does not allow; the images a
     compose file builds itself (built) are the product's own."""
@@ -273,10 +273,15 @@ def image_problems(
     return out
 
 
-def reachable(url: str = DHI_PROBE, opener=urllib.request.urlopen) -> bool:
-    """Whether a registry answers at all (401 is an answer: it wants a login)."""
+def _open_dhi(timeout: int):
+    """dhi.io's registry API, opened: a fixed https address, never another scheme."""
+    return urllib.request.urlopen(DHI_PROBE, timeout=timeout)
+
+
+def reachable(opener=_open_dhi) -> bool:
+    """Whether dhi.io answers at all (401 is an answer: it wants a login)."""
     try:
-        with opener(url, timeout=5):  # a fixed https address
+        with opener(timeout=5):
             return True
     except urllib.error.HTTPError:
         return True

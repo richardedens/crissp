@@ -520,7 +520,7 @@ def images(root: Path, args: dict, reachable=None) -> str:
     if not names:
         lines.append("No images named yet (Dockerfiles, docker-compose.yml, the chart's values).")
     for image in names:
-        why = guards.image_problems(root, {"image_policy": policy}, [image], set(), dhi)
+        why = guards.image_problems(root, {"image_policy": policy}, [image], set(), dhi=dhi)
         lines.append(why[0] if why else f"image {image}: keeps the policy")
     return "\n".join(lines)
 
