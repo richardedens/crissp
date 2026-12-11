@@ -475,7 +475,7 @@ def quiet(command: str, root: Path, passed: list[str], env: dict) -> int:
             check=False,
         ).returncode
     newest = None if env.get("CRISSP_OFFLINE") else pin.latest(env)
-    print(pin.report(__version__, running_from(), root, env, newest))
+    print(pin.report(__version__, running_from(), root, env, newest=newest))
     return 0
 
 

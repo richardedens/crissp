@@ -74,7 +74,7 @@ def test_a_local_build_of_the_pinned_crissp_is_said_plainly_not_warned_about(tmp
     assert pin.local_build("0.2.5+devos.1", tmp_path / "none") is None
     assert pin.restart("0.2.5+devos.1", root) is None
     assert pin.restart("0.2.4+devos.1", root).startswith("crissp was upgraded to 0.2.5")
-    lines = pin.report("0.2.5+devos.1", "here", root, {}, "0.2.5").splitlines()
+    lines = pin.report("0.2.5+devos.1", "here", root, {}, newest="0.2.5").splitlines()
     assert "this is a local build (0.2.5+devos.1) of the pinned 0.2.5" in lines
     assert not [line for line in lines if line.startswith("!!")]
 
@@ -212,7 +212,7 @@ def test_pins_that_disagree_are_listed_per_file_with_the_repair_to_run(tmp_path)
     )
     assert said in pin.warnings("0.2.5+devos.1", root)
     assert pin.restart("0.2.4", root).endswith(said)
-    assert f"!! {said}" in pin.report("0.2.5+devos.1", "here", root, {}, None).splitlines()
+    assert f"!! {said}" in pin.report("0.2.5+devos.1", "here", root, {}, newest=None).splitlines()
     (root / ".codex/hooks.json").write_bytes(b"\xff\xfe crissp==0.2.5")  # unreadable: no pin
     (root / ".vibe/config.toml").write_text('args = ["crissp==0.2.5+devos.1", "crissp==0.2.5+devos.1"]\n')
     assert pin.disagreement(root) is None and pin.pins(tmp_path / "none") == {}
@@ -303,7 +303,7 @@ def test_the_report_names_the_pin_the_newest_and_the_others(tmp_path):
     old = crissp_on(tmp_path / "local", "crissp 0.1.9")
     (tmp_path / "shop").mkdir()
     root = pinned(tmp_path / "shop", "0.2.2")
-    text = pin.report("0.2.3", "/usr/bin/python3", root, {"PATH": str(old.parent)}, "0.2.3")
+    text = pin.report("0.2.3", "/usr/bin/python3", root, {"PATH": str(old.parent)}, newest="0.2.3")
     lines = text.splitlines()
     assert lines[0] == "crissp 0.2.3 (running: /usr/bin/python3)"
     assert lines[1] == f"project pin: crissp==0.2.2 in {root / '.mcp.json'}"
@@ -311,7 +311,7 @@ def test_the_report_names_the_pin_the_newest_and_the_others(tmp_path):
     assert lines[3].startswith(f"another crissp on PATH: {old} says 'crissp 0.1.9'")
     assert lines[4].startswith("!! crissp 0.2.3 is running, but this project pins crissp==0.2.2")
     assert lines[-1] == f"The one upgrade, in every project: {pin.UPGRADE} (moves the pin and every copy of it)."
-    bare = pin.report("0.2.3", "here", tmp_path / "none", {}, None).splitlines()
+    bare = pin.report("0.2.3", "here", tmp_path / "none", {}, newest=None).splitlines()
     assert bare[1] == f"project pin: none in {tmp_path / 'none' / '.mcp.json'}" and bare[2].startswith(
         "newest on PyPI: not"
     )

@@ -278,7 +278,7 @@ def others(env: dict, running: str, run=subprocess.run) -> list[tuple[str, str]]
     return out
 
 
-def report(running: str, where: str, root: Path, env: dict, newest: str | None, run=subprocess.run) -> str:
+def report(running: str, where: str, root: Path, env: dict, *, newest: str | None, run=subprocess.run) -> str:
     """crissp version: which crissp runs and from where, the project's pin, the newest on PyPI, every other crissp on
     PATH, and what to do about any of them."""
     pin = project_pin(root)
