@@ -79,6 +79,7 @@ GATES = (
     ("crissp/testsuite/lint-exceptions.json", "the lint (its exceptions)"),
     ("crissp/testsuite/suites.json", "every step crissp runs"),
     (APPROVERS, "who may approve from another platform"),
+    ("crissp/testsuite/tripwire-seen.json", "the tripwire's hits the product owner closed"),
     ("crissp/testsuite/zap/*", "the scan of the running app (ZAP rules)"),
     (".github/workflows/*", "the CI"),
     (".gitlab-ci.yml", "the CI"),

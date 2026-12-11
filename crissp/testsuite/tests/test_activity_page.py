@@ -123,6 +123,13 @@ def test_the_tripwire_shows_what_got_through_and_apart_what_was_stopped():
     assert "Stopped" not in render({"sessions": [], "now": 1, "product": "P", "monogram": "P", "tripwire": [hit]})
 
 
+def test_the_tripwire_says_how_many_hits_the_product_owner_closed():
+    """E6-F7-02: closed hits (crissp tripwire --seen) are counted, never listed again."""
+    view = render({"sessions": [], "now": 1, "product": "P", "monogram": "P", "tripwire": [], "tripwire_seen": 3})
+    assert "3 tricks closed by you" in view and "crissp tripwire --seen" in view
+    assert "closed by you" not in render({"sessions": [], "now": 1, "product": "P", "monogram": "P", "tripwire": []})
+
+
 # E11-F8-03: a session in full pinned, so session() can be split without a change a person sees
 def step(kind: str, text: str, since: str, tool: str = "Bash") -> dict:
     return {"kind": kind, "tool": tool, "text": text, "since": since}

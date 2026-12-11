@@ -4470,6 +4470,45 @@
     "test_guards.py::test_a_guard_that_fails_refuses_never_lets_through",
     "test_guards.py::test_the_reader_keeps_quotes_escapes_and_substitutions_apart"
    ]
+  },
+  {
+   "id": "E6-F7-02",
+   "title": "The product owner closes the tripwire hits they have seen (crissp tripwire --seen)",
+   "problem": "F-212: every crissp check rescanned every session the project ever had, so an old hit came back forever and a fresh trick drowned in old ones; nothing could close a hit, and a closing an agent could do itself would clear its own trail.",
+   "fix": "crissp tripwire --seen writes the open hits' ids into crissp/testsuite/tripwire-seen.json, a gate the agents' guard keeps from their own tools, and records it with crissp approve's yes; without the yes the file is put back and the question said. tripwire.closed reads it only when its content is approved; crissp check lists the open hits and counts the closed ones, results/tripwire.json keeps them under seen, and the Activity page counts them.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/tripwire_seen.py",
+     "symbol": "close"
+    },
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": "closed"
+    },
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": "sorted_out"
+    },
+    {
+     "file": "crissp/testsuite/lib/tripwire.py",
+     "symbol": "say"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/activity.js",
+     "symbol": "closed"
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": "PASSED"
+    }
+   ],
+   "tests": [
+    "test_tripwire_seen.py",
+    "test_tripwire.py",
+    "test_activity.py::test_a_quiet_session_and_no_sessions_at_all",
+    "test_activity_page.py::test_the_tripwire_says_how_many_hits_the_product_owner_closed",
+    "test_cli.py::test_tripwire_runs_the_engine_s_closer_with_its_arguments_untouched"
+   ]
   }
  ],
  "gaps": [

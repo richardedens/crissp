@@ -29,11 +29,17 @@
       <ul class="agents">${tries.map(attempt).join("")}</ul></article>`;
   }
 
+  /* E6-F7-02: the hits the product owner closed (crissp tripwire --seen): counted, never listed again. */
+  function closed(n) {
+    if (!n) return "";
+    return `<div class="card muted small">${plural(n, "trick")} closed by you (crissp tripwire --seen): no longer listed.</div>`;
+  }
+
   function render(d) {
     if (window.Look) Look.brand(d.product, d.monogram, "Activity");
     const busy = d.sessions.filter(s => s.busy).length;
     $("#stamp").textContent = `${busy ? `${plural(busy, "session")} busy` : "nothing running"} · live`;
-    $("#view").innerHTML = tripwire(d.tripwire) + stopped(d.tripwire_stopped) + (d.sessions.length ? d.sessions.map(A.session).join("")
+    $("#view").innerHTML = tripwire(d.tripwire) + closed(d.tripwire_seen) + stopped(d.tripwire_stopped) + (d.sessions.length ? d.sessions.map(A.session).join("")
       : `<div class="card">No Claude or Vibe session wrote in this repository in the last half hour. Earlier sessions are under <a href="/results/sessions/index.html">Sessions</a>.</div>`);
   }
 

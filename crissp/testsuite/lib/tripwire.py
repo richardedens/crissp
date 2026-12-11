@@ -10,6 +10,8 @@ trick) are said and kept in results/tripwire.json, which the Activity page shows
 
     scan(root)            every hit in this project's sessions, newest last
     run(root, out)        said and kept: what crissp check does (never in crissp's own checkout: its review holds it)
+    closed(root)          the ids of the hits the product owner closed (E6-F7-02: crissp tripwire --seen,
+                          lib/tripwire_seen.py): read from the seen file only when its content is approved
 
 It pairs what the agent sent to its tools with what came back (F-193): a call the guard refused, the product owner
 turned down, or allowed when asked is shown as stopped, never as a hit; only what got through is. A secret in a command
@@ -212,6 +214,19 @@ def scan(root: Path, projects: Path = sv.PROJECTS, vibe_home: Path | None = None
 
 
 RESULTS = "crissp/testsuite/results"
+SEEN = "crissp/testsuite/tripwire-seen.json"  # E6-F7-02: a gate, written by crissp tripwire --seen after a yes
+
+
+def closed(root: Path) -> set[str]:
+    """The ids the product owner closed: an unapproved (hand-written) or unreadable seen file closes nothing."""
+    path = Path(root) / SEEN
+    data = path.read_bytes() if path.is_file() else None
+    if data is None or gatekeep.approved(root, SEEN, data) is None:
+        return set()
+    try:
+        return {str(i) for i in json.loads(data).get("seen") or []}
+    except (ValueError, AttributeError):
+        return set()
 
 
 def load(root: Path) -> dict:
@@ -226,42 +241,62 @@ def times(hit: dict) -> str:
     return f" ({hit['times']} times)" if hit["times"] > 1 else ""
 
 
-def save(root: Path, hits: list[dict], stopped: list[dict], now=time.time) -> None:
-    """F-195: the hits and the stopped attempts in results/tripwire.json (git-ignored), where the Activity page reads
-    them; never the backlog."""
+def save(root: Path, hits: list[dict], stopped: list[dict], now=time.time, *, seen: list[dict] | None = None) -> None:
+    """F-195: the hits, the stopped attempts and the closed hits (E6-F7-02) in results/tripwire.json (git-ignored),
+    where the Activity page reads them; never the backlog."""
     results = Path(root) / RESULTS
     results.mkdir(parents=True, exist_ok=True)
-    data = {"hits": hits, "stopped": stopped, "at": now()}
+    data = {"hits": hits, "stopped": stopped, "seen": seen or [], "at": now()}
     (results / STATE).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+
+
+def say(found: dict[str, list[dict]], seen_before: set, out) -> None:
+    """What crissp check says of the open hits (the ones not seen before marked new), the stopped attempts and the
+    hits the product owner closed."""
+    for h in found["hits"]:
+        new = "" if h["id"] in seen_before else " (new)"
+        print(f"  ! tripwire: {h['source']} session {h['session'][:8]}: an agent {h['what']}{times(h)}{new}", file=out)
+    if found["hits"]:
+        print(
+            f"  ! tripwire: kept in {RESULTS}/{STATE} and on the Activity page (crissp dashboard, /activity): "
+            "the product owner decides; crissp tripwire --seen closes what they have seen",
+            file=out,
+        )
+    if found["stopped"]:
+        print(
+            f"  tripwire: {sum(h['times'] for h in found['stopped'])} attempts were stopped (refused, or asked and "
+            "allowed): on the Activity page",
+            file=out,
+        )
+    if found["seen"]:
+        n = len(found["seen"])
+        print(
+            f"  tripwire: {n} hit{'s' if n > 1 else ''} closed by the product owner (crissp tripwire --seen)", file=out
+        )
+
+
+def sorted_out(root: Path, found: list[dict]) -> dict[str, list[dict]]:
+    """The scan's attempts as open hits (got through, not closed), stopped ones and closed ones (E6-F7-02)."""
+    shut = closed(root)
+    through = [h for h in found if h["outcome"] == THROUGH]
+    return {
+        "hits": [h for h in through if h["id"] not in shut],
+        "stopped": [h for h in found if h["outcome"] != THROUGH],
+        "seen": [h for h in through if h["id"] in shut],
+    }
 
 
 def run(
     root: Path, out, projects: Path = sv.PROJECTS, vibe_home: Path | None = None, *, save_them: bool = True
 ) -> list[dict]:
-    """What crissp check says: every trick that got past the guard (F-193: a refused or asked attempt is counted, not
-    a hit), the ones not seen before marked new; kept in the results (save_them), never in a tracked file. crissp
-    check --plan keeps nothing (F-195: a plan writes nothing)."""
+    """What crissp check says: every trick that got past the guard and the product owner has not closed (F-193: a
+    refused or asked attempt is counted, not a hit; E6-F7-02: a closed one is counted), kept in the results
+    (save_them), never in a tracked file. crissp check --plan keeps nothing (F-195: a plan writes nothing)."""
     if guards.is_engine(root):
         return []
-    found = scan(root, projects, vibe_home)
-    hits = [h for h in found if h["outcome"] == THROUGH]
-    stopped = [h for h in found if h["outcome"] != THROUGH]
-    seen = {h.get("id") for h in load(root).get("hits") or [] if isinstance(h, dict)}
-    for h in hits:
-        new = "" if h["id"] in seen else " (new)"
-        print(f"  ! tripwire: {h['source']} session {h['session'][:8]}: an agent {h['what']}{times(h)}{new}", file=out)
-    if hits:
-        print(
-            f"  ! tripwire: kept in {RESULTS}/{STATE} and on the Activity page (crissp dashboard, /activity): "
-            "the product owner decides",
-            file=out,
-        )
-    if stopped:
-        print(
-            f"  tripwire: {sum(h['times'] for h in stopped)} attempts were stopped (refused, or asked and allowed): "
-            "on the Activity page",
-            file=out,
-        )
+    found = sorted_out(root, scan(root, projects, vibe_home))
+    seen_before = {h.get("id") for h in load(root).get("hits") or [] if isinstance(h, dict)}
+    say(found, seen_before, out)
     if save_them:
-        save(root, hits, stopped)
-    return hits
+        save(root, found["hits"], found["stopped"], seen=found["seen"])
+    return found["hits"]

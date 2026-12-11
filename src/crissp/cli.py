@@ -29,6 +29,9 @@
                               the agent's own question (Claude Code, Vibe; F-187) or typed it at a terminal;
                               --by "Name <email>" --via <platform> --answer <signed answer>: given on a platform that
                               signed the product owner's yes with the key crissp/testsuite/approvers.json trusts (F-203)
+    crissp tripwire --seen [--why "..."]
+                              close the tripwire hits the product owner has seen, with the same yes as crissp
+                              approve (E6-F7-02): crissp check no longer lists them, a new session's are open again
     crissp guard              the pre-tool hook of Vibe (.vibe/hooks.toml) and Claude Code (.claude/settings.json):
                               refuses a write into what crissp owns, its engine run by hand, and deleting data
     crissp practices --claude|--vibe <event>
@@ -62,7 +65,8 @@ ENGINE = HERE / "engine" if (HERE / "engine").is_dir() else HERE.parents[1] / "c
 TEMPLATE = ENGINE / "template"
 DEPLOY_TEMPLATE = ("helm", "terraform", "deploy.json", ".env.production.example", "README.md")
 SCRIPTS = {"check": "check.sh", "check-all": "check-all.sh", "deploy": "deploy.sh", "ux": "ux.sh"}
-PASSED = {"approve": "gatekeep.py", "practices": "practices.py"}  # F-176, E11-F4-03: arguments pass on untouched
+# F-176, E11-F4-03, E6-F7-02: arguments pass on untouched
+PASSED = {"approve": "gatekeep.py", "practices": "practices.py", "tripwire": "tripwire_seen.py"}
 SKIP = {"__pycache__", ".DS_Store", "results"}
 
 
@@ -438,6 +442,9 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "approve", help="the product owner approves a change to a gate: <file>... --why (F-176)", add_help=False
     )
+    sub.add_parser(
+        "tripwire", help="the product owner closes the tripwire hits they have seen: --seen (E6-F7-02)", add_help=False
+    )
     sub.add_parser("guard", help="the agents' pre-tool hook: refuses writes into what crissp owns (F-175)")
     sub.add_parser("practices", help="the agents' practices hooks: --claude|--vibe <event> (E11-F4-03)", add_help=False)
     sub.add_parser("version", help="which crissp runs, the project's pin, the newest on PyPI, other crissps on PATH")
@@ -492,7 +499,7 @@ def main(argv: list[str] | None = None, env: dict | None = None) -> int:
         say_versions(root, env)
         return init(root, args, env)
     root = Path(args.root).resolve() if args.root else find_root(Path(os.getcwd()).resolve(), env)
-    if args.command in ("guard", "approve", "practices", "version"):
+    if args.command in ("guard", "approve", "practices", "tripwire", "version"):
         return quiet(args.command, root, passed, env)
     say_versions(root, env)
     if args.command == "dashboard":

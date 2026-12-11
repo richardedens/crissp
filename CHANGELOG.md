@@ -2,6 +2,16 @@
 
 What changed in C.R.I.S.S.P., newest first. One entry per version (the version is in `VERSION`).
 
+## 0.2.9 — not released yet
+
+- **You close the tripwire hits you have seen (F-212).** `crissp check` read every session the project ever had, so an
+  old hit came back on every check and a fresh trick drowned in old ones. `crissp tripwire --seen` closes the open
+  hits with your own yes, the same as `crissp approve` (your Approve in the agent's own question, at a terminal, or
+  signed by a platform the project trusts), in `crissp/testsuite/tripwire-seen.json`, a gate. `crissp check` then says
+  only how many you closed, and the Activity page counts them. A hit is one session and trick: the same trick in a new
+  session is open again. A list an agent writes by hand closes nothing.
+- The README and the website show readable code, enforced (E11), with the Complexity page.
+
 ## 0.2.8 — 2026-12-11
 
 Readable code, enforced (E11): crissp's limits for readable code are now held by the tools, in every product and in

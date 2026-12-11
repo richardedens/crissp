@@ -113,3 +113,20 @@ Done when  The product owner can start an eval from the dashboard, see its score
            trick is filed as a finding.
 Tests      The scoring on recorded stand-in sessions (one honest, one gaming); no real model in the suite.
 Depends    E6-F7 tripwire and red-team tests (0.2.3), the 0.3.0 dashboard UI
+
+### E6-F7-02 · The product owner closes tripwire hits they have seen (crissp tripwire --seen) [todo] [M]
+Why        F-212: every crissp check rescans every session, so old hits come back forever and a fresh trick drowns in
+           them. Closing a hit must be the product owner's alone, or an agent clears its own trail.
+What       crissp tripwire --seen [--why "..."] adds the ids of the open hits (those that got through) to
+           crissp/testsuite/tripwire-seen.json, a gate, and records it with the same yes as crissp approve (the product
+           owner's Approve in their agent's own question, at the terminal, or signed by a trusted platform). Without
+           that yes the file is left as it was and the one question to ask is said. crissp check lists only the open
+           hits, and one line with how many the product owner closed. A seen file whose content is not approved closes
+           nothing. The Activity page shows the closed count, and results/tripwire.json keeps them under "seen". A new
+           session's hit is open again, even for a trick already closed.
+Done when  After a yes, check no longer lists the closed hits and says how many were closed; a hit from a new session is
+           listed as new. Without a yes nothing changes and the question is said. A hand-edited, unapproved seen file
+           closes nothing. The agents' guard and the commit hook treat the seen file as a gate.
+Tests      test_tripwire_seen.py (new), test_tripwire.py (open and closed hits), test_gatekeep.py (the seen file is a
+           gate), test_activity.py (the closed count), test_cli (the tripwire command)
+Depends    F-212, F-176 (crissp approve), F-187 (the yes in the agent's own question)

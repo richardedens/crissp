@@ -136,6 +136,7 @@ TOOLS_ONLY = (
         "the steps write their baselines (the crissp tool run, with check); a looser one is the product owner's",
     ),
     ("crissp/testsuite/approvals.json", "crissp approve writes it, after the product owner's own yes"),
+    ("crissp/testsuite/tripwire-seen.json", "crissp tripwire --seen writes it, after the product owner's own yes"),
     ("crissp/CRISSP.md", REPAIR),
     (".githooks/*", REPAIR),
     (".agents/skills/crissp/*", REPAIR),

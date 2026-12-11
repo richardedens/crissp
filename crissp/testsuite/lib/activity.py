@@ -195,4 +195,5 @@ def state(root: Path, projects: Path = sv.PROJECTS, now: float | None = None, vi
         "monogram": conf["monogram"],
         "tripwire": tripwire.load(root).get("hits", [])[-20:],  # F-180: as crissp check last found them
         "tripwire_stopped": tripwire.load(root).get("stopped", [])[-20:],  # F-193: refused or asked, not hits
+        "tripwire_seen": len(tripwire.load(root).get("seen") or []),  # E6-F7-02: closed by the product owner
     }

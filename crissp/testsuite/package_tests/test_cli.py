@@ -463,6 +463,18 @@ def test_approve_runs_the_gatekeeper_with_its_arguments_untouched(tmp_path, monk
     assert kw["cwd"] == tmp_path.resolve()
 
 
+def test_tripwire_runs_the_engine_s_closer_with_its_arguments_untouched(tmp_path, monkeypatch):
+    """E6-F7-02: crissp tripwire --seen closes the hits the product owner has seen."""
+    seen = []
+    monkeypatch.setattr(
+        cli.subprocess, "run", lambda cmd, **kw: seen.append((cmd, kw)) or subprocess.CompletedProcess(cmd, 0)
+    )
+    assert cli.main(["--root", str(tmp_path), "tripwire", "--seen", "--why", "dealt with"], env={}) == 0
+    cmd, kw = seen[0]
+    assert cmd[1].endswith("tripwire_seen.py") and cmd[2:] == ["--seen", "--why", "dealt with"]
+    assert kw["cwd"] == tmp_path.resolve()
+
+
 def test_practices_runs_the_engine_s_practices_with_its_arguments_untouched(tmp_path, monkeypatch):
     """E11-F4-03: the agents' hooks call crissp practices --claude|--vibe <event>; the payload stays on stdin."""
     seen = []
