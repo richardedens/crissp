@@ -22,7 +22,11 @@
 #       ruff (the pinned one, through py) on top of the part's own ruff configuration, with ruff's Bandit rules (S)
 #       added: a backend's lint is also a security lint. Tests may assert and use made-up secrets and random numbers;
 #       nothing else is allowed there that is not allowed in the code. Before a commit (the hook's CRISSP_STAGED) it lints
-#       the staged Python files of the folder only, the project's excludes still holding (--force-exclude).
+#       the staged Python files of the folder only, the project's excludes still holding (--force-exclude). E11-F1-02:
+#       crissp's limits for readable code come on top (lib/ruff_limits.py: C90, pylint's refactoring rules, RET, PIE,
+#       ERA, with thresholds no ruff configuration can loosen), and the findings are
+#       held per function (lib/ruff_hold.py: the knots the folder's lint baseline names do not block, a new one does).
+#       With CRISSP_LINT_BASELINE set it writes that baseline instead, once (lib/lint_start.py).
 CRISSP_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # F-186: the engine's own helpers run on the Python crissp runs on (the crissp command, lib/run.py and lib/hook.py say
 # which), never on whatever python3 or uv finds first on PATH: in a git hook that can be an older one, which cannot
@@ -34,7 +38,7 @@ audit() { "$CRISSP_PYTHON" "$CRISSP_LIB/audit.py" "$@"; }
 CRISSP_RUFF="E9,F63,F7,F82,S"
 quality() { "$CRISSP_PYTHON" "$CRISSP_LIB/quality.py" "$@"; }  # complexity and duplication, held by a ratchet (lib/quality.py)
 ruff_check() {
-  local ignores=() pattern code staged=() name
+  local ignores=() limits=() verdict=(judge "$PWD" --complete) pattern code staged=() name
   for pattern in "**/tests/**" "**/test_*.py" "**/conftest.py"; do
     for code in S101 S105 S106 S107 S311; do ignores+=(--extend-per-file-ignores "$pattern:$code"); done
   done
@@ -42,9 +46,13 @@ ruff_check() {
     while IFS= read -r name; do staged+=("$name"); done < <("$CRISSP_PYTHON" "$CRISSP_LIB/sources.py" staged .py .pyi)
     if [ ${#staged[@]} -eq 0 ]; then echo "ruff: no staged Python in this folder"; return 0; fi
     set -- --force-exclude "${staged[@]}"
+    verdict=(judge "$PWD")  # some files only: the baseline stays as it is
   fi
+  if [ -n "${CRISSP_LINT_BASELINE:-}" ]; then verdict=(start "$PWD"); fi
   while IFS= read -r name; do ignores+=("$name"); done < <("$CRISSP_PYTHON" "$CRISSP_LIB/lint_ratchet.py" ruff-args)
-  py -m ruff check --no-cache --ignore-noqa --extend-select "$CRISSP_RUFF" "${ignores[@]}" "$@"
+  while IFS= read -r name; do limits+=("$name"); done < <("$CRISSP_PYTHON" "$CRISSP_LIB/ruff_limits.py")
+  py -m ruff check --no-cache --ignore-noqa --output-format json --extend-select "$CRISSP_RUFF" "${limits[@]}" \
+    "${ignores[@]}" "$@" | "$CRISSP_PYTHON" "$CRISSP_LIB/ruff_hold.py" "${verdict[@]}"
 }
 py() {
   if [ -n "${PY:-}" ]; then "$PY" "$@"; else uv run --quiet --no-project --python "$CRISSP_PYTHON" --with-requirements "$TOOLS" python "$@"; fi

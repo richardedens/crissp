@@ -250,16 +250,16 @@ def write_baseline(root: Path, folder: Path, key: str, folders: dict, findings: 
     if problems:
         print("frontend-lint: no baseline written: the lint must run first")
         return 1
-    if key in folders:
+    if lint_ratchet.part(folders, key, "files") is not None:
         print(
             f"frontend-lint: {key} has a baseline already, and it only shrinks: each green run lowers it "
             f"({lint_ratchet.BASELINE})"
         )
         return 1
-    folders[key] = lint_ratchet.baseline_of(folder, findings)
-    lint_ratchet.save(root, folders)
+    files = lint_ratchet.baseline_of(folder, findings)["files"]
+    lint_ratchet.put(root, key, "files", files)
     print(
-        f"frontend-lint: baseline written for {key}: {len(findings)} findings in {len(folders[key]['files'])} files. "
+        f"frontend-lint: baseline written for {key}: {len(findings)} findings in {len(files)} files. "
         f"Commit {lint_ratchet.BASELINE}; from now on they only go down, and a new or changed file is clean."
     )
     return 0
@@ -274,15 +274,14 @@ def report(root: Path, key: str, folders: dict, blocking, allowed: int, shrunk, 
     known = f"; {allowed} more known in the baseline ({lint_ratchet.BASELINE})" if allowed else ""
     if blocking:
         print(f"Found {len(blocking)} {'error' if len(blocking) == 1 else 'errors'}{known}.")
-        if key not in folders:
+        if lint_ratchet.part(folders, key, "files") is None:
             print(
                 "frontend-lint: a project with code can switch the lint on step by step: crissp lint --baseline "
                 "writes what is found now, and from then on it only goes down (lib/lint_ratchet.py)"
             )
         return 1
     if shrunk is not None:
-        folders[key] = shrunk
-        lint_ratchet.save(root, folders)
+        lint_ratchet.put(root, key, "files", shrunk["files"])
         print(f"frontend-lint: fewer findings than the baseline: it shrank, commit {lint_ratchet.BASELINE}")
     if problems:
         return 1

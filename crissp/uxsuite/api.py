@@ -135,7 +135,8 @@ def _json(handler, code: int, data) -> None:
 def _file(handler, path: Path, under: tuple[Path, ...]) -> None:
     path = path.resolve()
     if not any(u.resolve() in path.parents for u in under) or not path.is_file() or path.suffix not in TYPES:
-        return _json(handler, 404, {"error": "not found"})
+        _json(handler, 404, {"error": "not found"})
+        return
     extra = {"Content-Security-Policy": SANDBOX} if path.suffix == ".html" and WEB.resolve() not in path.parents else {}
     _send(handler, 200, path.read_bytes(), TYPES[path.suffix], extra)
 

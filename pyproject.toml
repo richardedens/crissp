@@ -108,12 +108,38 @@ select = [
   "RUF",      # ruff's own: RUF043 (an ambiguous pytest.raises pattern, F-90), RUF100 (a noqa that suppresses nothing)
   "PLW1510",  # subprocess.run says whether a non-zero exit is an error (check=True or check=False)
   "D100",     # every module says what it is
+  # E11-F1-02: crissp's limits for readable code (crissp/testsuite/lib/limits.py), as every product's lint has them
+  # (lib/ruff_limits.py passes them to the step; here so an editor shows a knot where the step does). The knots
+  # crissp's code already had are held per function in crissp/testsuite/lint-baseline.json; a new one is red.
+  "C90",      # complexity
+  "PLR0", "PLR1", "PLR5",  # pylint's refactoring rules: branches, statements, arguments, returns, simpler forms
+  "RET",      # returns
+  "PIE",      # needless statements
+  "ERA",      # commented-out code
+  "PLR1702", "PLR0904", "PLR0914", "PLR0917",  # in preview (D-07): nesting, public methods, locals, positional args
 ]
 ignore = [
   "S603", "S607",  # the guards run git, bash and helm by design, as argument lists; a shell (S602) stays forbidden
 ]
 # crissp's messages use typographic dashes and the multiplication sign on purpose
 allowed-confusables = ["–", "×"]
+# D-07: the four preview rules above, and no other preview rule (each is selected by its full code)
+preview = true
+explicit-preview-rules = true
+
+# lib/limits.py's hard limits (test_python_lint holds them equal; the step passes them too, so a lower one here holds)
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.pylint]
+max-branches = 12
+max-statements = 50
+max-args = 6
+max-positional-args = 4
+max-returns = 6
+max-nested-blocks = 4
+max-public-methods = 20
+max-locals = 15
 
 [tool.ruff.lint.per-file-ignores]
 # Tests assert, use fixed throwaway secrets, paths and addresses, open their own local servers and import after their

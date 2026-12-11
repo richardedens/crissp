@@ -12,7 +12,8 @@ Rules, once a folder has a baseline:
 - A new file, or a changed one, has no findings at all: what is written or touched now is clean.
 - A green run that finds fewer shrinks the baseline (a file with none left, or gone, leaves it). It never grows.
 - A run of some files only (the pre-commit hook: the staged ones) judges those and leaves the baseline as it is.
-Without a baseline every finding is red, as before.
+Without a baseline every finding is red, as before. A Python folder's entry is lib/ruff_hold.py's instead ("functions":
+ruff's findings per function and rule, E11-F1-02), so a one-line fix in a file with old knots does not block.
 
 A rule can be switched off for the project, with a reason (F-153): crissp/testsuite/lint-exceptions.json,
 {"exceptions": [{"rule", "why", "by", "since"}]}, like accepted-risks.json. Its findings are not counted, every run
@@ -76,6 +77,21 @@ def save(root: Path, folders: dict) -> None:
     path.write_text(json.dumps(body, indent=1, sort_keys=False) + "\n", encoding="utf-8")
 
 
+def part(folders: dict, key: str, name: str) -> dict | None:
+    """One part of a folder's baseline ("files": this ratchet's, "functions": ruff_hold's), or None: not there yet."""
+    entry = folders.get(key) or {}
+    return entry.get(name) if name in entry else None
+
+
+def put(root: Path, key: str, name: str, value: dict | None) -> None:
+    """Write one part of a folder's baseline (None: take it out), the other part as it is; an empty folder leaves."""
+    folders = load(root)
+    entry = {k: v for k, v in (folders.get(key) or {}).items() if k != name}
+    entry |= {} if value is None else {name: value}
+    folders = {k: v for k, v in folders.items() if k != key} | ({key: entry} if entry else {})
+    save(root, folders)
+
+
 def counts(findings: list[dict]) -> dict[str, dict[str, int]]:
     out: dict[str, dict[str, int]] = {}
     for f in findings:
@@ -117,9 +133,9 @@ def judge(
     """What blocks, how many findings the baseline still allows, and the shrunk baseline (None: leave it as it is).
 
     Each blocking finding gets `why`. complete: every file of the folder was linted (not only the staged ones)."""
-    if known is None:
+    files = (known or {}).get("files")
+    if files is None:
         return [{**f, "why": ""} for f in findings], 0, None
-    files = known.get("files", {})
     blocking, allowed, kept = [], 0, {}
     for file, rules in counts(findings).items():
         mine = [f for f in findings if f["file"] == file]
@@ -131,7 +147,7 @@ def judge(
     if blocking or not complete:
         return blocking, allowed, None
     tighter = {"files": dict(sorted(kept.items()))}
-    return [], allowed, (tighter if tighter != known else None)
+    return [], allowed, (tighter if tighter["files"] != files else None)
 
 
 # F-153: a rule switched off for this project, with why, by whom and since when (like accepted-risks.json)

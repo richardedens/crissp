@@ -464,11 +464,7 @@ def main(argv: list[str], root: Path | None = None) -> int:
     conf = (loaded["audit"] or {}).get("quality") or {}
     held = loaded["complexity"]["limits"]  # E11-F1-01: crissp's, or the project's stricter ones
     code, functions, measured, problems = _measure(root, conf, held)
-    regressions, said, clean = [], "held", []
-    if not problems:
-        regressions, said = _ratchet(root / "crissp/testsuite/quality-baseline.json", measured, held, reason)
-        spoiled, clean = keep_clean(root, code, measured)
-        regressions += spoiled
+    regressions, said, clean = ([], "held", []) if problems else _held_back(root, code, measured, held, reason=reason)
     report = {
         **_report(root, conf, code, functions, measured, held),
         "regressions": regressions,
@@ -477,11 +473,22 @@ def main(argv: list[str], root: Path | None = None) -> int:
         "clean": clean,
         "ok": not regressions and not problems,
     }
+    _write(root, report)
+    return 0 if report["ok"] else 1
+
+
+def _held_back(root: Path, code: list[str], measured: dict, held: dict, *, reason: str | None):
+    """The regressions (the ratchet's and the clean parts'), what the baseline said, and the clean parts."""
+    regressions, said = _ratchet(root / "crissp/testsuite/quality-baseline.json", measured, held, reason)
+    spoiled, clean = keep_clean(root, code, measured)
+    return regressions + spoiled, said, clean
+
+
+def _write(root: Path, report: dict) -> None:
     results = project.results(root)
     results.mkdir(parents=True, exist_ok=True)
     (results / "quality.json").write_text(json.dumps(report, indent=1) + "\n")
     print(render(report))
-    return 0 if report["ok"] else 1
 
 
 if __name__ == "__main__":  # pragma: no cover — run by the quality step; main() is tested

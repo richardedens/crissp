@@ -138,14 +138,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             return
         if path == "/dashboard/workers.json":
-            return self._json(200, workers.state(self.live.root))
+            self._json(200, workers.state(self.live.root))
+            return
         if path == "/dashboard/activity.json":
-            return self._json(200, activity.state(self.live.root))
+            self._json(200, activity.state(self.live.root))
+            return
         if path == "/dashboard/stages.json":
-            return self._json(200, stages.state(self.live.root))
+            self._json(200, stages.state(self.live.root))
+            return
         if path == "/dashboard/stamp":
             stamp = self.live.stamp()  # whose (F-09), and why it is not current when it is not (F-32)
-            return self._json(
+            self._json(
                 200,
                 {
                     "stamp": stamp,
@@ -154,10 +157,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "crissp": os.environ.get("CRISSP_VERSION", ""),  # F-170: an older crissp's server is restarted
                 },
             )
+            return
         if path.startswith("/look/"):
-            return self._look(path[len("/look/") :])
+            self._look(path[len("/look/") :])
+            return
         if path == "/ux" or path.startswith("/ux/"):
-            return self._ux("GET")
+            self._ux("GET")
+            return
         if path == "/results/data.js":
             self.live.stamp()  # a first load gets current data too
         super().do_GET()
@@ -165,19 +171,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self) -> None:
         path = self.path.split("?", 1)[0]
         if path == "/ux" or path.startswith("/ux/"):
-            return self._ux("POST")
+            self._ux("POST")
+            return
         self._json(404, {"error": "not found"})
 
     def _ux(self, method: str) -> None:
         if not self.ux:
-            return self._json(404, {"error": "this repository has no UX suite (crissp/uxsuite)"})
+            self._json(404, {"error": "this repository has no UX suite (crissp/uxsuite)"})
+            return
         self.ux.handle(self, method)
 
     def _look(self, name: str) -> None:
         """One file of the shared look, nothing beside it."""
         file = (self.look / name).resolve()
         if file.parent != self.look.resolve() or not file.is_file():
-            return self._json(404, {"error": "not found"})
+            self._json(404, {"error": "not found"})
+            return
         body = file.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", self.guess_type(str(file)))

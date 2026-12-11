@@ -147,3 +147,20 @@ def test_before_a_commit_only_the_staged_files_are_linted_and_the_baseline_stays
     linted = [argv[-1] for tool, argv, _ in npm.calls if tool == "eslint"]
     assert linted == ["src/clean.js"] and [t for t, _, _ in npm.calls] == ["eslint"]  # no staged CSS: no stylelint
     assert (shop / lint_ratchet.BASELINE).read_text() == before  # src/old.js's findings were not seen, nor dropped
+
+
+def test_a_folder_holds_its_files_and_its_functions_side_by_side_and_each_writer_keeps_the_other(shop, capsys):
+    """One folder linted for its scripts and its Python (crissp's own "."): the ratchet's "files" and ruff_hold's
+    "functions" are two parts of one entry; each is written, shrunk and refused on its own part only."""
+    functions = {"shop.py::Shop.open": {"C901": 1}}
+    lint_ratchet.put(shop, "app/frontend", "functions", functions)
+    assert lint(shop, OLD) == 1  # functions alone switch no file ratchet on: every finding blocks
+    assert lint(shop, OLD, "--baseline") == 0  # the files part is written next to the functions
+    assert lint(shop, OLD, "--baseline") == 1  # and once only
+    assert lint(shop, {"src/old.js": ["no-undef"]}) == 0  # shrinks the files part
+    entry = lint_ratchet.load(shop)["app/frontend"]
+    assert entry["functions"] == functions and list(entry["files"]) == ["src/old.js"]
+    lint_ratchet.put(shop, "app/frontend", "functions", {})
+    assert lint_ratchet.load(shop)["app/frontend"]["files"] == entry["files"]
+    assert lint_ratchet.part(lint_ratchet.load(shop), "app/frontend", "files") == entry["files"]
+    assert lint_ratchet.part({}, "app/frontend", "files") is None

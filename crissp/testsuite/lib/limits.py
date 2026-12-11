@@ -31,6 +31,7 @@ CRISSP = {
     "statements": Limit(30, 50, "statements in a function"),
     "nesting": Limit(3, 4, "blocks nested in a function"),
     "params": Limit(4, 6, "parameters of a function (more: one typed object)"),
+    "positional": Limit(3, 4, "positional parameters of a function (more: keyword-only)"),
     "returns": Limit(4, 6, "return statements in a function"),
     "branches": Limit(8, 12, "branches in a function"),
     "nested_callbacks": Limit(2, 3, "callbacks nested in each other"),

@@ -69,6 +69,320 @@
       "sonarjs/cognitive-complexity": 4
      }
     }
+   },
+   "functions": {
+    "crissp/testsuite/lib/activity.py::session": {
+     "PLR0914": 1
+    },
+    "crissp/testsuite/lib/approvers.py::_same_question": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/approvers.py::verify": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/asked.py::answered": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::_finding": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::_place": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::_report": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::_scanner.scan": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::_scans": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::_stack": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::_zap": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::dast_all": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::licenses_all": {
+     "PLR0914": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::risk_problem": {
+     "PLR0911": 1
+    },
+    "crissp/testsuite/lib/audit.py::run_all": {
+     "PLR0914": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::sast_all": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/audit.py::scan_images": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/check.py::changed": {
+     "C901": 1,
+     "PLR0911": 1,
+     "PLR0912": 1,
+     "PLR0914": 1,
+     "PLR0915": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/check.py::everything": {
+     "PLR0911": 1
+    },
+    "crissp/testsuite/lib/cluster_plan.py::render_plan": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/collect.py::main": {
+     "PLR0914": 1
+    },
+    "crissp/testsuite/lib/deploy_plan.py::plan": {
+     "PLR0913": 1
+    },
+    "crissp/testsuite/lib/frontend_lint.py::lint": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/frontend_lint.py::main": {
+     "PLR0914": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/frontend_lint.py::report": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/frontend_lint.py::write_baseline": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/gate.py::check": {
+     "C901": 1,
+     "PLR0912": 1,
+     "PLR0914": 1,
+     "PLR0915": 1
+    },
+    "crissp/testsuite/lib/gate.py::diff_coverage": {
+     "PLR0912": 1
+    },
+    "crissp/testsuite/lib/gatekeep.py::_asked": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/gatekeep.py::approve": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/gatekeep.py::baseline": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/gatekeep.py::platform_yes": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/gatekeep.py::record": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/guards.py::_read": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/guards.py::_simple": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/guards.py::image_problems": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/guards.py::reachable": {
+     "S310": 1
+    },
+    "crissp/testsuite/lib/hook.py::_each": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/lint_ratchet.py::_file": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/measure.py::details": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/measure.py::report": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/movement.py::_record": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/movement.py::moves": {
+     "PLR0914": 1
+    },
+    "crissp/testsuite/lib/pin.py::report": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/quality.py::_report": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/run.py::run_step": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/serve.py::Handler.do_GET": {
+     "PLR0911": 1
+    },
+    "crissp/testsuite/lib/serve.py::server": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/sessionview.py::branch": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/setup_plan.py::apply": {
+     "PLR0911": 1,
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/setup_plan.py::make_venv": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/setup_plan.py::plan": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/stages.py::stage": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/tripwire.py::run": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/vibesessions.py::read": {
+     "C901": 1,
+     "PLR0912": 1
+    },
+    "crissp/testsuite/lib/workers.py::state": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/lib/workers.py::step_state": {
+     "PLR0914": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/package_tests/test_cli.py::test_a_guards_options_pass_through": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/package_tests/test_package.py::test_init_makes_a_crissp_project_that_is_green": {
+     "PLR0915": 1
+    },
+    "crissp/testsuite/tests/test_activity.py::use": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/tests/test_approvers.py::run": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/tests/test_asked.py::vibe_session": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/tests/test_collect.py::_journey": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/tests/test_crissp_tool.py::test_features_and_their_pbis_are_three_levels": {
+     "PLR0915": 1
+    },
+    "crissp/testsuite/tests/test_dast.py::Docker.__init__": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/tests/test_setup_plan.py::test_what_cannot_be_installed_stops_with_how_to_fix_it": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/tests/test_stages.py::repo": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/testsuite/tests/test_vibesessions.py::session": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/tests/test_workers.py::ran": {
+     "PLR0917": 1
+    },
+    "crissp/testsuite/tests/test_workers.py::test_a_steps_workers_are_the_tightest_limit": {
+     "PLR0917": 1
+    },
+    "crissp/tool/server.py::backlog": {
+     "PLR0911": 1
+    },
+    "crissp/uxsuite/api.py::_send": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/cli.py::ask": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/tests/test_ux_api.py::post": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/tests/test_ux_api.py::test_a_wrong_write_is_a_clear_400": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/tests/ux_kit.py::finish": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_backlog.py::file_pbi": {
+     "PLR0913": 1,
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_config.py::_whole": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_map.py::build": {
+     "C901": 1
+    },
+    "crissp/uxsuite/ux_map.py::capture": {
+     "PLR1702": 1
+    },
+    "crissp/uxsuite/ux_review.py::_next": {
+     "PLR0911": 1,
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_shoot.py::capture": {
+     "PLR1702": 1
+    },
+    "crissp/uxsuite/ux_team.py::_common": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_team.py::_next": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_team.py::enqueue": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_team.py::proposal_prompt": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_team.py::request": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_team.py::round_prompt": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_team.py::start": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_verdicts.py::_built": {
+     "PLR0917": 1
+    },
+    "crissp/uxsuite/ux_verdicts.py::after": {
+     "PLR0911": 1
+    },
+    "crissp/uxsuite/ux_verdicts.py::record": {
+     "C901": 1,
+     "PLR0912": 1
+    },
+    "src/crissp/cli.py::init": {
+     "PLR0917": 1
+    },
+    "src/crissp/cli.py::main": {
+     "PLR0911": 1
+    }
    }
   }
  }

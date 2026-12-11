@@ -349,11 +349,12 @@ def add_new_steps(root: Path) -> list[str]:
 
 
 def lint_baseline(root: Path, env: dict) -> list[str]:
-    """F-155: a project with a frontend already: its lint baseline, so the lint is green from the first run."""
+    """F-155: a project with a frontend or a backend already: its lint baseline, so the lint is green from the first
+    run (E11-F1-02: the backend's knots over crissp's limits too)."""
     if not lint_start.pending(root):
         return []
     lint_start.start(root, engine_env(root, env))
-    return [f"{lint_start.lint_ratchet.BASELINE} (what the frontend lint finds now: it only goes down)"]
+    return [f"{lint_start.lint_ratchet.BASELINE} (what the lint finds now: it only goes down)"]
 
 
 def engine_env(root: Path, env: dict) -> dict:

@@ -197,11 +197,9 @@ def test_audit_runs_the_engines_security_scans_for_the_project(tmp_path):
 
 def test_ruff_check_adds_the_bandit_rules_and_allows_asserts_and_made_up_passwords_in_tests(tmp_path):
     """F-44: a project's backend lint brings ruff's S rules on top of its own ruff configuration (never written into
-    the project); a test may assert and use made-up secrets."""
-    bin_ = tmp_path / "bin"
-    bin_.mkdir()
-    (bin_ / "py").write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n')
-    (bin_ / "py").chmod(0o755)
+    the project); a test may assert and use made-up secrets. E11-F1-02: crissp's limits for readable code come on top
+    too, and ruff's JSON report goes to the hold (lib/ruff_hold.py), which judges it."""
+    bin_ = stand_in_ruff(tmp_path)
     done = subprocess.run(
         ["bash", "-c", "ruff_check ."],
         capture_output=True,
@@ -212,14 +210,63 @@ def test_ruff_check_adds_the_bandit_rules_and_allows_asserts_and_made_up_passwor
             "BASH_ENV": str(LIB / "steps.sh"),
             "PY": str(bin_ / "py"),
             "CRISSP_ROOT": str(tmp_path),
+            "CRISSP_PYTHON": sys.executable,
+            "ARGS_FILE": str(tmp_path / "args"),
         },
     )
-    argv = done.stdout.splitlines()
-    assert argv[:6] == ["-m", "ruff", "check", "--no-cache", "--ignore-noqa", "--extend-select"] and argv[-1] == "."
-    assert argv[6] == "E9,F63,F7,F82,S"  # F-176: crissp's own rules on top, and a
+    assert done.returncode == 0 and done.stdout == "ruff: clean\n", done.stdout + done.stderr
+    argv = (tmp_path / "args").read_text().splitlines()
+    assert argv[:6] == ["-m", "ruff", "check", "--no-cache", "--ignore-noqa", "--output-format"] and argv[-1] == "."
+    assert argv[6:9] == ["json", "--extend-select", "E9,F63,F7,F82,S"]  # F-176: crissp's own rules on top, and a
+    assert argv[9:11] == ["--extend-select", "C90,PLR0,PLR1,PLR5,RET,PIE,ERA,PLR1702,PLR0904,PLR0914,PLR0917"]
+    assert "lint.mccabe.max-complexity = 15" in argv
     ignores = {argv[i + 1] for i, a in enumerate(argv) if a == "--extend-per-file-ignores"}
     assert {"**/tests/**:S101", "**/test_*.py:S105", "**/conftest.py:S106"} <= ignores
     assert not any(i.endswith(":S602") for i in ignores)  # a shell=True is never allowed, not even in a test
+
+
+def stand_in_ruff(tmp_path: Path, report: str = "[]") -> Path:
+    """py, standing in for the pinned ruff: it writes its arguments to $ARGS_FILE and reports what it is given."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(exist_ok=True)
+    (bin_ / "py").write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"$ARGS_FILE\"\necho '{report}'\n")
+    (bin_ / "py").chmod(0o755)
+    return bin_
+
+
+def knot(branches: int) -> str:
+    body = "".join(f"    if x == {n}:\n        y += {n}\n" for n in range(branches))
+    return f'"""A planted knot."""\n\n\ndef knot(x):\n    y = 0\n{body}    return y\n'
+
+
+def test_ruff_check_is_red_on_a_new_knot_and_holds_the_knots_its_baseline_names(tmp_path):
+    """E11-F1-02: the real pinned ruff (a test tool) on a planted function of complexity 16. A looser pyproject does
+    not let it through; once the folder's baseline holds it (CRISSP_LINT_BASELINE, as crissp lint --baseline writes it),
+    it passes, and a second knot is red."""
+    backend = tmp_path / "app/backend"
+    backend.mkdir(parents=True)
+    (backend / "pyproject.toml").write_text("[tool.ruff.lint.mccabe]\nmax-complexity = 30\n")
+    (backend / "knot.py").write_text(knot(15))
+    env = {
+        "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin",
+        "BASH_ENV": str(LIB / "steps.sh"),
+        "PY": sys.executable,
+        "CRISSP_ROOT": str(tmp_path),
+        "CRISSP_PYTHON": sys.executable,
+    }
+
+    def lint(**more) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["bash", "-c", "ruff_check ."], capture_output=True, text=True, check=False, env=env | more, cwd=backend
+        )
+
+    red = lint()
+    assert red.returncode == 1 and "C901 `knot` is too complex (16 > 15)" in red.stdout, red.stdout + red.stderr
+    assert lint(CRISSP_LINT_BASELINE="1").returncode == 0
+    held = lint()
+    assert held.returncode == 0 and "finding(s) held by crissp/testsuite/lint-baseline.json" in held.stdout
+    (backend / "knot.py").write_text(knot(15) + "\n\n" + knot(15).split('"""\n', 2)[1].replace("knot", "other"))
+    assert "C901 `other` is too complex" in lint().stdout
 
 
 def test_without_py_it_runs_the_pinned_tools_with_uv(tmp_path):
@@ -381,14 +428,15 @@ def test_covered_loads_the_timing_plugin_when_the_run_names_it(tmp_path):  # E1-
 
 def test_before_a_commit_ruff_check_lints_the_staged_python_only(tmp_path):
     """F-154: with the hook's staged list (CRISSP_STAGED) the backend lint checks the staged Python files of its folder,
-    the project's excludes still holding (--force-exclude); with none staged there it says so and passes."""
-    bin_ = tmp_path / "bin"
-    bin_.mkdir()
-    (bin_ / "py").write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n')
-    (bin_ / "py").chmod(0o755)
+    the project's excludes still holding (--force-exclude); with none staged there it says so and passes. E11-F1-02:
+    some files only, so the hold leaves the baseline as it is."""
+    bin_ = stand_in_ruff(tmp_path)
     (bin_ / "python3").symlink_to(sys.executable)  # F-186: crissp's Python first, as the hook has it (not a Mac's 3.9)
     backend = tmp_path / "app/backend"
     backend.mkdir(parents=True)
+    baseline = tmp_path / "crissp/testsuite/lint-baseline.json"
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text(json.dumps({"folders": {"app/backend": {"functions": {"old.py::f": {"C901": 1}}}}}))
     staged = tmp_path / "staged"
     staged.write_text("app/backend/api.py\napp/backend/my file.py\napp/backend/README.md\napp/frontend/a.js\n")
     env = {
@@ -397,12 +445,14 @@ def test_before_a_commit_ruff_check_lints_the_staged_python_only(tmp_path):
         "PY": str(bin_ / "py"),
         "CRISSP_STAGED": str(staged),
         "CRISSP_ROOT": str(tmp_path),
+        "ARGS_FILE": str(tmp_path / "args"),
     }
     done = subprocess.run(
         ["bash", "-c", "ruff_check ."], capture_output=True, text=True, check=False, env=env, cwd=backend
     )
-    argv = done.stdout.splitlines()
+    argv = (tmp_path / "args").read_text().splitlines()
     assert argv[-3:] == ["--force-exclude", "api.py", "my file.py"] and "." not in argv, done.stderr
+    assert done.returncode == 0 and "old.py::f" in baseline.read_text()  # not shrunk by a run of some files
     staged.write_text("app/frontend/a.js\n")
     done = subprocess.run(
         ["bash", "-c", "ruff_check ."], capture_output=True, text=True, check=False, env=env, cwd=backend

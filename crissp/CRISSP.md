@@ -268,7 +268,10 @@ page. A new capability is documented by a journey in the same piece of work.
   installed once into crissp's cache, over the project's own files (never git-ignored or build output). The project's
   `package.json` and files stay as they are. A project with code switches it on with a baseline that only shrinks
   (`crissp repair --yes` writes it, `crissp lint --baseline` again; `crissp/testsuite/lint-baseline.json`), and switches a rule off only with a reason
-  (`crissp/testsuite/lint-exceptions.json`), which the dashboard shows.
+  (`crissp/testsuite/lint-exceptions.json`), which the dashboard shows. The backend's lint (`ruff_check`) holds
+  crissp's limits for readable code (complexity 15, branches 12, arguments 6, nesting 4, …: `lib/limits.py`) whatever
+  the backend's own ruff configuration says (it may only make one stricter); the knots a backend already has are held
+  per function in the same baseline, so they do not block a one-line fix, and a new one is red.
 - **The lint runs before every commit**: `.githooks/pre-commit` runs the lint steps (`lint` and every `*-lint` step)
   with the crissp `.mcp.json` pins (`crissp hook`), on the staged files only (a part with nothing staged is skipped;
   `crissp check` still lints everything), and `core.hooksPath .githooks` turns it on. `crissp init` sets it

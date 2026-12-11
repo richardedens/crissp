@@ -116,9 +116,10 @@ def _simpler(old: dict, new: dict) -> bool:
     return better and not any(new[m] > old[m] for m in shared)
 
 
-def _legacy(name: str, old: dict, new: dict, held: dict, on_touch: str) -> str | None:
+def _legacy(name: str, old: dict, new: dict, rules: dict) -> str | None:
+    held = rules["limits"]
     now = _over(new, held)
-    if on_touch == "strict" and now:
+    if rules["on_touch"] == "strict" and now:
         return f"{name} was changed and is still {_said(now)}; on_touch is strict: a touched function must be within the limits."
     if _simpler(old, new):
         return None
@@ -126,20 +127,22 @@ def _legacy(name: str, old: dict, new: dict, held: dict, on_touch: str) -> str |
     return f"{name} was changed and is still {_said(now or _over(old, held))} (was {was}). Touched it, so leave it simpler."
 
 
-def verdict(name: str, old: dict | None, new: dict, held: dict, on_touch: str) -> str | None:
-    """What stops this function, or None."""
+def verdict(name: str, old: dict | None, new: dict, rules: dict) -> str | None:
+    """What stops this function, or None. rules: the project's complexity (its limits and on_touch)."""
+    held = rules["limits"]
     if old is None:
         return f"{name} is new and over the limit: {_said(_over(new, held))}." if _over(new, held) else None
     if old["body"] == new["body"]:
         return None  # untouched: the ratchet's
     if _over(old, held):
-        return _legacy(name, old, new, held, on_touch)
+        return _legacy(name, old, new, rules)
     now = _over(new, held)
     return f"{name} was within the limits and now is not: {_said(now)}." if now else None
 
 
-def gamed(rel: str, name: str, before: dict, now: dict, text: str) -> str | None:
-    """E11-F2-04: a new function that only games the counter (lib/gaming.py), or None."""
+def gamed(name: str, before: dict, now: dict, side: tuple[str, str | None, str]) -> str | None:
+    """E11-F2-04: a new function that only games the counter (lib/gaming.py), or None. side: the file (_sides)."""
+    rel, _, text = side
     if name in before or now[name]["name"] == "(anonymous)":
         return None
     if gaming.meaningless(name, set(now)):
@@ -191,7 +194,6 @@ def check(root: Path, changes, lizard=None) -> list[str]:
     sides = _sides(changes, (conf["audit"] or {}).get("quality") or {})
     if not sides:
         return []
-    held, on_touch = conf["complexity"]["limits"], conf["complexity"]["on_touch"]
     try:
         measured = _measured(sides, lizard or run_lizard)
     except quality.QualityError as e:
@@ -201,8 +203,8 @@ def check(root: Path, changes, lizard=None) -> list[str]:
         for rel, (before, now) in measured.items()
         for name, f in now.items()
         for line in (
-            verdict(f"{rel}::{name}", before.get(name), f, held, on_touch),
-            gamed(rel, name, before, now, sides[rel][2]),
+            verdict(f"{rel}::{name}", before.get(name), f, conf["complexity"]),
+            gamed(name, before, now, sides[rel]),
         )
         if line
     ]

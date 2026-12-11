@@ -90,3 +90,9 @@ def test_run_as_a_script_it_exits_with_mains_answer(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as done:
         runpy.run_path(str(LIB / "limits.py"), run_name="__main__")
     assert done.value.code == 0
+
+
+def test_positional_parameters_have_their_own_limit_of_four():
+    """E11-F1-02: ruff's max-positional-args (PLR0917) reads its number from here, like every other threshold."""
+    assert limits.CRISSP["positional"].hard == 4 and limits.CRISSP["positional"].target <= 4
+    assert limits.CRISSP["positional"].hard <= limits.CRISSP["params"].hard

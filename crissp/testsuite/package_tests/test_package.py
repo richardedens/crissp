@@ -230,6 +230,17 @@ def test_init_makes_a_crissp_project_that_is_green(crissp, tmp_path):
     assert moved.returncode == 0 and "Certificate moved: green for this commit." in moved.stdout, (
         moved.stdout + moved.stderr
     )
+    assert_a_knot_is_refused(project, env)
+
+
+def assert_a_knot_is_refused(project, env) -> None:
+    """E11-F1-02: crissp's limits for readable code hold in every product: a function of complexity 16 is refused."""
+    branches = "".join(f'    if x == "{n}":\n        y += 1\n' for n in range(15))
+    (project / "app/backend/knot.py").write_text(f"def knot(x):\n    y = 0\n{branches}    return y\n")
+    run(["git", "add", "app/backend/knot.py"], project, env)
+    knot = run(["git", "commit", "-q", "-m", "A knot"], project, env, check=False)
+    said = knot.stdout + knot.stderr
+    assert knot.returncode != 0 and "C901 `knot` is too complex (16 > 15)" in said, said
 
 
 def test_mcp_answers_for_the_project_it_is_started_in(crissp, tmp_path):

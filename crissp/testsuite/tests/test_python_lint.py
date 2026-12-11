@@ -1,6 +1,7 @@
 """crissp lints its own Python (F-35): the pinned ruff, configured in pyproject.toml, runs as the `python-lint` step over src/,
 crissp/ and site/, check.sh runs it for every change there, and CI runs it on every push and pull request."""
 
+import json
 import re
 import subprocess
 import sys
@@ -152,7 +153,7 @@ def _stand_in(monkeypatch, answers: dict[str, subprocess.CompletedProcess]) -> l
             return real(cmd, **kw)
         calls.append(cmd)
         name = "pylint" if "pylint" in cmd else "ruff format" if "format" in cmd else "ruff"
-        return answers.get(name) or subprocess.CompletedProcess(cmd, 0, "", "")
+        return answers.get(name) or subprocess.CompletedProcess(cmd, 0, "[]" if name == "ruff" else "", "")
 
     monkeypatch.setattr(pl.subprocess, "run", run)
     return calls
@@ -194,17 +195,79 @@ def test_the_step_is_clean_or_names_every_finding(tmp_path, monkeypatch, capsys)
     calls = _stand_in(monkeypatch, {})
     assert pl.main({"CRISSP_ROOT": str(root)}) == 0
     assert "python-lint: clean" in capsys.readouterr().out
-    assert calls[0] == [sys.executable, "-m", "ruff", "check", "--no-cache", "--quiet", "src", "crissp", "site"]
+    head = [sys.executable, "-m", "ruff", "check", "--no-cache", "--output-format", "json", "--extend-select"]
+    assert calls[0][:8] == head and calls[0][-3:] == ["src", "crissp", "site"]
+    assert "lint.mccabe.max-complexity = 15" in calls[0]  # E11-F1-02: crissp's limits, as for every product
     assert calls[1] == [sys.executable, "-m", "ruff", "format", "--check", "--no-cache", "src", "crissp", "site"]
     (root / "crissp/tool/server.py").write_text("import requests\n")
-    _stand_in(monkeypatch, {"ruff": subprocess.CompletedProcess([], 1, "crissp/tool/server.py:1:1: F401 unused\n", "")})
+    unused = [
+        {
+            "filename": str(root / "crissp/tool/server.py"),
+            "code": "F401",
+            "location": {"row": 1, "column": 1},
+            "message": "unused",
+        }
+    ]
+    _stand_in(monkeypatch, {"ruff": subprocess.CompletedProcess([], 1, json.dumps(unused), "")})
     monkeypatch.chdir(root)
     assert pl.main({}) == 1
     assert capsys.readouterr().out.splitlines() == [
         "python-lint: 2 finding(s):",
-        "  ruff: crissp/tool/server.py:1:1: F401 unused",
+        "  ruff: crissp/tool/server.py:1:1: F401 unused (new: the baseline holds no F401 in <module>)",
         "  crissp/tool/server.py:1: imports requests, not the standard library",
     ]
+
+
+def test_pyproject_selects_the_limits_so_an_editor_gives_the_steps_answer():
+    """E11-F1-02: the step passes the rules and thresholds (D-04); pyproject.toml says the same, so an editor and a
+    hand-run ruff show a knot where the step does. pylint's magic numbers (PLR2) are no complexity rule: a test compares
+    with the numbers it expects, so they are not selected (never a per-file ignore)."""
+    ruff = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["ruff"]["lint"]
+    import ruff_limits
+
+    for rule in (*ruff_limits.RULES, *ruff_limits.PREVIEW):
+        assert rule in ruff["select"], rule
+    assert ruff["preview"] is True and ruff["explicit-preview-rules"] is True
+    wanted = ruff_limits.thresholds(project.load(ROOT)["complexity"], {})
+    own = {f"lint.{s}.{k}": v for s in ("mccabe", "pylint") for k, v in ruff[s].items()}
+    assert own == wanted
+    assert "PLR" not in ruff["select"] and not any("PLR" in r for p in ruff["per-file-ignores"].values() for r in p)
+
+
+def test_a_ruff_that_wrote_no_report_is_a_finding_with_what_it_said(tmp_path, monkeypatch):
+    _stand_in(monkeypatch, {"ruff": subprocess.CompletedProcess([], 2, "", "error: bad config\n")})
+    assert pl.ruff(tmp_path) == ["ruff: error: bad config"]
+    _stand_in(monkeypatch, {"ruff": subprocess.CompletedProcess([], 2, "{}", "")})
+    assert pl.ruff(tmp_path) == ["ruff: wrote no report (exit 2)"]
+
+
+def knot(branches: int) -> str:
+    body = "".join(f'    if x == "{n}":\n        y += 1\n' for n in range(branches))  # a string is no magic value
+    return f'"""A planted knot."""\n\n\ndef knot(x):\n    y = 0\n{body}    return y\n'
+
+
+def test_crissps_lint_is_red_on_a_new_knot_and_holds_the_ones_its_baseline_names(tmp_path, capsys):
+    """E11-F1-02: the real pinned ruff (a test tool) over a planted function of complexity 16 in crissp's layout, with
+    a pyproject.toml that says 30: red. Held by the baseline (as crissp's own knots are), it passes and says so; once it
+    is gone the baseline shrinks."""
+    (tmp_path / "pyproject.toml").write_text("[tool.ruff.lint.mccabe]\nmax-complexity = 30\n")
+    for folder in ("crissp/tool", "src", "site"):
+        (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / "crissp/tool/knot.py").write_text(knot(15))
+    assert pl.ruff(tmp_path) == [
+        "ruff: crissp/tool/knot.py:4:5: C901 `knot` is too complex (16 > 15) (new: the baseline holds no C901 in knot)",
+        "ruff: crissp/tool/knot.py:4:5: PLR0912 Too many branches (15 > 12) (new: the baseline holds no PLR0912 in knot)",
+    ]
+    baseline = {"folders": {".": {"functions": {"crissp/tool/knot.py::knot": {"C901": 1, "PLR0912": 1}}}}}
+    (tmp_path / "crissp/testsuite").mkdir(parents=True)
+    (tmp_path / "crissp/testsuite/lint-baseline.json").write_text(json.dumps(baseline))
+    assert pl.ruff(tmp_path) == []
+    assert "python-lint: ruff: 2 finding(s) held by crissp/testsuite/lint-baseline.json" in capsys.readouterr().out
+    (tmp_path / "crissp/tool/knot.py").write_text(knot(3))
+    assert pl.ruff(tmp_path) == []
+    assert json.loads((tmp_path / "crissp/testsuite/lint-baseline.json").read_text())["folders"]["."] == {
+        "functions": {}
+    }
 
 
 def test_a_change_to_the_lint_tools_runs_their_tests_and_the_python_lint():

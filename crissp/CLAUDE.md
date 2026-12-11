@@ -47,7 +47,9 @@ This project's steps (`crissp/testsuite/suites.json`):
 - `gate`: the coverage gate (coverage only goes up).
 - `python-lint`: `crissp/testsuite/lint/python_lint.py`, over this repository's Python (`src/`, `crissp/`, `site/`): the
   pinned ruff with the rules in `pyproject.toml` (`[tool.ruff]`) and its layout (`ruff format --check`; git blame skips
-  the one layout commit, `.git-blame-ignore-revs`), an import scan that holds the engine to the standard
+  the one layout commit, `.git-blame-ignore-revs`), crissp's limits for readable code as ruff's rules (`lib/ruff_limits.py`,
+  as for every product; the knots crissp's code had are held per function in `crissp/testsuite/lint-baseline.json`,
+  `lib/ruff_hold.py`: a new one is red, the baseline only shrinks), an import scan that holds the engine to the standard
   library, and pylint's duplicate-code check (pinned in `crissp/testsuite/lint/requirements.txt`, `[tool.pylint]`).
 - `deploy`: `crissp/deploy/check.sh`, with helm lint and template, `terraform fmt` and `validate` when Terraform is
   installed (otherwise a visible "skipped"), and the chart's structure tests.

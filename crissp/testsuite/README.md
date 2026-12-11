@@ -39,7 +39,7 @@ CSS at most 3 rules deep, 4 compound selectors, specificity 0,4,0 and no id. cri
 to the same (`lint/own_lint.py`, through the lint ratchet), and `lint/planted.py` proves both configurations with code
 planted one over each limit.
 A project that already has code gets its lint baseline from `crissp repair --yes` or `crissp init` (each
-`frontend_lint` step without one), and `crissp lint --baseline` writes them all again: what is found now goes into
+`frontend_lint` step without one, and each `ruff_check` step whose folder is there, held per function: below), and `crissp lint --baseline` writes them all again: what is found now goes into
 `crissp/testsuite/lint-baseline.json` (commit it), and from then on the findings only go down (`lib/lint_ratchet.py`:
 an unchanged file keeps at most its counts per rule, a new or changed file is clean, a green run with fewer shrinks
 it). A rule the project switches off goes into `crissp/testsuite/lint-exceptions.json`, `{"exceptions": [{"rule",
@@ -225,7 +225,17 @@ counts; without one, Semgrep's defaults apply (they skip tests). Every rule has 
 before it scans `src`, `crissp` and `site`.
 
 The backend's lint (`ruff_check`, a helper of `lib/steps.sh`) adds ruff's Bandit rules (`S`) on top of the part's own
-ruff configuration; in tests an `assert`, a made-up password and `random` are allowed.
+ruff configuration; in tests an `assert`, a made-up password and `random` are allowed. It also adds crissp's limits
+for readable code (`lib/ruff_limits.py`, E11-F1-02): complexity (`C90`), pylint's refactoring rules (`PLR0`, `PLR1`,
+`PLR5`: branches, statements, arguments, returns), `RET`, `PIE` and commented-out code (`ERA`), with four preview rules
+(nesting, public methods, locals, positional arguments) and no other. The thresholds are `lib/limits.py`'s hard limits
+(complexity 15, branches 12, statements 50, arguments 6, positional 4, returns 6, nesting 4, public methods 20, locals
+15), passed as `--config` overrides: the part's `pyproject.toml` or `ruff.toml` may set one lower, never higher, and
+suites.json `complexity.limits` may make one stricter. The findings are held per function (`lib/ruff_hold.py`): the
+folder's entry in `crissp/testsuite/lint-baseline.json` ("functions", written by `crissp init`, `crissp repair --yes`
+or `crissp lint --baseline` when the folder is there) keeps the knots it had, a new function over a limit or one more
+finding is red, a full green run with fewer shrinks it, and a one-line fix in a file with old knots is not blocked.
+crissp's own `python-lint` step holds crissp's code the same way (the entry ".").
 
 ## Code quality (lib/quality.py)
 

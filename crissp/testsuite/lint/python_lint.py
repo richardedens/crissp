@@ -4,7 +4,10 @@
 
 Run in crissp's own checkout (CRISSP_ROOT, else the current directory). Three checks, each finding named:
 - ruff check over src/, crissp/ and site/, with the rules in pyproject.toml ([tool.ruff]; ruff pinned in
-  crissp/testsuite/requirements.txt), and ruff format --check: the one layout (F-97)
+  crissp/testsuite/requirements.txt), and ruff format --check: the one layout (F-97). E11-F1-02: crissp's limits for
+  readable code on top, as for every product (lib/ruff_limits.py: thresholds pyproject.toml cannot loosen), and the
+  findings held per function (lib/ruff_hold.py, crissp/testsuite/lint-baseline.json under "."): the knots crissp's own
+  code had do not block, a new one does, and the baseline only shrinks
 - the engine runs on the Python standard library only: an AST scan of every import (one inside a function too) in the
   runtime code fails on anything that is not the standard library, the crissp package or one of the engine's own
   modules. Playwright, a pinned tool, is allowed in ux_shoot.py alone: it imports it in the function that re-runs under
@@ -16,11 +19,16 @@ Exit 0: clean. 1: findings, each printed. Without uv the duplicate-code check is
 """
 
 import ast
+import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import ruff_hold  # E11-F1-02: ruff's findings held per function, as every product's
+import ruff_limits  # E11-F1-02: crissp's limits for readable code as ruff's rules, as every product's
 
 HERE = Path(__file__).resolve().parent
 LINTED = ("src", "crissp", "site")  # what ruff and pylint read
@@ -28,7 +36,7 @@ RUNTIME = ("src/crissp", "crissp/tool", "crissp/testsuite/lib", "crissp/uxsuite"
 SKIP = {"__pycache__", "results", "tests", "package_tests", "pytest_plugin"}  # run with the pinned test tools
 EXCLUDED = ("crissp/testsuite/sast/tests/",)  # unsafe code on purpose, as pyproject.toml's extend-exclude says
 LAZY = {"crissp/uxsuite/ux_shoot.py": {"playwright"}, "crissp/uxsuite/ux_map.py": {"playwright"}}
-RUFF = ("-m", "ruff", "check", "--no-cache", "--quiet")
+RUFF = ("-m", "ruff", "check", "--no-cache", "--output-format", "json")
 FORMAT = ("-m", "ruff", "format", "--check", "--no-cache")  # prints "Would reformat: <file>"
 PYLINT = ("pylint", "--rcfile=pyproject.toml")
 
@@ -84,9 +92,34 @@ def duplicates(root: Path) -> list[str]:
     return tool("pylint", [*cmd, *python_files(root)], root)
 
 
+def report_of(done: subprocess.CompletedProcess) -> list[dict] | None:
+    try:
+        report = json.loads(done.stdout)
+    except ValueError:
+        return None
+    return report if isinstance(report, list) else None
+
+
+def ruff(root: Path) -> list[str]:
+    """ruff's findings with crissp's limits for readable code, held per function; what the hold says besides is printed."""
+    extra = ruff_limits.args(ruff_limits.project_limits(root), ruff_limits.configuration(root, root))
+    cmd = [sys.executable, *RUFF, *extra, *LINTED]
+    done = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
+    report = report_of(done)
+    if report is None:
+        said = [line for line in done.stderr.splitlines() if line.strip()] or [
+            f"wrote no report (exit {done.returncode})"
+        ]
+        return [f"ruff: {line}" for line in said]
+    lines, notes = ruff_hold.verdict(report, root, root, complete=True)
+    for note in notes:
+        print(f"python-lint: ruff: {note}")
+    return [f"ruff: {line}" for line in lines]
+
+
 def check(root: Path) -> list[str]:
     """Every finding: ruff's rules and layout, imports outside the standard library, duplicate code."""
-    rules = tool("ruff", [sys.executable, *RUFF, *LINTED], root)
+    rules = ruff(root)
     layout = tool("ruff format", [sys.executable, *FORMAT, *LINTED], root)
     return rules + layout + foreign_imports(root) + duplicates(root)
 

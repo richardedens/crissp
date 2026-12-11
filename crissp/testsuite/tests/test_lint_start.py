@@ -14,6 +14,7 @@ sys.path.insert(0, str(LIB))
 import lint_ratchet
 import lint_start
 import repair
+import ruff_hold
 
 STEPS = [
     {
@@ -87,7 +88,7 @@ def test_the_command_line(shop, capsys, monkeypatch):
     assert calls == [(shop, True)]
     assert lint_start.main(["--what"], {}) == 2
     assert lint_start.main([], {"CRISSP_ROOT": str(shop.parent)}) == 0  # no project, no steps
-    assert "no frontend_lint step here" in capsys.readouterr().out
+    assert "no frontend_lint or ruff_check step here" in capsys.readouterr().out
 
 
 def test_repair_says_a_missing_baseline_and_yes_writes_it(shop, capsys, monkeypatch):
@@ -99,3 +100,54 @@ def test_repair_says_a_missing_baseline_and_yes_writes_it(shop, capsys, monkeypa
     assert written == [shop.resolve()] and "  lint-base  no lint baseline" in capsys.readouterr().out
     monkeypatch.setattr(repair, "brought_in", lambda root: False)
     assert repair.fix_lint_baseline(shop) is None
+
+
+class Shell:
+    """subprocess.call standing in for bash running a ruff_check step: it writes the folder's baseline as the step
+    would (lib/ruff_hold.py start, from an empty report), or fails."""
+
+    def __init__(self, code: int = 0):
+        self.code, self.calls = code, []
+
+    def __call__(self, argv, cwd, env):
+        self.calls.append((argv, cwd, env))
+        if self.code == 0:
+            ruff_hold.start([], Path(cwd), Path(env["CRISSP_ROOT"]))
+        return self.code
+
+
+def test_a_ruff_check_step_whose_folder_is_there_gets_its_baseline_as_its_step_runs(shop, capsys):
+    """E11-F1-02: crissp's limits for readable code find the knots a backend already has; repair and crissp lint
+    --baseline write the backend's baseline too, so an upgraded project stays green and its knots only go down."""
+    (shop / "app/backend").mkdir(parents=True)
+    assert lint_start.pending(shop) == ["app/frontend", "app/admin", "app/backend"]
+    shell = Shell()
+    assert lint_start.start(shop, env(shop), run=Npm(), which=lambda n: n, shell=shell) == 0
+    argv, cwd, used = shell.calls[0]
+    assert argv == ["bash", "-c", "ruff_check ."] and cwd == (shop / "app/backend").resolve()
+    assert used["CRISSP_LINT_BASELINE"] == "1" and used["BASH_ENV"].endswith("lib/steps.sh")
+    assert used["TOOLS"].endswith("testsuite/requirements.txt") and used["CRISSP_PYTHON"] == sys.executable
+    assert "CRISSP_STAGED" not in used and "Backend lint: the lint baseline of app/backend" in capsys.readouterr().out
+    assert lint_start.pending(shop) == []
+    assert lint_ratchet.load(shop)["app/backend"] == {"functions": {}}
+    assert lint_start.start(shop, env(shop), redo=True, run=Npm(), which=lambda n: n, shell=Shell(1)) == 1
+    assert lint_start.pending(shop) == ["app/backend"]  # a lint that could not run wrote none
+
+
+def test_a_step_that_cannot_start_has_failed_and_says_why(tmp_path, capsys):
+    assert lint_start.shell(["true"], tmp_path, {"PATH": "/usr/bin:/bin"}) == 0
+    assert lint_start.shell(["bash", "-c", "ruff_check ."], tmp_path, {"PATH": str(tmp_path)}) == 127
+    assert "crissp lint: bash could not start" in capsys.readouterr().out
+
+
+def test_a_folder_both_lints_hold_gets_each_part_of_its_baseline_on_its_own(shop):
+    """A folder linted for its scripts and its Python: its files part and its functions part are written, and
+    redone, each by its own step; one being there does not stand for the other."""
+    steps = [*STEPS, {"key": "frontend-py", "label": "Frontend Python", "dir": "app/frontend", "run": "ruff_check ."}]
+    (shop / "crissp/testsuite/suites.json").write_text(json.dumps({"product": "Shop", "steps": steps}))
+    lint_ratchet.put(shop, "app/frontend", "files", {})
+    assert lint_start.pending(shop) == ["app/admin", "app/frontend"]
+    assert lint_start.start(shop, env(shop), run=Npm(), which=lambda n: n, shell=Shell()) == 0
+    assert lint_ratchet.load(shop)["app/frontend"] == {"files": {}, "functions": {}}
+    assert lint_start.start(shop, env(shop), redo=True, run=Npm(), which=lambda n: n, shell=Shell(1)) == 1
+    assert lint_start.pending(shop) == ["app/frontend"] and lint_ratchet.load(shop)["app/frontend"] == {"files": {}}
