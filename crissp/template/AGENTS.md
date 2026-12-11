@@ -17,6 +17,8 @@ This repository works the C.R.I.S.S.P. way. You need no exploring to start: thes
 7. Python {{PYTHON}} everywhere, base images from the tool `images` (pinned by digest), crissp's own files and the
    gates (lint, tests, security settings) never loosened by you: a commit that breaks one is refused (`brief` lists
    them). `docker compose down -v`, `docker rmi` and accepting a CVE wait for the product owner.
+8. Readable code: the shape first (each unit, its layer, its tests), then test first; within the limits `brief`
+   names; a function you touch leaves simpler; never a disable comment.
 
 How the product is built, tested and released: `crissp/CLAUDE.md` (read the section you need, not the whole file).
 The playbook for the crissp tools: the `crissp` skill (`.agents/skills/crissp/SKILL.md`). An agent started by a main

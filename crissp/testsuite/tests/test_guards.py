@@ -222,7 +222,25 @@ def test_what_stops_a_commit_is_all_three(tmp_path):
 def test_the_rules_every_agent_is_told(tmp_path):
     assert guards.rules(project(tmp_path))[0].startswith("Python 3.15 everywhere")
     assert guards.rules(tmp_path / "none")[0].startswith("Python: the project names none yet")
-    assert len(guards.rules(tmp_path)) == 4
+    assert len(guards.rules(tmp_path)) == 5
+
+
+def test_every_agent_is_told_the_limits_of_readable_code_from_the_one_table(tmp_path):
+    rule = guards.rules(tmp_path)[-1]  # E11-F4-01: the limits are known before the code is written
+    assert rule.startswith("Readable code:")
+    for words in (
+        "complexity 15",
+        "cognitive complexity 15",
+        "60 lines",
+        "nesting 4",
+        "6 parameters",
+        "500 lines",
+        "150 lines",
+        "design",
+        "test first",
+        "never",
+    ):
+        assert words in rule, words
 
 
 # --- F-175: the agents' own tools ---

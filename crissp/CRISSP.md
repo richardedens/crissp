@@ -223,6 +223,31 @@ agents did in their own session logs; and every trick found becomes a red-team t
 
 ---
 
+## Readable code — right the first time
+
+Code is written right the first time, with as little rewriting as possible; never the fastest path to green. A
+function or a component that grows one branch at a time ends up as complexity no one can maintain, the agent that wrote
+it included. The limits are crissp's (`crissp/testsuite/lib/limits.py`); `suites.json` `complexity` may only make them
+stricter, and the commit hook, the lint steps and the quality ratchet refuse what breaks them.
+
+- **Design before code**: before the first line of a PBI, name its shape: the components and what each owns, the
+  functions with their inputs and outputs, the layer each sits in (route → service → domain → repository; component →
+  hook → store → API client), and the tests for each. Keep the shape in the PBI's commit message. If describing one
+  function needs "and" twice, it is two.
+- **The limits**: complexity at most 15 (aim for 10), cognitive complexity at most 15, at most 60 lines (aim for 40),
+  nesting at most 4, at most 6 parameters (past 4, one typed object; no boolean switch parameters), a file at most 500
+  code lines, a React component one job and at most 150 lines.
+- **How**: guard clauses instead of nesting; a table instead of an if/else chain; one component or handler per kind (a
+  keymap, a reducer); pure logic apart from I/O, so it tests without stand-ins; names from the domain; no clever
+  compression.
+- **React**: one component one job; state next to where it is used; a render function inside a component becomes a
+  component of its own; small effects, one concern each; measure before you memo.
+- **Touched means simpler**: a function over the limit that a change touches leaves simpler. Pin its behaviour with a
+  test first, split it by responsibility (never `part1`/`part2`), and put the score in the commit message
+  (`orders.py::price 33 → under 10`).
+- **Never silenced**: no disable comment, noqa, per-file ignore or raised limit. A rule that is wrong for the project
+  is the product owner's to switch off, with why (`crissp approve`).
+
 ## Journeys — tests that are documentation
 
 A journey (`crissp/testsuite/journeys/test_*.py`) drives the real product in a browser, on a **test street**: the product's

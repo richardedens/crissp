@@ -32,9 +32,14 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent)
+)  # audit and gatekeep, imported when needed (audit imports this)
+import limits  # E11-F4-01: the one table of the limits every agent is told
+
 SUITES = "crissp/testsuite/suites.json"
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))  # audit and gatekeep, imported when they are needed (audit imports this module)
+
 # F-171: in a project, these are crissp's own (copied as they are by crissp init); the template's files with
 # placeholders (the agreement, the backlog, suites.json) and the deploy settings are the product's to fill in
 OWNED = (
@@ -300,7 +305,21 @@ def rules(root: Path) -> list[str]:
         "suites.json). A commit that changes them is refused; `crissp repair --yes` puts crissp's back.",
         "Ask the product owner first, every time: docker compose down -v, docker rmi or a volume prune (they delete "
         "data), and accepting a CVE (one entry per CVE, with its own why and the image it holds for).",
+        readable_code(),
     ]
+
+
+def readable_code() -> str:
+    """E11-F4-01: the limits from the one table (lib/limits.py), and how code stays within them the first time."""
+    hard = {name: limit.hard for name, limit in limits.CRISSP.items()}
+    return (
+        f"Readable code: a function at most complexity {hard['ccn']}, cognitive complexity {hard['cognitive']}, "
+        f"{hard['nloc']} lines, nesting {hard['nesting']}, {hard['params']} parameters (more: one typed object); a "
+        f"file at most {hard['file_lines']} lines, a React component one job and at most {hard['component_lines']} "
+        "lines (suites.json `complexity` may only be stricter). Name the design first (each unit, its layer, its "
+        "tests), then test first; guard clauses, a table instead of an if/else chain; a function you touch leaves "
+        "simpler. The commit hook refuses what breaks them; never a disable comment, noqa or raised limit."
+    )
 
 
 def commit_problems(root: Path, engine: Path) -> list[str]:

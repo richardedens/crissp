@@ -254,3 +254,30 @@ def test_the_crissp_skill_is_the_engines_and_this_repository_uses_it():
         assert f"`{tool}`" in text, tool
     assert "check-all" in text and "{{" not in text
     assert (REPO / ".agents/skills/crissp/SKILL.md").read_text() == text
+
+
+def test_the_framework_and_every_agent_s_rules_carry_readable_code():
+    """E11-F4-01: the limits and the practices are known before the code is written, by every agent."""
+    framework = (REPO / "crissp" / "CRISSP.md").read_text()
+    agreement = (TEMPLATE / "CLAUDE.md").read_text()
+    for text in (framework, agreement):
+        section = text.split("## Readable code", 1)[1].split("\n## ", 1)[0]
+        for words in (
+            "guard clauses",
+            "table",
+            "one component",
+            "typed object",
+            "names from the domain",
+            "Touched means simpler",
+            "split it by responsibility",
+            "commit message",
+            "disable comment",
+            "Design before code",
+            "render function",
+            "memo",
+        ):
+            assert words in section, words
+    assert "Readable code" in (REPO / "crissp" / "template" / "AGENTS.md").read_text()
+    assert (
+        "## Readable code" in (REPO / "crissp" / "template" / "agents" / "skills" / "crissp" / "SKILL.md").read_text()
+    )

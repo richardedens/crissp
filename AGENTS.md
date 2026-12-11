@@ -14,6 +14,8 @@ This repository works the C.R.I.S.S.P. way. You need no exploring to start: thes
 5. Ask the product owner first, and wait for a yes for that action: the full run (`check-all`), a push, a tag, a
    deploy, anything that leaves the machine. A wish to "use crissp fully" is not that yes.
 6. Never read, print or commit a `.env` file or a secret.
+7. Readable code: the shape first (each unit, its layer, its tests), then test first; within the limits `brief`
+   names; a function you touch leaves simpler; never a disable comment.
 
 How C.R.I.S.S.P. is built, tested and released: `crissp/CLAUDE.md` (read the section you need, not the whole file).
 The playbook for the crissp tools: the `crissp` skill (`.agents/skills/crissp/SKILL.md`). An agent started by a main

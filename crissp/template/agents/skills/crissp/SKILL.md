@@ -29,9 +29,20 @@ repository so you do not have to read files for them. Each answer is a few lines
 
 1. `brief`, and `stage` for where the work is in the six stages. If something is in `doing`, that is the work; otherwise ask which item, or take the first `todo`.
 2. `backlog` with that item's id: what it needs and when it is done.
-3. Write a failing test, then the change. Commit what you changed: the checks test what is committed.
+3. Name the item's shape first (each unit, what it owns, its layer, its tests), write a failing test, then the change. Commit what you changed: the checks test what is committed.
 4. `run` `check`, then `status` with `wait: true`. Red: read only the failing lines, fix, commit, check again.
 5. Move the item to `review` with `item`, and tell the product owner what is done and how it is proven.
+
+## Readable code (`brief` names the limits; the commit hook refuses a function over them)
+
+- Design before code: the components and what each owns, the functions with their inputs and outputs, the layer each
+  sits in (route → service → domain → repository; component → hook → store → API client), the tests for each.
+- A function at most complexity 15, cognitive complexity 15, 60 lines, nesting 4, 6 parameters (past 4, one typed
+  object); a file at most 500 lines; a React component one job, at most 150 lines.
+- Guard clauses, a table instead of an if/else chain, one component or handler per kind, names from the domain.
+- A function you touch that is over a limit leaves simpler: pin it with a test, split it by responsibility, say the
+  score in the commit message. Never a disable comment, noqa or raised limit.
+- The whole section: `crissp/CRISSP.md`, *Readable code*.
 
 ## The project's rules (`brief` names them; checks refuse what breaks them)
 

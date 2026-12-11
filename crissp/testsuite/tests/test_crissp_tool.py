@@ -63,7 +63,9 @@ def test_the_brief_says_where_the_work_stands(tmp_path):
         "Open findings: 2 (the backlog tool with open=findings lists them)",
         "Ask the backlog tool for any F-/D-/E- id instead of reading the backlog files.",
     ]
-    assert [line[:6] for line in text.splitlines()[7:]] == ["Rule: "] * 4  # F-171 to F-175: the project's rules
+    assert [line[:6] for line in text.splitlines()[7:]] == [
+        "Rule: "
+    ] * 5  # F-171 to F-175 and E11-F4-01: the project's rules
     assert "certificate: green full run on abcdef12" in srv.brief(
         _repo(tmp_path / "c", cert='{"commit": "abcdef123456"}')
     )
@@ -976,6 +978,7 @@ def test_stage_says_where_the_work_is_in_the_six_stages_and_how_to_help(tmp_path
     assert schema["enum"] == ["discover", "plan", "build", "verify", "review", "release"]
     init = srv.handle(root, {"id": 2, "method": "initialize"})["result"]["instructions"]
     assert "call stage" in init and "<!-- CRISSP" in init
+    assert "readable code" in init  # E11-F4-01: the limits come with every brief
 
 
 def test_stage_comes_from_the_project_s_engine_or_this_one(tmp_path, monkeypatch):
