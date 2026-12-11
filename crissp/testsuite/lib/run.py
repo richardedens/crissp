@@ -102,7 +102,7 @@ def command(step: dict) -> list[str]:
     return ["bash", "-c", step["run"]]
 
 
-def run_step(step: dict, root: Path, results: Path, runner=subprocess.run, clock=time.monotonic) -> dict:
+def run_step(step: dict, root: Path, results: Path, *, runner=subprocess.run, clock=time.monotonic) -> dict:
     """Run one step, its output into results/<key>.log; its result as steps.jsonl keeps it."""
     folder = root / step["dir"]
     start = clock()
@@ -178,7 +178,7 @@ def main(argv: list[str], root: Path | None = None, runner=subprocess.run, out=N
             n, why = workers.count(found, step["memory_mb"], workers.test_files(root, step["tests"]), dict(os.environ))
             step = {**step, "workers": n, "workers_why": why}
         print(f"▸ {step['label']:<54}", end="", file=out, flush=True)
-        row = run_step(step, root, results, runner)
+        row = run_step(step, root, results, runner=runner)
         n = row.get("workers")
         spread = f", {n} worker{'s' if n != 1 else ''}" if n else ""
         print(f"{row['status']} ({row['seconds']}s{spread})", file=out, flush=True)
