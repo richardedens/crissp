@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import ux_cards
 from ux_config import Suite
@@ -98,7 +99,7 @@ def shoot(suite: Suite, conf: dict, walk_id: str, run=subprocess.run) -> tuple[i
     )
 
 
-def device_context(browser, out: Path, device: str, vp: dict):  # pragma: no cover — needs a real browser
+def device_context(browser, out: Path, device: str, vp: dict):
     """A browser context the size of one device, its shots folder made (ux_map's capture uses it too)."""
     (out / device).mkdir(parents=True, exist_ok=True)
     return browser.new_context(
@@ -109,11 +110,62 @@ def device_context(browser, out: Path, device: str, vp: dict):  # pragma: no cov
     )
 
 
-def capture(
-    plan_file: Path,
-) -> None:  # pragma: no cover — drives a real browser; shoot() and plan() are tested with a stand-in
-    from urllib.parse import urlsplit
+def _target(page, step: dict):
+    return page.get_by_text(step["text"]).first if "text" in step else page.locator(step["selector"])
 
+
+# What a walk's step does on the page; any other step is a shot
+ACTIONS = {
+    "goto": lambda page, url, step: page.goto(url + step["path"], wait_until="networkidle"),
+    "click": lambda page, url, step: _target(page, step).click(),
+    "fill": lambda page, url, step: page.locator(step["selector"]).fill(str(step["value"])),
+    "press": lambda page, url, step: page.keyboard.press(step["key"]),
+    "wait": lambda page, url, step: page.wait_for_timeout(int(step["ms"])),
+}
+
+
+def _shot(page, p: dict, device: str, touch: bool, n: int, title: str) -> dict:
+    """The page as it is now, as the n-th shot of the walk on this device, with what the browser measured on it."""
+    file = f"{device}/{n:02d}-{slug(title)}.png"
+    page.screenshot(path=str(Path(p["out"]) / file))
+    return {
+        "device": device,
+        "n": n,
+        "title": title,
+        "file": file,
+        "path": urlsplit(page.url).path or "/",  # the screen it shows, for the map
+        "measured": measured(page, p, touch),
+    }
+
+
+def _stuck(device: str, n: int, i: int, step: dict, e: Exception) -> dict:
+    return {
+        "device": device,
+        "n": n + 1,
+        "title": step.get("title", step["do"]),
+        "file": "",
+        "error": f"Stuck at step {i} ({step['do']}): {str(e).splitlines()[0][:200]}",
+    }
+
+
+def _walk(page, p: dict, device: str, touch: bool) -> list[dict]:
+    """The walk's steps on one device, its shots in order; a step that fails ends the walk there."""
+    shots, n = [], 0
+    for i, step in enumerate(p["steps"], 1):
+        try:
+            if step["do"] in ACTIONS:
+                ACTIONS[step["do"]](page, p["url"], step)
+                continue
+            n += 1
+            shots.append(_shot(page, p, device, touch, n, step["title"]))
+        except Exception as e:
+            shots.append(_stuck(device, n, i, step, e))
+            break
+    return shots
+
+
+def capture(plan_file: Path) -> None:
+    """Run in the browser by shoot() (under uv with Playwright): the walk on every device, listed in shots.json."""
     from playwright.sync_api import sync_playwright
 
     p = json.loads(plan_file.read_text())
@@ -122,52 +174,13 @@ def capture(
         browser = pw.chromium.launch()
         for device, vp in p["devices"].items():
             ctx = device_context(browser, out, device, vp)
-            page, n = ctx.new_page(), 0
-            for i, step in enumerate(p["steps"], 1):
-                try:
-                    if step["do"] == "goto":
-                        page.goto(p["url"] + step["path"], wait_until="networkidle")
-                    elif step["do"] == "click":
-                        (
-                            page.get_by_text(step["text"]).first if "text" in step else page.locator(step["selector"])
-                        ).click()
-                    elif step["do"] == "fill":
-                        page.locator(step["selector"]).fill(str(step["value"]))
-                    elif step["do"] == "press":
-                        page.keyboard.press(step["key"])
-                    elif step["do"] == "wait":
-                        page.wait_for_timeout(int(step["ms"]))
-                    else:
-                        n += 1
-                        file = f"{device}/{n:02d}-{slug(step['title'])}.png"
-                        page.screenshot(path=str(out / file))
-                        shots.append(
-                            {
-                                "device": device,
-                                "n": n,
-                                "title": step["title"],
-                                "file": file,
-                                "path": urlsplit(page.url).path or "/",  # the screen it shows, for the map
-                                "measured": measured(page, p, vp["touch"]),
-                            }
-                        )
-                except Exception as e:
-                    shots.append(
-                        {
-                            "device": device,
-                            "n": n + 1,
-                            "title": step.get("title", step["do"]),
-                            "file": "",
-                            "error": f"Stuck at step {i} ({step['do']}): {str(e).splitlines()[0][:200]}",
-                        }
-                    )
-                    break
+            shots += _walk(ctx.new_page(), p, device, vp["touch"])
             ctx.close()
         browser.close()
     (out / "shots.json").write_text(json.dumps(shots, indent=1) + "\n")
 
 
-def measured(page, p: dict, touch: bool) -> list[dict]:  # pragma: no cover — runs in the browser, with capture()
+def measured(page, p: dict, touch: bool) -> list[dict]:
     """What measure.js finds on the page now, for the checks the rules ask, each with the rule it is for."""
     if not p.get("measure"):
         return []
