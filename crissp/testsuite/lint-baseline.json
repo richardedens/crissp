@@ -153,7 +153,6 @@
      "PLR0917": 1
     },
     "crissp/testsuite/lib/frontend_lint.py::main": {
-     "PLR0914": 1,
      "PLR0917": 1
     },
     "crissp/testsuite/lib/frontend_lint.py::report": {

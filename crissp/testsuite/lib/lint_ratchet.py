@@ -150,6 +150,77 @@ def judge(
     return [], allowed, (tighter if tighter["files"] != files else None)
 
 
+# E11-F1-06 (F-207, D-06): an old knot never blocks a fix elsewhere in its file
+CLEAN = "crissp/testsuite/clean-paths.json"  # the parts with nothing over the limits (lib/quality.py writes it)
+# the limits lib/touch.py judges per function in the commit hook (and the quality ratchet over the whole code)
+PER_FUNCTION = frozenset(
+    {
+        "complexity",
+        "sonarjs/cognitive-complexity",
+        "max-lines-per-function",
+        "max-params",
+        "@typescript-eslint/max-params",
+    }
+)
+# the rules crissp brought with readable code (E11): a baseline from before them takes their findings in once
+TAKEN_IN = frozenset(
+    {
+        "max-depth",
+        "max-lines",
+        "max-statements",
+        "max-nested-callbacks",
+        "no-nested-ternary",
+        "no-else-return",
+        "react/jsx-max-depth",
+        "react/no-multi-comp",
+        "max-nesting-depth",
+        "selector-max-compound-selectors",
+        "selector-max-id",
+        "selector-max-specificity",
+    }
+)
+
+
+def clean_parts(root: Path) -> list[str]:
+    path = root / CLEAN
+    return json.loads(path.read_text(encoding="utf-8")).get("clean", []) if path.is_file() else []
+
+
+def per_function(root: Path, folder: Path, findings: list[dict]) -> tuple[list[dict], int]:
+    """The findings this ratchet judges, and how many of the limits per function it leaves to lib/touch.py: those
+    outside a clean part (inside one they count like any rule)."""
+    clean = clean_parts(root)
+
+    def judged_here(f: dict) -> bool:
+        where = key_of(folder / f["file"], root)
+        return f["rule"] not in PER_FUNCTION or any(where == c or where.startswith(f"{c}/") for c in clean)
+
+    kept = [f for f in findings if judged_here(f)]
+    return kept, len(findings) - len(kept)
+
+
+def untaken(folders: dict, key: str) -> list[str]:
+    """The rules crissp brings that the folder's baseline was written before ([] without a baseline: it is written
+    whole)."""
+    if part(folders, key, "files") is None:
+        return []
+    return sorted(TAKEN_IN - set(part(folders, key, "rules") or []))
+
+
+def take_in(folder: Path, findings: list[dict], files: dict) -> dict:
+    """The files part with these findings added, for each file as it is now; a file changed since its entry is
+    left as it is (a changed file is clean)."""
+    out = dict(files)
+    for file, rules in counts(findings).items():
+        was, sha = files.get(file), digest(folder / file)
+        if was is not None and was.get("sha256") != sha:
+            continue
+        held = dict((was or {}).get("rules", {}))
+        held |= {rule: held.get(rule, 0) + n for rule, n in rules.items()}
+        out[file] = {"sha256": sha, "rules": dict(sorted(held.items()))}
+    return dict(sorted(out.items()))
+
+
 # F-153: a rule switched off for this project, with why, by whom and since when (like accepted-risks.json)
 EXCEPTIONS = "crissp/testsuite/lint-exceptions.json"
 NEEDED = ("rule", "why", "by", "since")

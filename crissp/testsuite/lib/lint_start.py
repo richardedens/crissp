@@ -20,6 +20,7 @@ import sys
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import frontend_lint
@@ -61,31 +62,32 @@ def ruff_steps(root: Path) -> list[tuple[dict, Path]]:
     return [(s, folder) for s, folder in found if shlex.split(s["run"])[:1] == ["ruff_check"] and folder.is_dir()]
 
 
-def writers(root: Path, env: dict, tools: dict) -> list[tuple[dict, Path, str, Callable[[], int]]]:
-    """Each lint step with the part of its folder's baseline it holds and what writes it: frontend_lint --baseline
-    ("files"; tools run and which), or the ruff_check step itself ("functions"; tools shell)."""
-    frontend = [
-        (
-            step,
-            folder,
-            "files",
-            partial(
-                frontend_lint.main,
-                ["--baseline", *args],
-                env,
-                run=tools["run"],
-                which=tools["which"],
-                cwd=root / step["dir"],
-            ),
-        )
-        for step, args, folder in lint_steps(root)
-    ]
+class Writer(NamedTuple):
+    """A lint step, the folder it lints, the part of the folder's baseline it holds, and what writes that part: it
+    takes the flag (--baseline: whole; --take-in: the rules a newer crissp brings)."""
+
+    step: dict
+    folder: Path
+    part: str
+    write: Callable[[str], int]
+
+
+def writers(root: Path, env: dict, tools: dict) -> list[Writer]:
+    """Each lint step's writer: frontend_lint ("files"; tools run and which), or the ruff_check step itself
+    ("functions"; tools shell; it holds per function, so it has nothing to take in)."""
+
+    def frontend(step: dict, args: list[str]) -> Callable[[str], int]:
+        lint = partial(frontend_lint.main, env=env, run=tools["run"], which=tools["which"], cwd=root / step["dir"])
+        return lambda flag: lint([flag, *args])
+
     ruff_env = env | RUFF_ENV | {"CRISSP_PYTHON": env.get("CRISSP_PYTHON") or sys.executable}
-    backend = [
-        (step, folder, "functions", partial(tools["shell"], ["bash", "-c", step["run"]], cwd=folder, env=ruff_env))
-        for step, folder in ruff_steps(root)
+
+    def backend(step: dict, folder: Path) -> Callable[[str], int]:
+        return lambda _flag: tools["shell"](["bash", "-c", step["run"]], cwd=folder, env=ruff_env)
+
+    return [Writer(step, folder, "files", frontend(step, args)) for step, args, folder in lint_steps(root)] + [
+        Writer(step, folder, "functions", backend(step, folder)) for step, folder in ruff_steps(root)
     ]
-    return frontend + backend
 
 
 def pending(root: Path) -> list[str]:
@@ -94,6 +96,13 @@ def pending(root: Path) -> list[str]:
     parts = [(f, "files") for _, _, f in lint_steps(root)] + [(f, "functions") for _, f in ruff_steps(root)]
     keys = [(lint_ratchet.key_of(f, root), name) for f, name in parts]
     return [key for key, name in keys if lint_ratchet.part(have, key, name) is None]
+
+
+def untaken(root: Path) -> list[str]:
+    """E11-F1-06: the frontend folders whose baseline was written before the rules this crissp brings."""
+    have = lint_ratchet.load(root)
+    keys = [lint_ratchet.key_of(f, root) for _, _, f in lint_steps(root)]
+    return [key for key in keys if lint_ratchet.untaken(have, key)]
 
 
 def shell(argv: list[str], cwd: Path, env: dict) -> int:
@@ -105,23 +114,48 @@ def shell(argv: list[str], cwd: Path, env: dict) -> int:
         return 127
 
 
+SAID = {
+    "--baseline": (
+        "the lint baseline of {key}",
+        "no baseline for {key} yet; crissp lint --baseline writes it once the lint can run",
+    ),
+    "--take-in": (
+        "the rules crissp brings, into the lint baseline of {key}",
+        "nothing taken into {key} yet; crissp "
+        "repair --yes takes the rules in once the lint can run and the rest is held",
+    ),
+}
+
+
+def action(root: Path, key: str, part: str, redo: bool) -> str | None:
+    """What a writer does now: --baseline (none yet, or redo), --take-in (written before the rules crissp brings),
+    or None. A redo takes the part out first."""
+    folders = lint_ratchet.load(root)
+    if lint_ratchet.part(folders, key, part) is None:
+        return "--baseline"
+    if redo:
+        lint_ratchet.put(root, key, part, None)
+        return "--baseline"
+    return "--take-in" if part == "files" and lint_ratchet.untaken(folders, key) else None
+
+
 def start(root: Path, env: dict, redo: bool = False, **tools) -> int:
-    """Write the baseline of every lint step that has none (redo: of every one). 1 when one failed. tools: run and
-    which for the frontend's lint (frontend_lint.call, shutil.which), shell for a ruff_check step (shell())."""
+    """Write the baseline of every lint step that has none (redo: of every one), and take the rules crissp brings into
+    one written before them. 1 when one failed. tools: run and which for the frontend's lint (frontend_lint.call,
+    shutil.which), shell for a ruff_check step (shell())."""
     root = root.resolve()
     tool_env = {k: v for k, v in env.items() if k != "CRISSP_STAGED"} | {"CRISSP_ROOT": str(root)}
     tools = {"run": frontend_lint.call, "which": shutil.which, "shell": shell} | tools
     failed = 0
-    for step, folder, name, write in writers(root, tool_env, tools):
-        key = lint_ratchet.key_of(folder, root)
-        there = lint_ratchet.part(lint_ratchet.load(root), key, name) is not None
-        if there and not redo:
+    for writer in writers(root, tool_env, tools):
+        key = lint_ratchet.key_of(writer.folder, root)
+        flag = action(root, key, writer.part, redo)
+        if flag is None:
             continue
-        if there:
-            lint_ratchet.put(root, key, name, None)
-        print(f"crissp lint: {step['label']}: the lint baseline of {key}")
-        if write() != 0:
-            print(f"crissp lint: no baseline for {key} yet; crissp lint --baseline writes it once the lint can run")
+        doing, undone = (text.format(key=key) for text in SAID[flag])
+        print(f"crissp lint: {writer.step['label']}: {doing}")
+        if writer.write(flag) != 0:
+            print(f"crissp lint: {undone}")
             failed += 1
     return 1 if failed else 0
 

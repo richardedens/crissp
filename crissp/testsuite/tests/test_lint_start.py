@@ -72,7 +72,8 @@ def test_redo_writes_every_baseline_again_from_what_is_found_now(shop):
     assert lint_start.start(shop, env(shop), run=Npm(found={"src/old.js": ["no-undef"]}), which=lambda n: n) == 0
     assert lint_start.start(shop, env(shop), redo=True, run=Npm(), which=lambda n: n) == 0
     folders = json.loads((shop / lint_ratchet.BASELINE).read_text())["folders"]
-    assert folders == {"app/frontend": {"files": {}}, "app/admin": {"files": {}}}
+    written = {"files": {}, "rules": sorted(lint_ratchet.TAKEN_IN)}  # E11-F1-06: the rules it was written with
+    assert folders == {"app/frontend": written, "app/admin": written}
 
 
 def test_a_lint_that_cannot_run_writes_no_baseline_and_says_how_to_later(shop, capsys):
@@ -146,8 +147,34 @@ def test_a_folder_both_lints_hold_gets_each_part_of_its_baseline_on_its_own(shop
     steps = [*STEPS, {"key": "frontend-py", "label": "Frontend Python", "dir": "app/frontend", "run": "ruff_check ."}]
     (shop / "crissp/testsuite/suites.json").write_text(json.dumps({"product": "Shop", "steps": steps}))
     lint_ratchet.put(shop, "app/frontend", "files", {})
+    lint_ratchet.put(shop, "app/frontend", "rules", sorted(lint_ratchet.TAKEN_IN))
     assert lint_start.pending(shop) == ["app/admin", "app/frontend"]
     assert lint_start.start(shop, env(shop), run=Npm(), which=lambda n: n, shell=Shell()) == 0
-    assert lint_ratchet.load(shop)["app/frontend"] == {"files": {}, "functions": {}}
+    assert lint_ratchet.load(shop)["app/frontend"].keys() == {"files", "functions", "rules"}
     assert lint_start.start(shop, env(shop), redo=True, run=Npm(), which=lambda n: n, shell=Shell(1)) == 1
-    assert lint_start.pending(shop) == ["app/frontend"] and lint_ratchet.load(shop)["app/frontend"] == {"files": {}}
+    assert lint_start.pending(shop) == ["app/frontend"] and lint_ratchet.load(shop)["app/frontend"].keys() == {
+        "files",
+        "rules",
+    }
+
+
+def test_an_upgrade_takes_the_new_rules_into_a_baseline_from_before_them_once(shop, capsys, monkeypatch):
+    """E11-F1-06 (F-207): crissp repair --yes after an upgrade takes the findings of the rules the newer crissp brings
+    into each frontend baseline written before them, once; the product stays green and they only go down."""
+    old = Npm(found={"src/old.js": ["no-undef"]})
+    assert lint_start.start(shop, env(shop), run=old, which=lambda n: n) == 0
+    for key in ("app/frontend", "app/admin"):
+        lint_ratchet.put(shop, key, "rules", None)  # written by a crissp from before readable code
+    assert lint_start.untaken(shop) == ["app/frontend", "app/admin"]
+    monkeypatch.setattr(repair, "brought_in", lambda root: True)
+    assert "the rules a newer crissp brings are not in the lint baseline of app/frontend, app/admin" in (
+        repair.fix_lint_baseline(shop).what
+    )
+    upgraded = Npm(found={"src/old.js": ["no-undef", "no-nested-ternary"]})
+    assert lint_start.start(shop, env(shop), run=upgraded, which=lambda n: n) == 0
+    assert "Frontend lint: the rules crissp brings, into the lint baseline of app/frontend" in capsys.readouterr().out
+    held = lint_ratchet.load(shop)["app/frontend"]["files"]["src/old.js"]["rules"]
+    assert held == {"no-nested-ternary": 1, "no-undef": 1} and lint_start.untaken(shop) == []
+    again = Npm()
+    assert lint_start.start(shop, env(shop), run=again, which=lambda n: n) == 0 and again.calls == []
+    assert repair.fix_lint_baseline(shop) is None

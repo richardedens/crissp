@@ -164,3 +164,68 @@ def test_a_folder_holds_its_files_and_its_functions_side_by_side_and_each_writer
     assert lint_ratchet.load(shop)["app/frontend"]["files"] == entry["files"]
     assert lint_ratchet.part(lint_ratchet.load(shop), "app/frontend", "files") == entry["files"]
     assert lint_ratchet.part({}, "app/frontend", "files") is None
+
+
+def test_the_per_function_limits_are_the_commit_hooks_outside_a_clean_part_and_count_inside_one(shop, capsys):
+    """E11-F1-06 (F-207, D-06): an old knot never blocks a one-line fix elsewhere in its file. ESLint's limits that
+    lib/touch.py judges per function (complexity, cognitive complexity, length, parameters) are left to it and to the
+    quality ratchet outside the parts clean-paths.json names; inside a clean part they count like any rule."""
+    knots = {"src/old.js": ["complexity", "sonarjs/cognitive-complexity", "max-lines-per-function"]}
+    assert lint(shop, knots) == 0  # no baseline at all, and still green: the hook judges these per function
+    assert "3 findings of the limits per function are judged per function" in capsys.readouterr().out
+    assert lint(shop, {"src/old.js": ["complexity", "no-nested-ternary"]}) == 1  # any other rule blocks as before
+    (shop / lint_ratchet.CLEAN).parent.mkdir(parents=True, exist_ok=True)
+    (shop / lint_ratchet.CLEAN).write_text(json.dumps({"clean": ["app/frontend/src"]}))
+    assert lint(shop, knots) == 1  # a clean part stays clean
+    assert lint_ratchet.clean_parts(shop / "nowhere") == []
+
+
+def test_the_rules_a_newer_crissp_brings_are_taken_into_a_baseline_once(shop, capsys):
+    """E11-F1-06 (F-207): a baseline written before crissp's readable-code rules would make every unchanged file with
+    a nested ternary red after an upgrade. --take-in (crissp repair) adds those rules' findings of the files as they
+    are, once, and says so in the folder's "rules"; after that a changed file is clean as before."""
+    assert lint(shop, OLD, "--baseline") == 0
+    lint_ratchet.put(shop, "app/frontend", "rules", None)  # a baseline from before the new rules
+    assert lint_ratchet.untaken(lint_ratchet.load(shop), "app/frontend") == sorted(lint_ratchet.TAKEN_IN)
+    now = {**OLD, "src/old.js": [*OLD["src/old.js"], "no-nested-ternary"], "src/clean.js": ["no-else-return"]}
+    assert lint(shop, now) == 1  # the upgrade turned it red
+    assert lint(shop, {**now, "src/clean.js": ["no-undef"]}, "--take-in") == 1  # only the new rules are taken in
+    assert "no-undef is no rule a newer crissp brings" in capsys.readouterr().out
+    assert lint(shop, now, "--take-in") == 0
+    assert "took in 2 findings of the rules crissp brings" in capsys.readouterr().out
+    assert lint_ratchet.untaken(lint_ratchet.load(shop), "app/frontend") == []
+    assert lint(shop, now) == 0
+    assert lint(shop, now, "--take-in") == 1  # once
+    (shop / "app/frontend/src/clean.js").write_text("changed\n")
+    assert lint(shop, now) == 1  # a changed file is clean
+    assert lint_ratchet.untaken({}, "app/frontend") == []  # no baseline yet: --baseline, not --take-in
+
+
+def test_a_fresh_baseline_names_the_rules_it_holds(shop):
+    assert lint(shop, OLD, "--baseline") == 0
+    assert lint_ratchet.load(shop)["app/frontend"]["rules"] == sorted(lint_ratchet.TAKEN_IN)
+
+
+def test_take_in_needs_a_baseline_and_a_lint_that_ran(shop, capsys):
+    assert lint(shop, OLD, "--take-in") == 1
+    assert "app/frontend has no baseline yet: crissp lint --baseline" in capsys.readouterr().out
+    assert lint(shop, OLD, "--baseline") == 0
+    failing = frontend_lint.main(
+        ["--take-in", "app/frontend"],
+        {"CRISSP_CACHE": str(shop / "cache"), "CRISSP_ROOT": str(shop)},
+        run=Npm(fail={"eslint"}),
+        which=lambda name: name,
+        cwd=shop,
+    )
+    assert failing == 1  # nothing is taken in from half a lint
+    assert "nothing taken in: the lint must run first" in capsys.readouterr().out
+
+
+def test_a_file_changed_since_its_entry_takes_nothing_in(shop):
+    front = shop / "app/frontend"
+    files = {"src/old.js": {"sha256": "before", "rules": {"no-undef": 1}}}
+    found = [{"file": "src/old.js", "rule": "no-nested-ternary"}, {"file": "src/a.css", "rule": "selector-max-id"}]
+    assert lint_ratchet.take_in(front, found, files) == {
+        "src/a.css": {"sha256": lint_ratchet.digest(front / "src/a.css"), "rules": {"selector-max-id": 1}},
+        "src/old.js": files["src/old.js"],
+    }

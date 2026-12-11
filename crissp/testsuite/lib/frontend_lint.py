@@ -4,6 +4,7 @@
         <folder>            the step's own (app/frontend), else here
         --react-compiler    the project uses the React Compiler, so the compiler's rules apply too (F-151)
         --baseline          write the folder's lint baseline from what is found now (lib/lint_ratchet.py, F-152)
+        --take-in           take the findings of the rules a newer crissp brings into the baseline, once (E11-F1-06)
 
 The tools are crissp's, not the project's: frontend-lint/ (next to this lib) pins ESLint 9 and stylelint with their
 plugins at exact versions and holds their lockfile and configs. They are installed once per toolkit into crissp's cache
@@ -30,6 +31,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lint_ratchet
@@ -197,13 +199,16 @@ def without_exceptions(root: Path, findings: list[dict]) -> tuple[list[dict], li
 def _folder(argv: list[str], here: Path) -> Path | int:
     """The folder to lint, or the exit code when the arguments are wrong (2) or it is no folder (1)."""
     if len(argv) > 1 or any(a.startswith("-") for a in argv):
-        print("usage: frontend_lint.py [--react-compiler] [--baseline] [<folder>]")
+        print("usage: frontend_lint.py [--react-compiler] [--baseline | --take-in] [<folder>]")
         return 2
     folder = here / argv[0] if argv else here
     if not folder.is_dir():
         print(f"frontend-lint: {argv[0]} is not a folder")
         return 1
     return folder
+
+
+FLAGS = ("--react-compiler", "--baseline", "--take-in")
 
 
 def main(
@@ -213,10 +218,30 @@ def main(
     which: Callable[[str], str | None] = shutil.which,
     cwd: Path | None = None,
 ) -> int:
-    flags = {a for a in argv if a in ("--react-compiler", "--baseline")}
+    flags = {a for a in argv if a in FLAGS}
     folder = _folder([a for a in argv if a not in flags], Path(cwd or os.getcwd()))
     if isinstance(folder, int):
         return folder
+    linted = _linted(folder, env, "--react-compiler" in flags, run=run, which=which)
+    if isinstance(linted, int):
+        return linted
+    findings, problems, only = linted
+    root = lint_ratchet.root_of(folder, env)
+    key = lint_ratchet.key_of(folder, root)
+    findings, wrong = without_exceptions(root, findings)
+    findings = judged_per_function(root, folder, findings)
+    folders = lint_ratchet.load(root)
+    if "--baseline" in flags:
+        return write_baseline(root, folder, key, folders, findings, problems + wrong)
+    if "--take-in" in flags:
+        return take_in(Target(root, folder, key), findings, problems + wrong)
+    blocking, allowed, shrunk = lint_ratchet.judge(folder, findings, folders.get(key), complete=only is None)
+    return report(root, key, folders, blocking, allowed, shrunk, problems + wrong)
+
+
+def _linted(folder: Path, env: dict, compiler: bool, *, run, which) -> tuple[list[dict], list[str], set | None] | int:
+    """What both tools found in the folder, what kept them from running, and the staged files linted (None: all);
+    or the exit code when the tools are not there."""
     npm = which("npm")
     if npm is None:
         print("frontend-lint: npm is missing. Install Node.js (brew install node)")
@@ -225,7 +250,7 @@ def main(
     if not install(where, run, npm):
         return 1
     # F-151: the React Compiler's rules only for a project that says it uses the compiler (eslint.config.mjs reads this)
-    tools_env = {**env, "CRISSP_REACT_COMPILER": "1" if "--react-compiler" in flags else "0"}
+    tools_env = {**env, "CRISSP_REACT_COMPILER": "1" if compiler else "0"}
     only = sources.staged(folder, env)  # F-154: before a commit, only what is staged
     findings, problems = [], []
     for tool, command in commands(where).items():
@@ -233,15 +258,56 @@ def main(
         found, why = lint(tool, command, folder, run, tools_env, names)
         findings += found
         problems += why
-    root = lint_ratchet.root_of(folder, env)
-    key = lint_ratchet.key_of(folder, root)
-    findings, wrong = without_exceptions(root, findings)
-    problems += wrong
-    folders = lint_ratchet.load(root)
-    if "--baseline" in flags:
-        return write_baseline(root, folder, key, folders, findings, problems)
-    blocking, allowed, shrunk = lint_ratchet.judge(folder, findings, folders.get(key), complete=only is None)
-    return report(root, key, folders, blocking, allowed, shrunk, problems)
+    return findings, problems, only
+
+
+def judged_per_function(root: Path, folder: Path, findings: list[dict]) -> list[dict]:
+    """E11-F1-06: the findings this ratchet judges; the limits per function outside a clean part are said and left to
+    the commit hook (lib/touch.py) and the quality ratchet."""
+    kept, left = lint_ratchet.per_function(root, folder, findings)
+    if left:
+        print(
+            f"frontend-lint: {left} findings of the limits per function are judged per function: a new or touched "
+            f"function by the commit hook (lib/touch.py), the rest by the quality ratchet ({lint_ratchet.CLEAN} names "
+            "the parts where they count here too)"
+        )
+    return kept
+
+
+class Target(NamedTuple):
+    root: Path
+    folder: Path
+    key: str
+
+
+def take_in(target: Target, findings: list[dict], problems: list[str]) -> int:
+    """E11-F1-06 (F-207): the findings of the rules a newer crissp brings, taken into the folder's baseline once, as
+    the files are now; every other finding must already be held."""
+    folders = lint_ratchet.load(target.root)
+    known = folders.get(target.key)
+    for p in problems:
+        print(f"frontend-lint: {p}")
+    if problems:
+        print("frontend-lint: nothing taken in: the lint must run first")
+        return 1
+    if lint_ratchet.part(folders, target.key, "files") is None:
+        print(f"frontend-lint: {target.key} has no baseline yet: crissp lint --baseline writes it whole")
+        return 1
+    new = [f for f in findings if f["rule"] in lint_ratchet.TAKEN_IN]
+    others, _, _ = lint_ratchet.judge(target.folder, [f for f in findings if f not in new], known, complete=False)
+    for f in others:
+        print(f"{f['file']}: {f['rule']} is no rule a newer crissp brings: fix it, it is not taken in ({f['why']})")
+    if others or not lint_ratchet.untaken(folders, target.key):
+        print(f"frontend-lint: nothing taken in for {target.key}")
+        return 1
+    files = lint_ratchet.take_in(target.folder, new, known["files"])
+    lint_ratchet.put(target.root, target.key, "files", files)
+    lint_ratchet.put(target.root, target.key, "rules", sorted(lint_ratchet.TAKEN_IN))
+    print(
+        f"frontend-lint: {target.key} took in {len(new)} findings of the rules crissp brings, once; from now on they "
+        f"only go down (commit {lint_ratchet.BASELINE})"
+    )
+    return 0
 
 
 def write_baseline(root: Path, folder: Path, key: str, folders: dict, findings: list[dict], problems: list[str]) -> int:
@@ -258,6 +324,7 @@ def write_baseline(root: Path, folder: Path, key: str, folders: dict, findings: 
         return 1
     files = lint_ratchet.baseline_of(folder, findings)["files"]
     lint_ratchet.put(root, key, "files", files)
+    lint_ratchet.put(root, key, "rules", sorted(lint_ratchet.TAKEN_IN))  # E11-F1-06: what it was written with
     print(
         f"frontend-lint: baseline written for {key}: {len(findings)} findings in {len(files)} files. "
         f"Commit {lint_ratchet.BASELINE}; from now on they only go down, and a new or changed file is clean."
