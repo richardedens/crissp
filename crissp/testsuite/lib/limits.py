@@ -110,6 +110,19 @@ def parse(block, legacy_ccn=None) -> dict:
     return {"limits": held, "on_touch": _on_touch(block.get("on_touch", "simpler"))}
 
 
+def readable_code() -> str:
+    """E11-F4-01: the limits from the one table (CRISSP), and how code stays within them the first time."""
+    hard = {name: limit.hard for name, limit in CRISSP.items()}
+    return (
+        f"Readable code: a function at most complexity {hard['ccn']}, cognitive complexity {hard['cognitive']}, "
+        f"{hard['nloc']} lines, nesting {hard['nesting']}, {hard['params']} parameters (more: one typed object); a "
+        f"file at most {hard['file_lines']} lines, a React component one job and at most {hard['component_lines']} "
+        "lines (suites.json `complexity` may only be stricter). Name the design first (each unit, its layer, its "
+        "tests), then test first; guard clauses, a table instead of an if/else chain; a function you touch leaves "
+        "simpler. The commit hook refuses what breaks them; never a disable comment, noqa or raised limit."
+    )
+
+
 def hard(conf: dict, name: str) -> int:
     return conf["limits"][name].hard
 

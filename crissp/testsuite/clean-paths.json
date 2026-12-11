@@ -4,6 +4,7 @@
   "crissp/testsuite/frontend-lint",
   "crissp/testsuite/lib/pytest_plugin",
   "crissp/testsuite/lint",
+  "crissp/uxsuite",
   "src"
  ]
 }

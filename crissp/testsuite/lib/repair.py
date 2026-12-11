@@ -883,16 +883,14 @@ def fix_lint_baseline(root: Path) -> Repair | None:
     frontend-lint step fix_suites just added gets one too."""
     if not brought_in(root) or is_engine(root):
         return None
-    missing, untaken = lint_start.pending(root), lint_start.untaken(root)  # E11-F1-06: untaken, after an upgrade
-    said = [f"no lint baseline for {', '.join(missing)} → written from what the lint finds now"] if missing else []
-    said += (
-        [f"the rules a newer crissp brings are not in the lint baseline of {', '.join(untaken)} → taken in once"]
-        if untaken
-        else []
-    )
+    found = {  # E11-F1-06: a baseline from before the rules a newer crissp brings takes them in, once
+        "no lint baseline for {} → written from what the lint finds now": lint_start.pending(root),
+        "the rules a newer crissp brings are not in the lint baseline of {} → taken in once": lint_start.untaken(root),
+    }
+    said = "; ".join(text.format(", ".join(keys)) for text, keys in found.items() if keys)
     if not said:
         return None
-    return Repair("lint-base", f"{'; '.join(said)} (commit {lint_start.lint_ratchet.BASELINE})", lambda: None)
+    return Repair("lint-base", f"{said} (commit {lint_start.lint_ratchet.BASELINE})", lambda: None)
 
 
 def write_lint_baselines(root: Path, env: dict, lint) -> None:

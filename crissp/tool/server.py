@@ -969,10 +969,9 @@ def handle(root: Path, msg: dict) -> dict | None:
             "epics, features and PBIs with finding, decision, epic, feature and item instead of "
             "editing them; start the checks with run, wait for them with status (wait: true), "
             "show the dashboard with dashboard. Deploying stays in the product owner's terminal. brief "
-            "ends with the project's rules (its one Python version, digest-pinned base images from the images "
-            "tool, the limits of readable code with design and test first, "
-            "crissp's own files and the backlog never edited by hand, no deleting of volumes or images "
-            "without the product owner): the git hook, the agents' guard and the full run refuse what breaks them.",
+            "ends with the project's rules (one Python version, digest-pinned images from the images tool, the limits "
+            "of readable code, crissp's own files and the backlog never edited by hand, no deleting of volumes or "
+            "images without the product owner): the git hook, the agents' guard and the full run refuse what breaks them.",
         }
     elif method == "tools/list":
         result = {"tools": TOOLS}

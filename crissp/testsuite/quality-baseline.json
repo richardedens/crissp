@@ -29,17 +29,7 @@
   "crissp/testsuite/lib/vibesessions.py::sessions": 16,
   "crissp/testsuite/lib/workers.py::step_state": 47,
   "crissp/tool/server.py::backlog": 28,
-  "crissp/tool/server.py::status": 16,
-  "crissp/uxsuite/measure.js::window.crisspMeasure": 41,
-  "crissp/uxsuite/ux_config.py::walk": 17,
-  "crissp/uxsuite/ux_map.py::build": 32,
-  "crissp/uxsuite/ux_review.py::proposed": 16,
-  "crissp/uxsuite/ux_review.py::screen": 20,
-  "crissp/uxsuite/ux_team.py::start": 18,
-  "crissp/uxsuite/ux_verdicts.py::record": 27,
-  "crissp/uxsuite/web/ux.js::(anonymous)": 62,
-  "crissp/uxsuite/web/ux.js::mapTab": 19,
-  "crissp/uxsuite/web/ux.js::reviewTab": 45
+  "crissp/tool/server.py::status": 16
  },
  "cognitive": {
   "crissp/testsuite/lib/activity.py::session": 34,
@@ -81,21 +71,14 @@
   "crissp/testsuite/lib/workers.py::machine": 16,
   "crissp/testsuite/lib/workers.py::step_state": 36,
   "crissp/tool/server.py::backlog": 34,
-  "crissp/tool/server.py::status": 22,
-  "crissp/uxsuite/cli.py::main": 18,
-  "crissp/uxsuite/ux_map.py::build": 37,
-  "crissp/uxsuite/ux_map.py::capture": 22,
-  "crissp/uxsuite/ux_shoot.py::capture": 19,
-  "crissp/uxsuite/ux_verdicts.py::record": 36
+  "crissp/tool/server.py::status": 22
  },
  "long_files": {
   "crissp/testsuite/lib/audit.py": 1102,
   "crissp/testsuite/lib/guards.py": 1050,
-  "crissp/testsuite/lib/repair.py": 756,
+  "crissp/testsuite/lib/repair.py": 755,
   "crissp/testsuite/lib/sessionview.py": 513,
-  "crissp/tool/server.py": 798,
-  "crissp/uxsuite/ux_team.py": 519,
-  "crissp/uxsuite/web/ux.js": 508
+  "crissp/tool/server.py": 798
  },
  "duplicated_lines": 0
 }
