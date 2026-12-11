@@ -261,3 +261,33 @@ def test_a_run_typescript_call_names_the_tools_it_used():
         vs.step("run_typescript", {"code": "tools.vibe.ls(); tools.mcp_x.y()"}, repo, None)["text"] == "vibe: ls; x: y"
     )
     assert vs.step("run_typescript", {"code": "1 + 1"}, repo, None)["text"] == "run_typescript"
+
+
+def test_packed_turns_then_the_journal_in_order(tmp_path):
+    """E11-F8-02: what read() did before it was split, pinned: the packed turns come first (their images counted, a
+    call whose arguments are no object is a call without them, never with a time), then the journal; a journal input
+    without a time keeps the last one; usage without input tokens keeps the history so far; the journal's history
+    wins over the pack's tokens."""
+    repo, home = tmp_path / "repo", tmp_path / "vibe-home"
+    repo.mkdir()
+    no_time = {"type": "core_input", "payload": {"input": {"command": {"type": "user_message", "content": []}}}}
+    plain = {"type": "action_result", "payload": {"result": {"result": {"usage": {}, "parts": []}}}}
+    folder = session(
+        home, "v5", repo, [said("first", 3), called("glob", {}, history=1_000), no_time, plain, called("grep", {})], NOW
+    )
+    shot = {"type": "image", "data": "..."}
+    call = {"type": "tool_call", "name": "bash", "arguments": {"type": "json", "value": "ls"}}
+    pack(
+        folder,
+        [
+            {"role": "user", "content": [{"type": "text", "text": "packed"}, shot]},
+            {"role": "assistant", "content": [call]},
+        ],
+        9,
+    )
+    seen = vs.read(folder, vs.sv.Repo(repo))
+    assert seen["prompts"] == ["packed", "first", ""] and seen["images"] == 1 and seen["history"] == 1_000
+    assert seen["main"] == {"tool": "grep", "kind": "read", "text": "grep", "since": "2026-11-28T10:03:00+00:00"}
+    (folder / "journal" / "0000000000000001.jsonl").write_text("")
+    seen = vs.read(folder, vs.sv.Repo(repo))
+    assert seen["history"] == 9 and seen["main"] == {"tool": "bash", "kind": "run", "text": "", "since": None}

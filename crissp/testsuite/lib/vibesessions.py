@@ -20,6 +20,7 @@ last half hour (a subagent is a session whose meta.json names its parent):
 Only what Vibe sent to its tools is shown, never what came back.
 """
 
+import dataclasses
 import json
 import re
 from datetime import UTC, datetime
@@ -116,51 +117,111 @@ def packed(session: Path) -> tuple[list[dict], int]:
     return messages, int(checkpoint.get("last_reported_context_tokens") or 0)
 
 
+@dataclasses.dataclass
+class _Seen:
+    """What one session's turns showed so far, in their order: its prompts, its tool calls (the name, the arguments and
+    since when), the images it put into the model, the last request's history and the time of the last input."""
+
+    prompts: list[str] = dataclasses.field(default_factory=list)
+    calls: list[tuple[str, dict, str | None]] = dataclasses.field(default_factory=list)
+    images: int = 0
+    history: int = 0
+    millis: int | None = None
+
+
+def _text(parts: list[dict]) -> str:
+    return " ".join(p.get("text", "") for p in parts if p.get("type") == "text")
+
+
+def _packed_prompt(seen: _Seen, parts: list[dict]) -> None:
+    seen.images += measure.images(parts)
+    seen.prompts.append(_text(parts))
+
+
+def _packed_calls(seen: _Seen, parts: list[dict]) -> None:
+    """A packed answer's tool calls; a packed turn has no time."""
+    for part in (p for p in parts if p.get("type") == "tool_call"):
+        value = (part.get("arguments") or {}).get("value")
+        seen.calls.append((part.get("name", ""), value if isinstance(value, dict) else {}, None))
+
+
+PACKED = {"user": _packed_prompt, "assistant": _packed_calls}  # a packed message by its role; the others are results
+
+
+def _input(seen: _Seen, payload: dict) -> None:
+    """What went into the model: its images (F-104), its time, and the person's prompt."""
+    given = payload.get("input") or {}
+    seen.images += measure.images(given)
+    seen.millis = (given.get("determinism") or {}).get("time_unix_ms") or seen.millis
+    command = given.get("command") or {}
+    if command.get("type") == "user_message":
+        seen.prompts.append(_text(command.get("content", [])))
+
+
+def _result(seen: _Seen, payload: dict) -> None:
+    """What came back from the model: the history its request carried and the tools it called."""
+    result = (payload.get("result") or {}).get("result") or {}
+    seen.history = (result.get("usage") or {}).get("input_tokens", seen.history)
+    since = _when(seen.millis)
+    for part in (p for p in result.get("parts", []) if p.get("type") == "tool_call"):
+        seen.calls.append((part.get("name", ""), _json_args(part.get("arguments_json")), since))
+
+
+JOURNAL = {"core_input": _input, "action_result": _result}  # a journal record by its type; the others are not read
+
+
+def _history(seen: _Seen, tokens: int, session: Path) -> int:
+    """The last request's history: the journal's, else the pack's tokens, else the context breakdown."""
+    if seen.history:
+        return seen.history
+    if tokens:
+        return tokens
+    breakdown = _json(session / "context-breakdown.json") or {}
+    return sum(v for v in breakdown.values() if isinstance(v, int))
+
+
+def _whole_reads(calls: list[tuple[str, dict, str | None]], repo: sv.Repo) -> list[str]:
+    """The big files read whole (F-104), each once, in order."""
+    reads = [args for name, args, _ in calls if name == "read_file"]
+    return sorted({w for args in reads if (w := measure.whole(repo.rel(args.get("path", "")), args, repo.root))})
+
+
+def _read_packed(seen: _Seen, messages: list[dict]) -> None:
+    for m in messages:
+        role = PACKED.get(m.get("role"))
+        if role:
+            role(seen, [p for p in m.get("content") or [] if isinstance(p, dict)])
+
+
+def _read_journal(seen: _Seen, records: list[dict]) -> None:
+    for r in records:
+        kind = JOURNAL.get(r.get("type"))
+        if kind:
+            kind(seen, r.get("payload") or {})
+
+
+def _latest(seen: _Seen, repo: sv.Repo) -> dict | None:
+    """The last tool call as a step; None before any."""
+    if not seen.calls:
+        return None
+    name, args, since = seen.calls[-1]
+    return step(name, args, repo, since)
+
+
 def read(session: Path, repo: sv.Repo) -> dict:
     """The prompts, the latest step and the last request's input tokens of one session: its packed turns, then its
     journal."""
-    prompts, latest, history, millis, pictures, wholes = [], None, 0, None, 0, []
-
-    def called(name: str, args: dict) -> None:
-        nonlocal latest
-        latest = step(name, args, repo, _when(millis))
-        if name == "read_file" and (w := measure.whole(repo.rel(args.get("path", "")), args, repo.root)):
-            wholes.append(w)
-
+    seen = _Seen()
     messages, tokens = packed(session)
-    for m in messages:
-        parts = [p for p in m.get("content") or [] if isinstance(p, dict)]
-        if m.get("role") == "user":
-            pictures += measure.images(parts)
-            prompts.append(" ".join(p.get("text", "") for p in parts if p.get("type") == "text"))
-        elif m.get("role") == "assistant":
-            for part in parts:
-                if part.get("type") == "tool_call":
-                    value = (part.get("arguments") or {}).get("value")
-                    called(part.get("name", ""), value if isinstance(value, dict) else {})
-    for r in journal(session):
-        payload = r.get("payload") or {}
-        if r.get("type") == "core_input":
-            given = payload.get("input") or {}
-            pictures += measure.images(given)  # F-104: what went into the model
-            millis = (given.get("determinism") or {}).get("time_unix_ms") or millis
-            command = given.get("command") or {}
-            if command.get("type") == "user_message":
-                prompts.append(
-                    " ".join(c.get("text", "") for c in command.get("content", []) if c.get("type") == "text")
-                )
-        elif r.get("type") == "action_result":
-            result = (payload.get("result") or {}).get("result") or {}
-            history = (result.get("usage") or {}).get("input_tokens", history)
-            for part in result.get("parts", []):
-                if part.get("type") == "tool_call":
-                    called(part.get("name", ""), _json_args(part.get("arguments_json")))
-    if not history:
-        history = tokens
-    if not history:
-        breakdown = _json(session / "context-breakdown.json") or {}
-        history = sum(v for v in breakdown.values() if isinstance(v, int))
-    return {"prompts": prompts, "main": latest, "history": history, "images": pictures, "whole": sorted(set(wholes))}
+    _read_packed(seen, messages)
+    _read_journal(seen, journal(session))
+    return {
+        "prompts": seen.prompts,
+        "main": _latest(seen, repo),
+        "history": _history(seen, tokens, session),
+        "images": seen.images,
+        "whole": _whole_reads(seen.calls, repo),
+    }
 
 
 def _json_args(text: str | None) -> dict:
