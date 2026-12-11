@@ -397,58 +397,66 @@ def _product() -> dict:
     return out
 
 
+def backlog_tool():
+    """The crissp tool's module (crissp/tool/server.py), loaded from beside this engine."""
+    spec = importlib.util.spec_from_file_location("crissp_for_the_board", TOOL)
+    crissp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(crissp)
+    return crissp
+
+
+def with_movement(item: dict, moved: dict[str, list[dict]]) -> None:
+    """A PBI with how it moved on the board, since when it stands where it is, and the UX design it came from."""
+    item["moves"] = moved.get(item["id"], [])
+    item["since"] = item["moves"][-1]["at"] if item["moves"] else None
+    mark = UX_MARK.search(item["block"])
+    if mark:  # a PBI an approved UX design became links back to it
+        item["ux"] = mark.group(1)
+
+
+def epic_of(crissp, path: Path, features: list[dict], items: list[dict]) -> dict | None:
+    """One epic file as the board shows it: its features with their PBIs, and its PBIs from before features."""
+    m = crissp.EPIC.search(crissp.read(path))
+    if not m:
+        return None
+    epic = m.group(1)
+    return {
+        "id": epic,
+        "title": m.group(2).strip(),
+        "file": str(path.relative_to(ROOT)),
+        "done": path.parent.name == "done",
+        "features": [
+            {**ft, "pbis": [i for i in items if i["id"].startswith(ft["id"] + "-")]}
+            for ft in features
+            if ft["id"].startswith(epic + "-F")
+        ],
+        "items": [i for i in items if re.fullmatch(rf"{epic}-\d+", i["id"])],
+    }
+
+
+def open_rows(rows: list[dict], columns: tuple[str, ...]) -> list[dict]:
+    """Open findings or decisions, their cells named by the columns (a short row still has every column)."""
+    n = len(columns)
+    return [dict(zip(columns, (r["cells"] + [""] * n)[:n], strict=False), id=r["id"], file=r["file"]) for r in rows]
+
+
 def _backlog() -> dict | None:
     """The backlog for the board, read by the crissp tool itself (crissp/tool/server.py: one parser, never a second):
     every epic with its features and their PBIs, and the PBIs from before features. None without the tool."""
     if not TOOL.exists():
         return None
-    spec = importlib.util.spec_from_file_location("crissp_for_the_board", TOOL)
-    crissp = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(crissp)
+    crissp = backlog_tool()
     features, items = crissp.features(ROOT), crissp.items(ROOT)
     moved = movement.moves(ROOT, crissp)  # E3-F2-01: how the board moved, from git and the working tree
     for i in items:
-        i["moves"] = moved.get(i["id"], [])
-        i["since"] = i["moves"][-1]["at"] if i["moves"] else None
-    for i in items:  # a PBI an approved UX design became links back to it
-        mark = UX_MARK.search(i["block"])
-        if mark:
-            i["ux"] = mark.group(1)
-    epics = []
-    for f in crissp.epic_files(ROOT):
-        m = crissp.EPIC.search(crissp.read(f))
-        if not m:
-            continue
-        epic = m.group(1)
-        epics.append(
-            {
-                "id": epic,
-                "title": m.group(2).strip(),
-                "file": str(f.relative_to(ROOT)),
-                "done": f.parent.name == "done",
-                "features": [
-                    {**ft, "pbis": [i for i in items if i["id"].startswith(ft["id"] + "-")]}
-                    for ft in features
-                    if ft["id"].startswith(epic + "-F")
-                ],
-                "items": [i for i in items if re.fullmatch(rf"{epic}-\d+", i["id"])],
-            }
-        )
-    cells = lambda r, n: (r["cells"] + [""] * n)[:n]  # noqa: E731  a short row still has every column
-    findings = [
-        dict(zip(("seen", "observation", "goes_to"), cells(r, 3), strict=False), id=r["id"], file=r["file"])
-        for r in crissp.open_findings(ROOT)
-    ]  # F-32: on the board, not only in the tool
-    decisions = [
-        dict(zip(("question", "options", "recommendation"), cells(r, 3), strict=False), id=r["id"], file=r["file"])
-        for r in crissp.open_decisions(ROOT)
-    ]
+        with_movement(i, moved)
+    epics = [epic_of(crissp, f, features, items) for f in crissp.epic_files(ROOT)]
     return {
-        "epics": epics,
+        "epics": [e for e in epics if e],
         "statuses": list(crissp.STATUSES),
         "recent": movement.recent(moved, {i["id"]: i["title"] for i in items}),
-        "findings": findings,
-        "decisions": decisions,
+        "findings": open_rows(crissp.open_findings(ROOT), ("seen", "observation", "goes_to")),  # F-32: on the board
+        "decisions": open_rows(crissp.open_decisions(ROOT), ("question", "options", "recommendation")),
     }
 
 
