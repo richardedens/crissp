@@ -157,3 +157,8 @@ def test_a_trend_without_runs_and_a_part_without_folders():
     (out,) = opened(state)
     said = text(out["view"])
     assert "No run in the trend yet" in said and "Ratings of" not in said and "No clean path yet." in said
+
+
+def test_a_part_the_architecture_page_links_opens_filtered():  # E11-F7-04
+    (out,) = run(STATE, "keep('open');", hash_="#part=app%2Fweb", web=PAGE)
+    assert '<option value="app/web" selected>' in out["view"] and "price" not in text(out["view"])

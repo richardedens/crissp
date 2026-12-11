@@ -29,14 +29,14 @@ import quality_trend
 PLAN = "crissp: plan a rewrite of {file}::{function}"
 
 
-def _json(path: Path) -> dict | None:
+def read_json(path: Path) -> dict | None:
     try:
         return json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
         return None
 
 
-def _conf(root: Path) -> dict:
+def conf(root: Path) -> dict:
     try:
         return project.load(root)
     except project.ConfigError:
@@ -101,14 +101,14 @@ def _measured(root: Path, quality: dict, arch: dict) -> dict:
 
 
 def state(root: Path) -> dict:
-    conf = _conf(root)
-    quality = _json(project.results(root) / "quality.json") or {}
-    clean = (_json(root / "crissp" / "testsuite" / "clean-paths.json") or {}).get("clean", [])
+    settings = conf(root)
+    quality = read_json(project.results(root) / "quality.json") or {}
+    clean = (read_json(root / "crissp" / "testsuite" / "clean-paths.json") or {}).get("clean", [])
     found = {
-        "product": conf["product"],
-        "monogram": conf["monogram"],
+        "product": settings["product"],
+        "monogram": settings["monogram"],
         "clean": clean,
         "trend": quality_trend.trend(root),
         "quality": False,
     }
-    return {**found, **_measured(root, quality, conf["architecture"])} if "candidates" in quality else found
+    return {**found, **_measured(root, quality, settings["architecture"])} if "candidates" in quality else found

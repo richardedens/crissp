@@ -382,3 +382,20 @@ def test_complexity_is_the_page_and_its_data_is_what_the_quality_step_measured(w
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_architecture_is_the_page_and_its_data_is_the_map_of_the_commit(world, monkeypatch):  # E11-F7-04
+    root, engine, _ = world
+    (engine / "dashboard" / "architecture.html").write_text("<title>Architecture</title>")
+    asked = []
+    monkeypatch.setattr(sv.architecture_page, "state", lambda r: asked.append(r) or {"map": None})
+    httpd, base, _ = _serve(world, False)
+    try:
+        code, headers, _ = _get(base + "/architecture")
+        assert code == 302 and headers["Location"] == "/dashboard/architecture.html"
+        assert _get(base + "/dashboard/architecture.html")[2] == b"<title>Architecture</title>"
+        code, _, body = _get(base + "/dashboard/architecture.json")
+        assert code == 200 and json.loads(body) == {"map": None} and asked == [root]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

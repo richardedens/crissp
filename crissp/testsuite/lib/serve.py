@@ -20,6 +20,9 @@ What it serves, only on 127.0.0.1:
                 /dashboard/stages.json (lib/stages.py state(), from the backlog, the certificate, git and the UX suite).
 - /complexity   the Complexity page (dashboard/complexity.html, E11-F5-01): the functions too complex to keep, like
                 SonarQube; its data is /dashboard/complexity.json (lib/complexity_page.py state(), from the quality step).
+- /architecture the Architecture page (dashboard/architecture.html, E11-F7-04): the parts, their layers and how they
+                call each other, drawn from the code and the tests; its data is /dashboard/architecture.json
+                (lib/architecture_page.py state(): the map of the HEAD commit, lib/arch_cache.py).
 - /results/     the project's run output: the dashboard's data (results/data.js, lib/collect.py), the Claude session
                 pages (results/sessions/) and what the dashboard links to (screenshots).
 - /look/        the shared look (crissp/look: the tokens, the font, the theme, the water).
@@ -40,14 +43,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import activity
+import architecture_page
 import complexity_page
 import project
 import stages
 import workers
 
 ENGINE = Path(__file__).resolve().parent
-PAGES = ("/workers", "/activity", "/stages", "/complexity")  # /<page> → /dashboard/<page>.html
-DATA = {"workers": workers, "activity": activity, "stages": stages, "complexity": complexity_page}  # <page>.json
+PAGES = ("/workers", "/activity", "/stages", "/complexity", "/architecture")  # /<page> → /dashboard/<page>.html
+DATA = {"workers": workers, "activity": activity, "stages": stages}  # /dashboard/<page>.json: its module's state()
+DATA |= {"complexity": complexity_page, "architecture": architecture_page}
 SUITE = ENGINE.parent  # the engine's own files: the dashboard page (dashboard/), the look is crissp/look beside it
 LOOK = SUITE.parent / "look"
 
@@ -143,7 +148,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             return
         page = DATA.get(path.removeprefix("/dashboard/").removesuffix(".json")) if path.endswith(".json") else None
-        if page:  # a page's data: workers, activity, stages, complexity
+        if page:  # a page's data: workers, activity, stages, complexity, architecture
             self._json(200, page.state(self.live.root))
             return
         if path == "/dashboard/stamp":

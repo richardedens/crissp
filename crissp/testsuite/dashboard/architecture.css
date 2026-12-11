@@ -1,0 +1,29 @@
+/* The Architecture page (E11-F7-04): the layers drawn in SVG, the details of a part or a module, the flows. */
+.canvas { overflow: hidden auto; max-height: 60vh; }
+.arch { display: block; max-width: none; }
+.arch .col { fill: var(--muted); font: 600 11px var(--font); text-transform: uppercase; letter-spacing: .06em; }
+.arch .edge { fill: none; stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1.2; }
+.arch .edge.back { stroke: var(--amber); stroke-dasharray: 5 4; }
+.node { cursor: pointer; }
+.node rect { fill: var(--panel2); stroke: var(--line); stroke-width: 1; }
+.node text { fill: var(--text); font: 500 12px var(--mono); pointer-events: none; }
+.node:hover rect, .node.sel rect { stroke: var(--accent); stroke-width: 2; }
+.node:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
+.L-screen rect, .L-component rect, .L-hook rect, .L-store rect { fill: color-mix(in srgb, var(--blue) 16%, var(--panel2)); }
+.L-api rect, .L-route rect { fill: color-mix(in srgb, var(--accent) 18%, var(--panel2)); }
+.L-service rect, .L-domain rect, .L-repository rect { fill: color-mix(in srgb, var(--teal) 16%, var(--panel2)); }
+.panel { display: grid; gap: 10px; align-content: start; overflow-wrap: anywhere; }
+.panel h3 { margin: 0; }
+.panel h4 { margin: 0 0 4px; font-size: 13px; }
+.panel p { margin: 0; }
+.refs, .found { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.link { border: 0; background: none; color: var(--blue); padding: 0; font: inherit; cursor: pointer; text-align: left; }
+.link.chip { padding: 3px 10px; }
+.crumb { overflow-wrap: anywhere; }
+.flows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.flow h4 { margin: 0 0 6px; overflow-wrap: anywhere; }
+.steps { margin: 0; padding-left: 18px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.path { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .link, .toolbar .ghost, .panel .primary { min-height: 44px; min-width: 44px; }
+}

@@ -1,0 +1,25 @@
+{
+ "title": "The Architecture page: how do the parts work together, and what does a part depend on?",
+ "steps": [
+  {
+   "do": "goto",
+   "path": "/dashboard/architecture.html"
+  },
+  {
+   "do": "wait",
+   "ms": 2500
+  },
+  {
+   "do": "shot",
+   "title": "The parts in their layers"
+  },
+  {
+   "do": "click",
+   "selector": "g[data-kind=part]"
+  },
+  {
+   "do": "shot",
+   "title": "A part's callers, callees, tests and complexity"
+  }
+ ]
+}

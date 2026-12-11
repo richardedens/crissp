@@ -336,7 +336,7 @@ masked like the session pages. The page asks every two seconds while it is open.
 (with the crissp tool's own parser) plus what the working tree holds beyond the last commit. The board shows "Moved
 recently" and, per card, how long it has stood in its column.
 
-**One top bar**: the sections (Stages · Tests · Backlog · Complexity · UX · Workers · Activity · Sessions) are one list in `crissp/look/look.js`;
+**One top bar**: the sections (Stages · Tests · Backlog · Complexity · Architecture · UX · Workers · Activity · Sessions) are one list in `crissp/look/look.js`;
 every page has an empty `<nav class="sections" data-current="…">` that it fills.
 
 **/complexity** (`dashboard/complexity.html` and its `cx-*.js`, its data `/dashboard/complexity.json` from
@@ -351,6 +351,17 @@ which shows `crissp: plan a rewrite of <file>::<function>` to copy; filters per 
 the distribution in Sonar's bands (≤10, 11–15, 16–29, 30–49, 50–99, 100+) and its trend, one column per run of the
 quality step (`results/quality-history.jsonl`, `lib/quality_trend.py`); a treemap of the files sized by code lines and
 coloured by their worst score; and the clean paths (`clean-paths.json`). The page asks every five seconds.
+A part's link from the Architecture page opens it filtered to that part (`#part=<part>`).
+
+**/architecture** (`dashboard/architecture.html` and its `arch-*.js`, its data `/dashboard/architecture.json` from
+`lib/architecture_page.py`, E11-F7-04): the architecture map (`lib/architecture.py`) drawn as SVG, with nothing loaded
+from elsewhere. The layers go left to right (screens → components → API client → endpoints → services → domain → data,
+then the rest) where they fit, top to bottom on a phone; zoom from the parts to their modules to a module's functions.
+A click (or Enter) on a node shows its callers, callees, endpoints, tests and complexity (the worst scores from
+`results/quality.json`, with a link to /complexity for that part). Below: a flow per screen down through the API
+client, the endpoint and the backend, and the map's findings (cycles, unmatched calls, untested and risky code). The
+map is rebuilt and cached per commit (`lib/arch_cache.py`: `results/architecture.json` is rebuilt when its `commit` is
+not HEAD). The page asks every ten seconds.
 
 **/workers** (`dashboard/workers.html`, its data `/dashboard/workers.json` from `lib/workers.py`): this machine's CPUs,
 memory and what is available, how many workers a parallel step gets here and why, and per step that runs or ran (from

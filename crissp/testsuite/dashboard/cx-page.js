@@ -3,7 +3,8 @@
    while it is open, nothing from outside; the filters and an opened "Plan a rewrite" stay while it renders again. */
 (() => {
   const Cx = window.Cx, $ = sel => document.querySelector(sel);
-  const filters = { part: "", language: "", plan: null };
+  /* #part=<folder> opens it filtered: the Architecture page links a part here (E11-F7-04) */
+  const filters = { part: new URLSearchParams(location.hash.slice(1)).get("part") || "", language: "", plan: null };
   let state = null, last = "";
 
   const notYet = () => `<div class="card"><h3>Not measured yet</h3><p>The Complexity page shows what the quality step measured. Run <code>crissp check</code> (or <code>crissp check-all</code>); the page fills in when it is done.</p></div>`;

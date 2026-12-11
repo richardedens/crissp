@@ -17,7 +17,8 @@
      The board is the Tests page on its Backlog tab (#board), so there Backlog is the open section. Stages first
      (F-130): where the work is in Discover, Plan, Build, Verify, Review and Release. */
   const SECTIONS = [["stages", "Stages", "/dashboard/stages.html"], ["tests", "Tests", "/dashboard/"], ["backlog", "Backlog", "/dashboard/#board"],
-    ["complexity", "Complexity", "/dashboard/complexity.html"], ["ux", "UX", "/ux/"],
+    ["complexity", "Complexity", "/dashboard/complexity.html"], ["architecture", "Architecture", "/dashboard/architecture.html"],
+    ["ux", "UX", "/ux/"],
     ["workers", "Workers", "/dashboard/workers.html"], ["activity", "Activity", "/dashboard/activity.html"],
     ["sessions", "Sessions", "/results/sessions/index.html"]];
   let named = null;  // the product, once a page named it: the title follows the open section ("Shop · Backlog")
