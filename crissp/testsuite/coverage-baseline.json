@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "fbe6caf26c84a10128ca3d43ad574646ce75638a",
+ "commit": "39686ca37c1724c08404dc60ef54ccdda61b8c8d",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -10,6 +10,22 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/advice.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/approval_route.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/approvals_file.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/approve_tests.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/approved_tests.py": {
      "branch": 100.0,
      "line": 100.0
     },

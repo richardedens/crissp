@@ -23,15 +23,12 @@
                               server, files in crissp/uxsuite/); --yes puts it in place, never deleting or committing
     crissp hook               the lint steps, as git runs them before every commit (.githooks/pre-commit; F-50)
     crissp mcp                the crissp MCP server on stdin/stdout (.mcp.json starts it)
-    crissp approve <file>... --why "..."
-                              approve a change to a gate (a lint, test or scan setting, a baseline, a suppression
-                              comment) for the content it has now (F-176), once the product owner chose Approve in
-                              the agent's own question (Claude Code, Vibe; F-187) or typed it at a terminal;
+    crissp approve <file>... --why "..." | crissp approve test <item> [<criterion>]
+                              approve a gate's change (a lint, test or scan setting, a baseline, a suppression; F-176)
+                              or an item's tests (tests/api|ui/<item>*.json, shown with their hash; E12-F2-06), once
+                              the product owner chose Approve in the agent's own question (F-187) or at a terminal;
                               --by "Name <email>" --via <platform> --answer <signed answer>: given on a platform that
                               signed the product owner's yes with the key crissp/testsuite/approvers.json trusts (F-203)
-    crissp approve test <item> [<criterion>]
-                              approve an item's tests (tests/api/<item>.json, tests/ui/<item>*.json) as the
-                              specification, after showing their cases and hash, on the same route (E12-F2-06)
     crissp tripwire --seen [--why "..."]
                               close the tripwire hits the product owner has seen, with the same yes as crissp
                               approve (E6-F7-02): crissp check no longer lists them, a new session's are open again
