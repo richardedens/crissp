@@ -19,12 +19,13 @@ KIT = LIB.parent / "frontend-lint"
 PINS = {
     "eslint": "9.39.5",
     "@eslint/js": "9.39.5",
-    "typescript-eslint": "8.72.2",
+    "typescript-eslint": "8.75.0",
     "typescript": "6.0.3",
     "globals": "17.14.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react": "7.37.5",
+    "eslint-plugin-sonarjs": "4.2.3",
     "stylelint": "17.16.0",
     "stylelint-config-recommended": "18.0.0",
 }

@@ -405,7 +405,7 @@ def test_this_repository_audits_its_pinned_tools_and_its_chart():
             "crissp/deploy/requirements.txt",
             "crissp/testsuite/lint/requirements.txt",
         ],
-        "npm": ["crissp/testsuite/lint"],
+        "npm": ["crissp/testsuite/lint", "crissp/testsuite/frontend-lint"],
         "config": ["crissp/deploy/helm/app", "crissp/deploy/terraform"],
     }
 

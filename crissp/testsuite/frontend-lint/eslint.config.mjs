@@ -5,6 +5,7 @@ import { defineConfig } from "eslint/config";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
+import sonarjs from "eslint-plugin-sonarjs";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
@@ -20,6 +21,28 @@ const hooks =
         rules: { "react-hooks/rules-of-hooks": "error", "react-hooks/exhaustive-deps": "error" },
       };
 
+// E11-F1-03: crissp's hard limits for readable code (crissp/testsuite/lib/limits.py; test_lint_limits.py holds these
+// equal to it, and crissp's lint/planted.py proves each one with code planted one over it)
+const LIMITS = { ccn: 15, cognitive: 15, nesting: 4, nloc: 60, file_lines: 500, statements: 50, params: 6, nested_callbacks: 3, component_lines: 150, jsx_depth: 6 };
+const TESTS = ["**/*.test.{js,jsx,ts,tsx}"];
+const functionLines = (max) => ["error", { max, skipBlankLines: true, skipComments: true, IIFEs: true }];
+
+const readable = {
+  complexity: ["error", LIMITS.ccn],
+  "sonarjs/cognitive-complexity": ["error", LIMITS.cognitive],
+  "max-depth": ["error", LIMITS.nesting],
+  "max-lines-per-function": functionLines(LIMITS.nloc),
+  "max-lines": ["error", { max: LIMITS.file_lines, skipBlankLines: true, skipComments: true }],
+  "max-statements": ["error", LIMITS.statements],
+  "max-params": "off", // TypeScript's own instead: it knows a `this` parameter is none
+  "@typescript-eslint/max-params": ["error", { max: LIMITS.params }],
+  "max-nested-callbacks": ["error", LIMITS.nested_callbacks],
+  "no-nested-ternary": "error",
+  "no-else-return": ["error", { allowElseIf: false }],
+  "react/jsx-max-depth": ["error", { max: LIMITS.jsx_depth }],
+  "react/no-multi-comp": ["error", { ignoreStateless: true }],
+};
+
 export default defineConfig([
   js.configs.recommended,
   tseslint.configs.recommended,
@@ -28,8 +51,12 @@ export default defineConfig([
   {
     files: ["**/*.{js,jsx,mjs,ts,tsx}"],
     languageOptions: { globals: globals.browser, parserOptions: { ecmaFeatures: { jsx: true } } },
-    plugins: { react },
+    plugins: { react, sonarjs },
     settings: { react: { version: "detect" } },
-    rules: { "react/no-danger": "error" },
+    rules: { "react/no-danger": "error", ...readable },
   },
+  // a React component may be longer than a function: one job, at most 150 lines
+  { files: ["**/*.tsx"], rules: { "max-lines-per-function": functionLines(LIMITS.component_lines) } },
+  // a test may be long (one flat scenario), never branchy: complexity and nesting hold as everywhere
+  { files: TESTS, rules: { "max-lines-per-function": "off", "max-statements": "off" } },
 ]);

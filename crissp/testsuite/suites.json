@@ -331,7 +331,8 @@
    "crissp/testsuite/lint/requirements.txt"
   ],
   "npm": [
-   "crissp/testsuite/lint"
+   "crissp/testsuite/lint",
+   "crissp/testsuite/frontend-lint"
   ],
   "config": [
    "crissp/deploy/helm/app",

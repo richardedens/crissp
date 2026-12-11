@@ -5,9 +5,13 @@
 #   2. ESLint on every tracked JavaScript file (the shared look, the Tests dashboard, the UX suite's page), pinned in
 #      package.json and package-lock.json here; npm ci when node_modules is missing or older than the lock
 #   3. stylelint on every tracked CSS file (F-96), pinned beside ESLint, with stylelint.config.mjs here
+#   Both run through own_lint.py (E11-F1-03): crissp's limits for readable code, and the lint ratchet
+#   (crissp/testsuite/lint-baseline.json) holds what the code had when they came; a new or changed file is clean
+#   4. the limits hold: planted.py plants code one over each limit and lints it with crissp's own configuration and
+#      with the frontend-lint kit a project's frontend gets (installed into crissp's cache)
 # Without uv or Node.js a step is FAILED with how to get it, never a silent pass.
 #
-#   lint.sh                     lint everything; exit 0 only when both are clean
+#   lint.sh                     lint everything; exit 0 only when all are clean
 #   lint.sh --list shell|js|css the files it lints, one per line
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -53,36 +57,26 @@ else
   bad "uv is not installed: shellcheck cannot run (https://docs.astral.sh/uv/)"
 fi
 
-echo "== ESLint (every JavaScript file)"
-sources=()
-while IFS= read -r f; do sources+=("$f"); done < <(js_files)
+echo "== ESLint and stylelint (every JavaScript and CSS file, held by the lint ratchet)"
 if command -v npm >/dev/null 2>&1; then
   record="$HERE/node_modules/.package-lock.json"
   if [ ! -f "$record" ] || [ "$HERE/package-lock.json" -nt "$record" ]; then
     (cd "$HERE" && npm ci --silent --no-audit --no-fund) || bad "npm ci in crissp/testsuite/lint"
   fi
-  if [ -x "$HERE/node_modules/.bin/eslint" ]; then
-    if "$HERE/node_modules/.bin/eslint" --no-warn-ignored -c "$HERE/eslint.config.js" "${sources[@]}"; then
-      echo "ok: ESLint, ${#sources[@]} files"
+  if [ -x "$HERE/node_modules/.bin/eslint" ] && [ -x "$HERE/node_modules/.bin/stylelint" ]; then
+    if CRISSP_ROOT="$ROOT" "${CRISSP_PYTHON:-python3}" "$HERE/own_lint.py"; then
+      echo "ok: ESLint and stylelint, $(js_files | wc -l | tr -d ' ') JavaScript and $(css_files | wc -l | tr -d ' ') CSS files"
     else
-      bad "ESLint"
+      bad "ESLint or stylelint"
     fi
-  fi
-else
-  bad "Node.js (npm) is not installed: ESLint cannot run (https://nodejs.org, 20 or newer)"
-fi
-
-echo "== stylelint (every CSS file)"
-sheets=()
-while IFS= read -r f; do sheets+=("$f"); done < <(css_files)
-if [ -x "$HERE/node_modules/.bin/stylelint" ]; then
-  if "$HERE/node_modules/.bin/stylelint" --config "$HERE/stylelint.config.mjs" "${sheets[@]}"; then
-    echo "ok: stylelint, ${#sheets[@]} files"
+    echo "== the limits hold (code planted one over each, crissp's own lint and the frontend-lint kit)"
+    "${CRISSP_PYTHON:-python3}" "$HERE/planted.py" own || bad "crissp's own lint does not hold the limits"
+    "${CRISSP_PYTHON:-python3}" "$HERE/planted.py" frontend || bad "the frontend-lint kit does not hold the limits"
   else
-    bad "stylelint"
+    bad "ESLint and stylelint are not installed: npm ci in crissp/testsuite/lint (needs Node.js 20 or newer)"
   fi
 else
-  bad "stylelint is not installed: npm ci in crissp/testsuite/lint (needs Node.js 20 or newer)"
+  bad "Node.js (npm) is not installed: ESLint and stylelint cannot run (https://nodejs.org, 20 or newer)"
 fi
 
 exit "$failed"

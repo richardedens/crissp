@@ -61,6 +61,7 @@ def test_this_repository_has_a_lint_step_with_its_own_dev_only_tools():
     assert set(package["devDependencies"]) == {
         "eslint",
         "@eslint/js",
+        "eslint-plugin-sonarjs",
         "globals",
         "stylelint",
         "stylelint-config-recommended",
@@ -81,6 +82,8 @@ def test_the_lint_tools_are_never_in_the_wheel_and_their_versions_are_audited():
     assert "crissp/testsuite/lint" not in wheel and '"crissp/testsuite"' not in wheel
     audit = project.load(REPO)["audit"]
     assert "crissp/testsuite/lint/requirements.txt" in audit["pip"] and "crissp/testsuite/lint" in audit["npm"]
+    # E11-F1-03: the frontend-lint kit a project gets is audited too, and its licences listed (its new plugins with it)
+    assert "crissp/testsuite/frontend-lint" in audit["npm"]
 
 
 def test_the_step_lints_every_bash_script_and_every_javascript_file_of_this_repository():
@@ -107,6 +110,18 @@ def test_a_change_to_a_linted_file_runs_the_lint_step():
         "suites",
         ("tools", "python-lint", "secrets", "sast", "quality"),
     )
+
+
+def test_the_step_holds_the_limits_with_planted_code_and_the_ratchet():
+    """E11-F1-03, E11-F1-04: the lint step runs crissp's JavaScript and CSS through the lint ratchet (own_lint.py) and
+    proves both configurations hold crissp's limits with code planted one over each (planted.py)."""
+    script = (LINT / "lint.sh").read_text()
+    python = '"${CRISSP_PYTHON:-python3}"'
+    assert f'CRISSP_ROOT="$ROOT" {python} "$HERE/own_lint.py"' in script
+    assert f'{python} "$HERE/planted.py" own || bad' in script
+    assert f'{python} "$HERE/planted.py" frontend || bad' in script
+    baseline = json.loads((REPO / "crissp/testsuite/lint-baseline.json").read_text())["folders"]["."]["files"]
+    assert set(baseline) <= set(javascript() + css())  # what the ratchet holds is tracked code of this repository
 
 
 def test_ci_sets_up_node_and_runs_the_lint_step():
@@ -149,7 +164,7 @@ def test_the_step_lints_every_css_file_of_this_repository_with_stylelint():
         == json.loads((LINT / "package.json").read_text())["devDependencies"]["stylelint"]
     )
     script = (LINT / "lint.sh").read_text()
-    assert "== stylelint (every CSS file)" in script and 'bad "stylelint"' in script
+    assert '"${CRISSP_PYTHON:-python3}" "$HERE/own_lint.py"' in script and 'bad "ESLint or stylelint"' in script
     conf = project.load(REPO)
     for f in [*css(), "crissp/testsuite/lint/stylelint.config.mjs"]:
         kind, detail = impact.classify(f, conf)
