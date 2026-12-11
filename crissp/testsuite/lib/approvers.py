@@ -91,7 +91,7 @@ def _when(at: str, now: datetime.datetime) -> datetime.datetime:
     return when
 
 
-def _same_question(payload: dict, files: list[tuple[str, bytes | None]], why: str, by: str, via: str) -> None:
+def _same_question(payload: dict, files: list[tuple[str, bytes | None]], why: str, *, by: str, via: str) -> None:
     if payload["via"] != via:
         raise RefusedError(f"The answer was given via {payload['via']}, not via {via}.")
     if payload["by"] != by:
@@ -106,6 +106,22 @@ def _same_question(payload: dict, files: list[tuple[str, bytes | None]], why: st
     want = asked.code(files, why)
     if payload["approval"] != want:
         raise RefusedError(f"The answer approves {payload['approval']}, but crissp asks {want} for these files now.")
+
+
+def _signed_payload(trust: bytes | None, via: str, answer: str) -> dict:
+    """The answer's payload, if an approver trusted for the platform signed it; else RefusedError, with why."""
+    trusted = [key for key in map(signed.key_bytes, named(trust, via)) if key is not None]
+    if not trusted:
+        raise RefusedError(f"No approver is trusted for {via}: {APPROVERS}, as committed, names no key for it.")
+    parts = signed.parts(answer)
+    if parts is None:
+        raise RefusedError(
+            "The answer is not a signed answer: base64url of the payload, a dot, base64url of the signature."
+        )
+    data, signature = parts
+    if not any(signed.verify(key, data, signature) for key in trusted):
+        raise RefusedError(f"The answer's signature is not from an approver trusted for {via}.")
+    return _payload(data)
 
 
 def verify(
@@ -124,17 +140,6 @@ def verify(
             f"{APPROVERS} is approved only by the product owner in their own question or at their terminal, never "
             "with a signed answer."
         )
-    trusted = [key for key in map(signed.key_bytes, named(trust, via)) if key is not None]
-    if not trusted:
-        raise RefusedError(f"No approver is trusted for {via}: {APPROVERS}, as committed, names no key for it.")
-    parts = signed.parts(answer)
-    if parts is None:
-        raise RefusedError(
-            "The answer is not a signed answer: base64url of the payload, a dot, base64url of the signature."
-        )
-    data, signature = parts
-    if not any(signed.verify(key, data, signature) for key in trusted):
-        raise RefusedError(f"The answer's signature is not from an approver trusted for {via}.")
-    payload = _payload(data)
-    _same_question(payload, files, why, by, via)
+    payload = _signed_payload(trust, via, answer)
+    _same_question(payload, files, why, by=by, via=via)
     return _when(payload["at"], now)
