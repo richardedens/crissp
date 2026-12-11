@@ -102,6 +102,21 @@ Tests      test_ruff_hold.py, test_quality.py, test_lint_ratchet.py, test_lint_s
 Standards  QA-SIM-001, QA-SIM-002, SEC-INT-005
 Depends    E12-F1-04
 
+### E12-F1-07 · An accepted reason stays in the quality baseline as long as the numbers it covers are held [todo] [S]
+Why        F-214: when a green run lowers the quality baseline, quality.py writes the newly measured numbers without
+           their "accepted" field, so the product owner's reason disappears from crissp/testsuite/quality-baseline.json
+           while the numbers it covers are still held (the E12-F1-04 reason was lost this way). The file then no longer
+           says why those functions are held.
+What       When quality.py writes a lowered baseline, an accepted reason is carried over to the new baseline as long as
+           any of the numbers it covers is still held; it is dropped only when none of them is.
+Done when  AC-1: a green run that lowers the baseline keeps an accepted reason whose numbers are still held, word for
+           word. AC-2: a reason whose numbers are all gone from the baseline is dropped. AC-3: the gate stays as strict
+           as it was: a kept reason never lets a number go up.
+Tests      test_quality.py: a lowered baseline keeps the reason of a still-held function; a reason whose functions are
+           all gone is dropped; a kept reason allows no rise.
+Standards  TEST-GATE-001, SEC-INT-005
+Depends    E12-F1-06
+
 ## E12-F2 · Tests written apart from the code, approved by the customer                  [todo]
 Why        When one agent writes both the code and its test, the test records what was built, not what was asked. A test
            agent writes the tests from the acceptance criteria; the implementing agent cannot change them; the customer
