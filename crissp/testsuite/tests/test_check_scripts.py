@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from gitrepo import git as _git
+from lizard_kit import planted
 
 ROOT = Path(__file__).resolve().parents[3]
 LIB = ROOT / "crissp/testsuite/lib"
@@ -69,6 +70,7 @@ def product(tmp_path: Path) -> Path:
         "quality.py",
         "cognitive.py",
         "gaming.py",
+        "canary.py",
         "workers.py",
         "gatekeep.py",
         "asked.py",
@@ -125,7 +127,7 @@ def sh(capfd, monkeypatch):
     """What the script does, run in this process (so coverage sees lib/check.py), with the product's stand-ins for
     run.sh and setup.sh; its output and that of the stand-ins, as the script would print it."""
     check = _check()
-    monkeypatch.setattr(check.touch, "run_lizard", lambda files: {p: [] for p in files})  # never a real lizard
+    monkeypatch.setattr(check.touch, "run_lizard", planted(lambda files: {p: [] for p in files}))  # never a real lizard
 
     def call(root: Path, script: str, *args: str, **env: str) -> subprocess.CompletedProcess:
         monkeypatch.setattr(check, "SCRIPTS", root / "crissp/testsuite")
@@ -499,7 +501,11 @@ def test_a_function_over_the_limits_since_the_last_green_state_keeps_check_sh_re
     monkeypatch.setattr(
         touch,
         "run_lizard",
-        lambda files: {p: [{"name": "knot", "line": 1, "end": 70, "ccn": 3, "nloc": 70, "params": 1}] for p in files},
+        planted(
+            lambda files: {
+                p: [{"name": "knot", "line": 1, "end": 70, "ccn": 3, "nloc": 70, "params": 1}] for p in files
+            }
+        ),
     )
     commit(repo, "app/backend/knot.py", "def knot(a):\n    return a\n")
     r = sh(repo, "check.sh", "--plan")

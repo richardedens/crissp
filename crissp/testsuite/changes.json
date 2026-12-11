@@ -3558,6 +3558,36 @@
     "test_gatekeep::test_the_complexity_measures_cannot_be_silenced_either",
     "test_quality::test_a_lizard_forgives_comment_is_a_problem_never_a_hidden_function"
    ]
+  },
+  {
+   "id": "E11-F3-02-canaries-for-the-complexity-checks",
+   "title": "E11-F3-02: every complexity check proves itself on a planted case first",
+   "problem": "A complexity check that silently stopped working (lizard reading nothing, a changed parser, a pattern that no longer matches) looks exactly like clean code: green by being blind.",
+   "fix": "lib/canary.py plants a Python and a TypeScript function of cyclomatic complexity 20 (cognitive 19) and the markers that would silence a complexity rule. The quality step measures the knots with lizard next to the code, the commit hook in its own lizard run; both also prove the cognitive measure and the suppression hunt. A canary not caught is a problem: the step is red, the commit stopped. The ruff and ESLint canaries come with their rules (E11-F1-02, E11-F1-03: lint/planted.py).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/canary.py",
+     "symbol": "def missed("
+    },
+    {
+     "file": "crissp/testsuite/lib/canary.py",
+     "symbol": "def unproven("
+    },
+    {
+     "file": "crissp/testsuite/lib/quality.py",
+     "symbol": "def canaries("
+    },
+    {
+     "file": "crissp/testsuite/lib/touch.py",
+     "symbol": "def _measured("
+    }
+   ],
+   "tests": [
+    "test_canary::test_a_measure_that_misses_a_planted_knot_says_the_check_does_not_work",
+    "test_canary::test_the_cognitive_measure_and_the_suppression_hunt_prove_themselves",
+    "test_quality::test_a_lizard_that_misses_the_planted_knots_is_red_never_green_by_being_blind",
+    "test_touch::test_a_lizard_that_misses_the_planted_knots_stops_the_commit"
+   ]
   }
  ],
  "gaps": [

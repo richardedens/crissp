@@ -24,6 +24,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import canary
 import cognitive
 import gaming
 import project
@@ -171,7 +172,10 @@ def _measured(sides: dict, lizard) -> dict[str, tuple[dict, dict]]:
     """rel → (its functions before, now), each keyed by name."""
     texts = {f"new/{rel}": new for rel, (_, _, new) in sides.items()}
     texts.update({f"old/{rel}": old for rel, (_, old, _) in sides.items() if old is not None})
-    found = lizard(texts)
+    found = lizard({**texts, **canary.KNOTS})  # E11-F3-02: the planted knots in the same run
+    blind = canary.missed(found) + canary.unproven()
+    if blind:
+        raise quality.QualityError("; ".join(blind))
     return {
         rel: (
             keyed(_with_cognitive(rel, old or "", found.get(f"old/{rel}", []))),

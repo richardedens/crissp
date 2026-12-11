@@ -11,6 +11,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "crissp" / "testsuite" / "lib"))
 import hook
+from lizard_kit import planted
 
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
@@ -43,7 +44,7 @@ def git(root: Path, *args: str) -> subprocess.CompletedProcess:
 @pytest.fixture(autouse=True)
 def no_real_lizard(monkeypatch):
     """The staged functions are measured by a stand-in (E11-F2-01): never a real lizard in a test."""
-    monkeypatch.setattr(hook.touch, "run_lizard", lambda files: {p: [] for p in files})
+    monkeypatch.setattr(hook.touch, "run_lizard", planted(lambda files: {p: [] for p in files}))
 
 
 @pytest.fixture
@@ -288,7 +289,11 @@ def test_a_staged_function_over_the_limits_stops_the_commit_with_how_to_split(sh
     monkeypatch.setattr(
         hook.touch,
         "run_lizard",
-        lambda files: {p: [{"name": "knot", "line": 1, "end": 34, "ccn": 17, "nloc": 34, "params": 1}] for p in files},
+        planted(
+            lambda files: {
+                p: [{"name": "knot", "line": 1, "end": 34, "ccn": 17, "nloc": 34, "params": 1}] for p in files
+            }
+        ),
     )
     git(shop, "init", "-q")
     (shop / "app").mkdir()

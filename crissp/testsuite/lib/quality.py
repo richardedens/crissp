@@ -28,9 +28,11 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import canary
 import cognitive
 import limits
 import project
@@ -138,6 +140,23 @@ def complexity(root: Path, code: list[str], run) -> dict:
         if key not in found or ccn > found[key]["ccn"]:
             found[key] = {"file": file, "function": function, "line": line, "ccn": ccn}
     return found
+
+
+def canaries(run) -> list[str]:
+    """E11-F3-02: the planted knots measured as the code is (lizard), and the cognitive measure and the suppression hunt
+    on theirs; what was not caught. When lizard cannot run at all, the code's own measurement says so."""
+    with tempfile.TemporaryDirectory(prefix="crissp-canary-") as tmp:
+        for path, text in canary.KNOTS.items():
+            (Path(tmp) / path).parent.mkdir(parents=True, exist_ok=True)
+            (Path(tmp) / path).write_text(text, encoding="utf-8")
+        try:
+            measured = complexity(Path(tmp), list(canary.KNOTS), run)
+        except QualityError:
+            measured = None
+    found: dict[str, list[dict]] = {}
+    for entry in (measured or {}).values():
+        found.setdefault(entry["file"], []).append(entry)
+    return [*(canary.missed(found) if measured is not None else []), *canary.unproven()]
 
 
 def forgiven(root: Path, code: list[str]) -> list[str]:
@@ -340,7 +359,7 @@ def _measure(root: Path, conf: dict, held: dict) -> tuple[list[str], dict, dict,
         "long_files": long_files(root, code, held["file_lines"].hard),
         "duplication": duplication(root, code, conf.get("duplicate_lines", DUPLICATE_LINES)),
     }
-    return code, functions, measured, problems + not_python + forgiven(root, code)
+    return code, functions, measured, problems + not_python + forgiven(root, code) + canaries(runner)
 
 
 CLEAN = "crissp/testsuite/clean-paths.json"  # E11-F2-02: the parts with nothing over the limits; the list only grows

@@ -24,12 +24,16 @@ def row(file, function, ccn, start=1):
 class Lizard:
     """Stands in for the pinned lizard: answers with the CSV rows it was given, and records what it was asked."""
 
-    def __init__(self, rows=(), code=0, err=""):
+    def __init__(self, rows=(), code=0, err="", blind=False):
         self.rows, self.code, self.err, self.calls = list(rows), code, err, []
+        self.sees_canaries = (
+            not blind and code == 0
+        )  # the planted knots, as lizard measures them; a failed run says nothing
 
     def __call__(self, argv, cwd):
         self.calls.append((argv, cwd))
-        return self.code, "\n".join(self.rows) + "\n", self.err
+        planted = [row(a, "knot", 20) for a in argv if a.startswith("crissp-canary/") and self.sees_canaries]
+        return self.code, "\n".join([*self.rows, *planted]) + "\n", self.err
 
 
 @pytest.fixture
@@ -306,6 +310,16 @@ def test_a_lizard_forgives_comment_is_a_problem_never_a_hidden_function(repo, mo
     said = capsys.readouterr().out
     assert "PROBLEM  app/backend/knot.py line 1: a lizard forgive comment hides code from the count; remove it" in said
     assert "PROBLEM  app/frontend/src/all.js line 1" in said
+
+
+def test_a_lizard_that_misses_the_planted_knots_is_red_never_green_by_being_blind(repo, monkeypatch, capsys):
+    """E11-F3-02: the quality step first proves it catches a planted knot in each language."""
+    suites(repo, {"paths": ["app"]})
+    monkeypatch.setattr(quality, "runner", Lizard(blind=True))
+    assert quality.main(["quality.py"], repo) == 1
+    said = capsys.readouterr().out
+    assert "PROBLEM  canary not caught: a planted Python function of cyclomatic complexity 20" in said
+    assert "PROBLEM  canary not caught: a planted TypeScript function" in said
 
 
 def test_main_says_a_problem_and_a_wrong_call(repo, monkeypatch, capsys):

@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from lizard_kit import planted
 
 LIB = Path(__file__).resolve().parents[1] / "lib"
 sys.path.insert(0, str(LIB))
@@ -48,8 +49,11 @@ def _rows(text: str) -> list[dict]:
     return found
 
 
-def lizard(files: dict[str, str]) -> dict[str, list[dict]]:
+def _python_lizard(files: dict[str, str]) -> dict[str, list[dict]]:
     return {path: _rows(text) for path, text in files.items()}
+
+
+lizard = planted(_python_lizard)
 
 
 def branchy(name: str, branches: int, extra: str = "") -> str:
@@ -135,7 +139,7 @@ def test_other_languages_are_judged_by_lizard_alone(repo):
             for p in files
         }
 
-    said = judge(repo, [("app/ui.js", None, "function render(a) {}\n")], lizard=js)
+    said = judge(repo, [("app/ui.js", None, "function render(a) {}\n")], lizard=planted(js))
     assert said[0] == "app/ui.js::render is new and over the limit: lines 70 (limit 60)."
 
 
@@ -186,7 +190,14 @@ def test_what_cannot_be_measured_stops_the_commit_never_passes_it(repo):
         "the changed functions could not be measured: lizard could not run (exit 127): uv: not found",
         touch.ADVICE,
     ]
-    assert judge(repo, [("app/shop.py", None, "def f(:\n")], lizard=lambda files: {p: [] for p in files}) == []
+    assert judge(repo, [("app/shop.py", None, "def f(:\n")], lizard=planted(lambda files: {p: [] for p in files})) == []
+
+
+def test_a_lizard_that_misses_the_planted_knots_stops_the_commit(repo):  # E11-F3-02
+    said = judge(
+        repo, [("app/shop.py", None, branchy("price", 1))], lizard=lambda files: {p: [] for p in files}
+    )  # sees nothing
+    assert said[0].startswith("the changed functions could not be measured: canary not caught: a planted Python")
 
 
 def test_lizard_measures_both_versions_in_one_run(monkeypatch):
