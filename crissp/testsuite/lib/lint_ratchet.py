@@ -110,7 +110,7 @@ def baseline_of(folder: Path, findings: list[dict]) -> dict:
     }
 
 
-def _file(folder: Path, file: str, mine: list[dict], rules: dict[str, int], was: dict | None):
+def _file(folder: Path, file: str, mine: list[dict], rules: dict[str, int], *, was: dict | None):
     """One file's findings against its baseline entry: what blocks, how many are allowed, its shrunk entry or None."""
     if was is None or was.get("sha256") != digest(folder / file):
         why = "a new file is clean" if was is None else "a changed file is clean"
@@ -139,7 +139,7 @@ def judge(
     blocking, allowed, kept = [], 0, {}
     for file, rules in counts(findings).items():
         mine = [f for f in findings if f["file"] == file]
-        more, ok, entry = _file(folder, file, mine, rules, files.get(file))
+        more, ok, entry = _file(folder, file, mine, rules, was=files.get(file))
         blocking += more
         allowed += ok
         if entry:
