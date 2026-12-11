@@ -261,8 +261,10 @@ page. A new capability is documented by a journey in the same piece of work.
 - **The template expects it**: the testsuite's steps (`backend`, `backend-lint`, `frontend`, `frontend-lint`) exist
   once their part does, so a project that was just brought in runs green with no code yet; the UX suite walks the
   local stack (`compose.url`, `http://127.0.0.1:8080`). The frontend is linted with crissp's own tools
-  (`frontend_lint`): ESLint 9 (typescript-eslint, React's two rules of hooks, jsx-a11y, `react/no-danger`) and
-  stylelint (its recommended rules: mistakes, not layout), pinned with their lockfile and configs in the engine,
+  (`frontend_lint`): ESLint 9 (typescript-eslint, React's two rules of hooks, jsx-a11y, `react/no-danger`, and
+  crissp's limits for readable code: complexity, cognitive complexity, nesting, length, parameters, nested callbacks
+  and ternaries, JSX depth, a component at most 150 lines; a test may be long, never branchy) and stylelint (its
+  recommended rules: mistakes, not layout; and at most 3 rules deep, 4 compound selectors, 0,4,0, never an id), pinned with their lockfile and configs in the engine,
   installed once into crissp's cache, over the project's own files (never git-ignored or build output). The project's
   `package.json` and files stay as they are. A project with code switches it on with a baseline that only shrinks
   (`crissp repair --yes` writes it, `crissp lint --baseline` again; `crissp/testsuite/lint-baseline.json`), and switches a rule off only with a reason

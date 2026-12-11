@@ -23,6 +23,7 @@ OWN = TESTSUITE / "lint"
 HARD = {name: limit.hard for name, limit in limits.CRISSP.items()}
 ESLINT = ("ccn", "cognitive", "nesting", "nloc", "file_lines", "statements", "params", "nested_callbacks")
 REACT = ("component_lines", "jsx_depth")
+STYLELINT = ("css_nesting", "css_compound", "css_specificity")
 
 
 def named(config: Path) -> dict[str, int]:
@@ -37,6 +38,8 @@ def named(config: Path) -> dict[str, int]:
     [
         (KIT / "eslint.config.mjs", ESLINT + REACT),
         (OWN / "eslint.config.js", ESLINT),
+        (KIT / "stylelint.config.mjs", STYLELINT),
+        (OWN / "stylelint.config.mjs", STYLELINT),
     ],
 )
 def test_every_configuration_holds_crissps_hard_limits(config, names):
@@ -76,6 +79,18 @@ def test_eslint_holds_every_measure_by_its_limit_and_tests_may_be_long_but_never
     assert '"max-params": ["error", LIMITS.params]' in own and 'const TESTS = ["**/*.test.js"]' in own
 
 
+def test_stylelint_holds_nesting_and_specificity_and_never_an_id():
+    for config in (KIT / "stylelint.config.mjs", OWN / "stylelint.config.mjs"):
+        text = config.read_text()
+        for rule in (
+            '"max-nesting-depth": LIMITS.css_nesting',
+            '"selector-max-compound-selectors": LIMITS.css_compound',
+            '"selector-max-id": 0',
+            '"selector-max-specificity": `0,${LIMITS.css_specificity},0`',
+        ):
+            assert rule in text, (config.name, rule)
+
+
 def lines(source: str) -> int:
     return len([line for line in source.splitlines() if line.strip()])
 
@@ -105,7 +120,7 @@ def test_the_planted_code_is_one_over_each_limit_and_the_limit_itself_stays_gree
     assert plant(kit, "branchy.test.ts").red
     assert {"react/jsx-max-depth", "react/no-multi-comp", "@typescript-eslint/max-params"} <= {p.rule for p in kit}
     own = planted.plants("own")
-    assert {p.file.rsplit(".", 1)[1] for p in own} == {"js"}
+    assert {p.file.rsplit(".", 1)[1] for p in own} == {"js", "css"}
     assert "max-params" in {p.rule for p in own} and "react/jsx-max-depth" not in {p.rule for p in own}
 
 
@@ -116,6 +131,22 @@ def test_cognitive_complexity_is_planted_at_exactly_one_over_its_limit():
     outside = source.count("if (") - inside
     assert 1 + 2 * inside + outside == HARD["cognitive"] + 1
     assert source.count("if (") + 2 <= HARD["ccn"]  # not red for its branches
+
+
+def test_the_planted_css_is_one_over_each_stylelint_limit():
+    css = planted.plants("own")
+    assert plant(css, "nesting.css").source.count("{") == HARD["css_nesting"] + 2  # the root rule and 4 below it
+    compound = plant(css, "compound.css").source.split("{")[0].split()
+    assert compound == [f".c{i}" for i in range(HARD["css_compound"] + 1)]
+    assert plant(css, "specific.css").source.split("{")[0].count(".") == HARD["css_specificity"] + 1
+    assert plant(css, "id.css").source.startswith("#")
+    assert {p.rule for p in css if p.file.endswith(".css") and p.red} == {
+        "max-nesting-depth",
+        "selector-max-compound-selectors",
+        "selector-max-id",
+        "selector-max-specificity",
+    }
+    assert not plant(css, "fits.css").red
 
 
 def found_as_planted(kind: str) -> dict[str, list[str]]:
@@ -132,7 +163,7 @@ def test_the_kit_is_installed_and_every_plant_found_as_planted_is_green(tmp_path
     npm = Npm(found=found_as_planted("frontend"))
     env = {"CRISSP_CACHE": str(tmp_path / "cache")}
     assert planted.main(["frontend"], env, run=npm, which=lambda name: f"/usr/bin/{name}") == 0
-    assert [c[0] for c in npm.calls] == ["npm", "eslint"]
+    assert [c[0] for c in npm.calls] == ["npm", "eslint", "stylelint"]
     where = frontend_lint.place(env)
     assert npm.calls[1][1][:2] == ["--config", str(where / "eslint.config.mjs")]
     assert npm.envs[1]["CRISSP_REACT_COMPILER"] == "0"
@@ -145,6 +176,7 @@ def test_crissps_own_configuration_is_linted_with_its_own_tools(capsys):
     assert planted.main(["own"], {}, run=npm) == 0
     assert [(c[0], c[1][1]) for c in npm.calls] == [
         ("eslint", str(OWN / "eslint.config.js")),
+        ("stylelint", str(OWN / "stylelint.config.mjs")),
     ]
     assert "ok: crissp's own lint holds the limits" in capsys.readouterr().out
 

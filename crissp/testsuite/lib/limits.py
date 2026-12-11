@@ -42,6 +42,7 @@ CRISSP = {
     "locals": Limit(10, 15, "local variables in a function"),
     "css_nesting": Limit(2, 3, "nested CSS rules"),
     "css_compound": Limit(3, 4, "compound selectors in one CSS selector"),
+    "css_specificity": Limit(3, 4, "classes, attributes and pseudo-classes in one CSS selector (an id never)"),
 }
 ON_TOUCH = ("simpler", "strict")
 KEYS = {"limits", "on_touch"}

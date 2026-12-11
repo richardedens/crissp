@@ -23,6 +23,8 @@ def test_every_limit_has_a_target_below_its_hard_limit_and_says_what_it_measures
         assert limit.what.strip(), name
     assert limits.CRISSP["ccn"] == limits.Limit(10, 15, limits.CRISSP["ccn"].what)
     assert limits.CRISSP["nloc"].hard == 60 and limits.CRISSP["component_lines"].hard == 150
+    # E11-F1-04: stylelint's limits: nesting 3, compound selectors 4, specificity 0,4,0 (an id never)
+    assert [limits.CRISSP[k].hard for k in ("css_nesting", "css_compound", "css_specificity")] == [3, 4, 4]
 
 
 def test_without_a_block_crissps_limits_hold_and_a_touched_function_must_get_simpler():

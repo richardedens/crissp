@@ -31,7 +31,13 @@ the configs. They are installed once per toolkit with `npm ci` into crissp's cac
 too). They lint the project's own files only (`lib/sources.py`): what git lists, so every `.gitignore` counts, and
 never a build folder (`dist`, `build`, `node_modules`, `coverage`, `.next`, …). ESLint holds React hooks to
 `rules-of-hooks` and `exhaustive-deps` (`frontend_lint --react-compiler` adds the React Compiler's rules); stylelint
-uses its recommended rules, as crissp's own CSS: mistakes, not layout.
+uses its recommended rules, as crissp's own CSS: mistakes, not layout. Both hold crissp's limits for readable code
+(`lib/limits.py`, E11-F1-03/04): complexity and cognitive complexity 15 (eslint-plugin-sonarjs), nesting 4, 60 lines a
+function and 150 a `.tsx` component, 500 a file, 50 statements, 6 parameters, 3 nested callbacks, no nested ternary,
+no `else` after a `return`, JSX 6 deep, one class component a file; a `*.test.*` file may be long, never branchy;
+CSS at most 3 rules deep, 4 compound selectors, specificity 0,4,0 and no id. crissp's own JavaScript and CSS are held
+to the same (`lint/own_lint.py`, through the lint ratchet), and `lint/planted.py` proves both configurations with code
+planted one over each limit.
 A project that already has code gets its lint baseline from `crissp repair --yes` or `crissp init` (each
 `frontend_lint` step without one), and `crissp lint --baseline` writes them all again: what is found now goes into
 `crissp/testsuite/lint-baseline.json` (commit it), and from then on the findings only go down (`lib/lint_ratchet.py`:

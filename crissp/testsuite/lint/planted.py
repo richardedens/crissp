@@ -2,7 +2,7 @@
 limit itself and a long flat test are green. lint.sh runs it with the real tools, so a rule that is missing, off or
 looser than crissp/testsuite/lib/limits.py turns the lint step red. Dev-only: never in the package.
 
-    planted.py own        crissp's own configuration (eslint.config.js here)
+    planted.py own        crissp's own configuration (eslint.config.js and stylelint.config.mjs here)
     planted.py frontend   the frontend-lint kit a project's frontend is linted with (installed into crissp's cache)
 
 The planted code is written from limits.py into a temporary folder and linted there; none of it is tracked.
@@ -132,11 +132,31 @@ def react() -> list[Plant]:
     ]
 
 
+def styles() -> list[Plant]:
+    """The CSS plants: one over each stylelint limit, and a rule at every limit green."""
+    nested = LIMIT["css_nesting"] + 1
+    nesting = "".join(f".n{i} {{\n" for i in range(nested + 1)) + "color: red;\n" + "}\n" * (nested + 1)
+    compound = " ".join(f".c{i}" for i in range(LIMIT["css_compound"] + 1)) + " { color: red; }\n"
+    specific = "".join(f".s{i}" for i in range(LIMIT["css_specificity"] + 1)) + " { color: red; }\n"
+    fits = " ".join(f".f{i}" for i in range(LIMIT["css_compound"] - 1)) + " "
+    fits += "".join(f".g{i}" for i in range(LIMIT["css_specificity"] - LIMIT["css_compound"] + 1))
+    return [
+        Plant("nesting.css", nesting, "max-nesting-depth", True),
+        Plant("compound.css", compound, "selector-max-compound-selectors", True),
+        Plant("specific.css", specific, "selector-max-specificity", True),
+        Plant("id.css", "#planted { color: red; }\n", "selector-max-id", True),
+        *[
+            Plant("fits.css", fits + " { color: red; }\n", rule, False)
+            for rule in ("selector-max-compound-selectors", "selector-max-specificity")
+        ],
+    ]
+
+
 def plants(kind: str) -> list[Plant]:
     """What is planted for crissp's own configuration (plain JavaScript) or the frontend-lint kit (TypeScript, React)."""
     if kind == "own":
-        return scripts("js", "max-params")
-    return scripts("ts", "@typescript-eslint/max-params") + react()
+        return scripts("js", "max-params") + styles()
+    return scripts("ts", "@typescript-eslint/max-params") + react() + styles()
 
 
 def verdict(planted: list[Plant], findings: list[dict]) -> list[str]:

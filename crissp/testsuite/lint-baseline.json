@@ -3,6 +3,13 @@
  "folders": {
   ".": {
    "files": {
+    "crissp/look/look.css": {
+     "sha256": "8e4be7c00977ecbd6f5eec6bbe8fb51608c63e0d0ca2df5b229fce10d8403828",
+     "rules": {
+      "selector-max-id": 1,
+      "selector-max-specificity": 1
+     }
+    },
     "crissp/testsuite/dashboard/activity.js": {
      "sha256": "a32d9115efda014a676ab7f70f24ab937a11dda2bde52baf0633dd8bdc6f6738",
      "rules": {
@@ -27,6 +34,13 @@
      "rules": {
       "max-lines-per-function": 1,
       "no-nested-ternary": 1
+     }
+    },
+    "crissp/testsuite/dashboard/style.css": {
+     "sha256": "2a68949b56e0cfdd235eb1d2b71a1f89a7bc9e9a96b6ada2d186f83fd7892300",
+     "rules": {
+      "selector-max-id": 7,
+      "selector-max-specificity": 7
      }
     },
     "crissp/testsuite/dashboard/workers.js": {

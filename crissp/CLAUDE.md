@@ -53,9 +53,12 @@ This project's steps (`crissp/testsuite/suites.json`):
   installed (otherwise a visible "skipped"), and the chart's structure tests.
 - `lint`: `crissp/testsuite/lint/lint.sh`, shellcheck on every tracked bash script, ESLint on every tracked
   JavaScript file (the look, the dashboard, the uxsuite's page) and stylelint (its recommended rules) on every tracked
-  CSS file. Dev-only tools, pinned in `crissp/testsuite/lint/` (`requirements.txt` for shellcheck-py, `package.json`
-  and its lock for ESLint and stylelint) and never in the wheel; it needs uv and Node.js (20 or newer), and says
-  FAILED, never a silent pass, without them.
+  CSS file, both with crissp's limits (`lib/limits.py`) and held by the lint ratchet (`lint/own_lint.py`,
+  `crissp/testsuite/lint-baseline.json`: what was there is held, a new or changed file is clean), and code planted one
+  over each limit (`lint/planted.py`) proves this configuration and the frontend-lint kit's. Dev-only tools, pinned
+  in `crissp/testsuite/lint/` (`requirements.txt` for shellcheck-py, `package.json` and its lock for ESLint,
+  eslint-plugin-sonarjs and stylelint) and never in the wheel; it needs uv and Node.js (20 or newer), and says FAILED,
+  never a silent pass, without them.
 - `package`: builds the wheel, installs it into a throwaway venv, runs `crissp init` in an empty git repository, and
   then that project's full run.
 - `secrets`: gitleaks (pinned) over the whole git history; it says where a secret is, never its value. A finding that
