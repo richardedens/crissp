@@ -80,6 +80,7 @@ import project
 import sources
 import tools
 from audit_finding import Finding  # one finding, as every scanner's is said
+from audit_licences import licence_findings, npm_components, pip_components, pypi_lookup, sbom  # licences
 from audit_report import render  # the report as the person reads it
 
 BLOCKING = ("CRITICAL", "HIGH")
@@ -507,12 +508,16 @@ def pip_audit_argv(resolved: str) -> list[str]:
     ]
 
 
+def compile_argv(python: str, req: str, out: str) -> list[str]:
+    """uv resolving a requirements file for the Python with every transitive package, pinned, into out."""
+    return ["uv", "pip", "compile", "--quiet", "--python-version", python, req, "-o", out]
+
+
 def audit_requirements(audit: Audit, req: str, python: str) -> None:
     """One requirements file: resolved first (every transitive package, pinned), then audited as is."""
     with tempfile.TemporaryDirectory(prefix="audit-") as tmp:
         resolved = str(Path(tmp) / "resolved.txt")
-        argv = ["uv", "pip", "compile", "--quiet", "--python-version", python, req, "-o", resolved]
-        code, _, err = audit.run(argv, audit.root)
+        code, _, err = audit.run(compile_argv(python, req, resolved), audit.root)
         if code != 0:
             audit.problems.append(
                 f"pip-audit {req}: could not resolve the requirements (exit {code}): {err.strip()[-300:]}"
@@ -945,244 +950,61 @@ def dast_all(
     return {**_report("dast", on, scanned, problems, findings, accepted), "absent": absent}
 
 
-PERMISSIVE = re.compile(
-    r"^(MIT(-0)?|BSD-\d-Clause.*|0BSD|Apache-[12]\.\d|ISC|Unlicense|Zlib|PSF-2\.0|Python-2\.0(\.1)?|"
-    r"CC0-1\.0|CC-BY-[34]\.0|BlueOak-1\.0\.0|BSL-1\.0|WTFPL|X11|UPL-1\.0|Unicode-.*|OFL-1\.1|"
-    r"Artistic-2\.0|HPND|MIT-CMU|NCSA|PostgreSQL)$",
-    re.IGNORECASE,
-)
-WEAK = re.compile(r"^(LGPL-.*|MPL-.*|EPL-.*|CDDL-.*|CC-BY-SA-.*)$", re.IGNORECASE)
-COPYLEFT = re.compile(r"^(GPL-.*|EUPL-.*|OSL-.*|CPAL-.*|RPL-.*)$", re.IGNORECASE)
-FORBIDDEN = re.compile(r"^(AGPL-.*|SSPL-.*|BUSL-.*|Commons-Clause|CC-BY-NC.*|Elastic-2\.0|PolyForm-.*)$", re.IGNORECASE)
-KINDS = ("permissive", "weak copyleft", "unknown", "copyleft", "forbidden")  # from best to worst
-CLASSIFIERS = {
-    "MIT License": "MIT",
-    "BSD License": "BSD-3-Clause",
-    "Apache Software License": "Apache-2.0",
-    "ISC License (ISCL)": "ISC",
-    "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
-    "Python Software Foundation License": "PSF-2.0",
-    "The Unlicense (Unlicense)": "Unlicense",
-    "GNU General Public License v2 (GPLv2)": "GPL-2.0-only",
-    "GNU General Public License v3 (GPLv3)": "GPL-3.0-only",
-    "GNU General Public License v2 or later (GPLv2+)": "GPL-2.0-or-later",
-    "GNU Lesser General Public License v2 or later (LGPLv2+)": "LGPL-2.1-or-later",
-    "GNU Lesser General Public License v3 (LGPLv3)": "LGPL-3.0-only",
-    "GNU Affero General Public License v3": "AGPL-3.0-only",
-}
-PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^]]*\])?==([^\s;#]+)")
-
-
-def kind(expression: str) -> str:
-    """How free a licence expression is: of OR the best choice counts, of AND (and WITH) the worst."""
-
-    def one(spdx: str) -> str:
-        spdx = spdx.strip("() ").removesuffix("+")
-        for name, pattern in (
-            ("forbidden", FORBIDDEN),
-            ("copyleft", COPYLEFT),
-            ("weak copyleft", WEAK),
-            ("permissive", PERMISSIVE),
-        ):
-            if pattern.match(spdx):
-                return name
-        return "unknown"
-
-    if not expression.strip():
-        return "unknown"
-    choices = [[one(t) for t in re.split(r"\s+(?:AND|WITH)\s+", part)] for part in re.split(r"\s+OR\s+", expression)]
-    return min((max(c, key=KINDS.index) for c in choices), key=KINDS.index)
-
-
-def _npm_licence(value) -> str:
-    if isinstance(value, dict):
-        return value.get("type", "")
-    if isinstance(value, list):
-        return " OR ".join(_npm_licence(v) for v in value)
-    return value if isinstance(value, str) else ""
-
-
-def npm_components(lock: dict, target: str) -> list[dict]:
-    """Every package in a package-lock.json (v2, v3) with its licence, as the lock file records it."""
-    out = []
-    for key, p in lock.get("packages", {}).items():
-        if not key:
-            continue
-        name = p.get("name") or key.rsplit("node_modules/", 1)[-1]
-        out.append(
-            {
-                "ecosystem": "npm",
-                "name": name,
-                "version": p.get("version", ""),
-                "licence": _npm_licence(p.get("license")),
-                "dev": bool(p.get("dev") or p.get("devOptional")),
-                "target": target,
-            }
-        )
-    return out
-
-
-def pypi_licence(info: dict) -> str:
-    """A PyPI release's licence: its SPDX expression (PEP 639), else a short licence field, else its classifiers."""
-    if info.get("license_expression"):
-        return info["license_expression"]
-    text = (info.get("license") or "").strip()
-    if text and len(text) <= 40 and "\n" not in text and kind(text) != "unknown":
-        return text
-    named = [
-        CLASSIFIERS.get(c.rsplit(" :: ", 1)[-1]) for c in info.get("classifiers", []) if c.startswith("License ::")
-    ]
-    return " OR ".join(sorted({n for n in named if n})) or text[:40]
-
-
-def pip_components(text: str, target: str, lookup) -> tuple[list[dict], list[str]]:
-    out, unpinned = [], []
-    for line in text.splitlines():
-        line = line.split("#", 1)[0].strip()
-        if not line or line.startswith("-"):
-            continue
-        m = PIN.match(line)
-        if not m:
-            unpinned.append(f"{target}: {line} is not pinned (name==version): its licence cannot be known")
-            continue
-        out.append(
-            {
-                "ecosystem": "pypi",
-                "name": m.group(1).lower(),
-                "version": m.group(2),
-                "licence": lookup(m.group(1), m.group(2)),
-                "dev": target.replace("\\", "/").startswith("crissp/"),  # F-189: crissp's own tools never ship
-                "target": target,
-            }
-        )
-    return out, unpinned
-
-
-def pypi_lookup(cache: Path, fetcher=None):
-    """name, version → its licence from PyPI's JSON, kept in the crissp cache (a release never changes)."""
-    known = json.loads(cache.read_text()) if cache.is_file() else {}
-
-    def lookup(name: str, version: str) -> str:
-        key = f"{name.lower()}=={version}"
-        if key not in known:
-            url = f"https://pypi.org/pypi/{name}/{version}/json"
-            known[key] = pypi_licence(json.loads((fetcher or tools.fetch)(url))["info"])
-            cache.parent.mkdir(parents=True, exist_ok=True)
-            cache.write_text(json.dumps(known, indent=1, sort_keys=True) + "\n")
-        return known[key]
-
-    return lookup
-
-
-def purl(c: dict) -> str:
-    name = c["name"].replace("@", "%40") if c["ecosystem"] == "npm" else c["name"]
-    return f"pkg:{c['ecosystem']}/{name}@{c['version']}"
-
-
-def sbom(components: list[dict], product: str, version: str, on: datetime.date) -> dict:
-    """A CycloneDX 1.6 SBOM: every component with its version, purl and licence; dev-only ones are scope excluded."""
-    return {
-        "bomFormat": "CycloneDX",
-        "specVersion": "1.6",
-        "version": 1,
-        "metadata": {
-            "timestamp": f"{on.isoformat()}T00:00:00Z",
-            "tools": {"components": [{"type": "application", "name": "crissp"}]},
-            "component": {"type": "application", "name": product, "version": version},
-        },
-        "components": [
-            {
-                "type": "library",
-                "name": c["name"],
-                "version": c["version"],
-                "purl": purl(c),
-                "scope": "excluded" if c["dev"] else "required",
-                **({"licenses": [{"expression": c["licence"]}]} if c["licence"] else {}),
-            }
-            for c in sorted(components, key=lambda c: (c["ecosystem"], c["name"], c["version"]))
-        ],
-    }
-
-
-def licence_findings(components: list[dict], policy: dict) -> list[dict]:
-    """A licence a product may not ship blocks: forbidden (AGPL, SSPL, BUSL, non-commercial) and copyleft (GPL), and
-    whatever licenses.block names. Weak copyleft and an unknown licence are listed. A dev-only package never ships:
-    listed whatever its licence. licenses.allow: {package: why} allows a package for good."""
-    allow, block = policy.get("allow", {}), set(policy.get("block", []))
-    out = []
-    for c in components:
-        found = kind(c["licence"]) if not set(re.split(r"[\s()]+", c["licence"])) & block else "forbidden"
-        if found == "permissive":
-            continue
-        severity = {"forbidden": "CRITICAL", "copyleft": "HIGH", "weak copyleft": "MEDIUM", "unknown": "MEDIUM"}[found]
-        why = allow.get(c["name"])
-        blocks = found in ("forbidden", "copyleft") and not c["dev"] and not why
-        out.append(
-            {
-                **Finding(
-                    "licence",
-                    c["target"],
-                    c["name"],
-                    c["version"],
-                    c["licence"] or "no licence",
-                    severity,
-                    f"allowed: {why}" if why else "dev only, never shipped" if c["dev"] else "",
-                    f"{found} licence",
-                    blocks,
-                ).said()
-            }
-        )
-    return out
-
-
-def licenses_all(root: Path, run, on: datetime.date, accepted: dict, conf: dict, lookup) -> tuple[dict, dict]:
-    """The licences of every dependency the audit names (pip: requirements files, resolved with every transitive
-    package as the CVE audit does; npm: folders with a lock file), and the SBOM of them all."""
-    components, problems, scanned, absent = [], [], [], []
-    for place in conf.get("npm", []):
-        lock = root / place / "package-lock.json"
+def npm_licences(audit: Audit) -> list[dict]:
+    """Every package of the npm folders the audit names, with its licence, as their lock files record them."""
+    components = []
+    for place in audit.conf.get("npm", []):
+        lock = audit.root / place / "package-lock.json"
         if not lock.is_file():
-            (absent if conf.get("missing") == "skip" else problems).append(f"{place}/package-lock.json")
+            audit.missing(f"{place}/package-lock.json", f"{place}/package-lock.json")
             continue
         components += npm_components(json.loads(lock.read_text()), place)
-        scanned.append(f"licences {place}/package-lock.json")
-    for place in conf.get("pip", []):
-        req = root / place
-        if not req.is_file():
-            (absent if conf.get("missing") == "skip" else problems).append(place)
+        audit.scanned.append(f"licences {place}/package-lock.json")
+    return components
+
+
+def resolved(audit: Audit, place: str) -> str | None:
+    """A requirements file resolved with every transitive package, as the CVE audit does; None, said, when it cannot."""
+    with tempfile.TemporaryDirectory(prefix="licenses-") as tmp:
+        out = Path(tmp) / "resolved.txt"
+        argv = compile_argv(project_python(audit.root, audit.conf), place, str(out))
+        code, _, err = audit.run(argv, audit.root)
+        if code == 0 and out.is_file():
+            return out.read_text()
+    audit.problems.append(f"{place}: could not resolve the requirements (exit {code}): {err.strip()[-300:]}")
+    return None
+
+
+def pip_licences(audit: Audit, lookup) -> list[dict]:
+    """Every package of the requirements files the audit names, resolved, with its licence (lookup: from PyPI)."""
+    components = []
+    for place in audit.conf.get("pip", []):
+        if not (audit.root / place).is_file():
+            audit.missing(place, place)
             continue
-        with tempfile.TemporaryDirectory(prefix="licenses-") as tmp:
-            resolved = Path(tmp) / "resolved.txt"
-            code, _, err = run(
-                [
-                    "uv",
-                    "pip",
-                    "compile",
-                    "--quiet",
-                    "--python-version",
-                    project_python(root, conf),
-                    place,
-                    "-o",
-                    str(resolved),
-                ],
-                root,
-            )
-            text = resolved.read_text() if code == 0 and resolved.is_file() else None
+        text = resolved(audit, place)
         if text is None:
-            problems.append(f"{place}: could not resolve the requirements (exit {code}): {err.strip()[-300:]}")
             continue
         try:
             found, unpinned = pip_components(text, place, lookup)
         except (OSError, ValueError, KeyError) as e:
-            problems.append(f"{place}: the licences could not be read from PyPI: {e}")
+            audit.problems.append(f"{place}: the licences could not be read from PyPI: {e}")
             continue
         components += found
-        problems += unpinned
-        scanned.append(f"licences {place}")
+        audit.problems += unpinned
+        audit.scanned.append(f"licences {place}")
+    return components
+
+
+def licenses_all(root: Path, run, on: datetime.date, *, accepted: dict, conf: dict, lookup) -> tuple[dict, dict]:
+    """The licences of every dependency the audit names (pip: requirements files, resolved with every transitive
+    package as the CVE audit does; npm: folders with a lock file), and the SBOM of them all."""
+    audit = Audit(root, run, conf)
+    components = npm_licences(audit) + pip_licences(audit, lookup)
     policy = conf.get("licenses") or {}
     report = {
-        **_report("licenses", on, scanned, problems, licence_findings(components, policy), accepted),
-        "absent": absent,
+        **_report("licenses", on, audit.scanned, audit.problems, licence_findings(components, policy), accepted),
+        "absent": audit.absent,
         "components": len(components),
     }
     version = (root / "VERSION").read_text().strip() if (root / "VERSION").is_file() else ""
@@ -1273,41 +1095,74 @@ def rules_test(root: Path, run) -> tuple[int, str]:
     return code, (out + err).strip()
 
 
-SCANS = {"run": "audit", "secrets": "secrets", "sast": "sast", "dast": "dast", "licenses": "licenses", "rules": None}
+def scan_audit(root: Path, conf: dict, accepted: dict) -> tuple[dict, dict]:
+    """audit.py run: the CVE audit; no other file."""
+    return run_all(root, runner, today(), accepted, conf), {}
+
+
+def scan_secrets(root: Path, _conf: dict, accepted: dict) -> tuple[dict, dict]:
+    """audit.py secrets: gitleaks over the history; no other file."""
+    return secrets_all(root, runner, today(), accepted), {}
+
+
+def scan_sast(root: Path, conf: dict, accepted: dict) -> tuple[dict, dict]:
+    """audit.py sast: Semgrep on the code; no other file."""
+    return sast_all(root, runner, today(), accepted, conf), {}
+
+
+def scan_dast(root: Path, conf: dict, accepted: dict) -> tuple[dict, dict]:
+    """audit.py dast: ZAP against the app; no other file."""
+    return dast_all(root, runner, today(), accepted, conf), {}
+
+
+def scan_licenses(root: Path, conf: dict, accepted: dict) -> tuple[dict, dict]:
+    """audit.py licenses: every dependency's licence (PyPI's cached in crissp's cache), and the SBOM beside it."""
+    cache = tools.cache(dict(os.environ)).parent / "licenses" / "pypi.json"
+    report, bom = licenses_all(root, runner, today(), accepted=accepted, conf=conf, lookup=pypi_lookup(cache))
+    return report, {"sbom.cdx.json": bom}
+
+
+SCANS = {  # audit.py <scan> → its results file, and how it runs: (root, conf, accepted) → its report, other files
+    "run": ("audit", scan_audit),
+    "secrets": ("secrets", scan_secrets),
+    "sast": ("sast", scan_sast),
+    "dast": ("dast", scan_dast),
+    "licenses": ("licenses", scan_licenses),
+}
+
+
+def rules_said(root: Path) -> int:
+    """audit.py rules: the engine's own Semgrep rules against their tests, said (no project needed)."""
+    code, said = rules_test(root, runner)
+    print(said)
+    return 0 if code == 0 else 1
+
+
+def write_results(root: Path, files: dict[str, dict]) -> None:
+    """Each file into the project's results, as JSON."""
+    results = project.results(root)
+    results.mkdir(parents=True, exist_ok=True)
+    for name, data in files.items():
+        (results / name).write_text(json.dumps(data, indent=1) + "\n")
 
 
 def main(argv: list[str], root: Path | None = None) -> int:
-    if len(argv) != 2 or argv[1] not in SCANS:
+    if len(argv) != 2 or argv[1] not in (*SCANS, "rules"):
         print(__doc__, file=sys.stderr)
         return 2
     root = root or project.root()
-    if argv[1] == "rules":  # the engine's own rules: no project needed
-        code, said = rules_test(root, runner)
-        print(said)
-        return 0 if code == 0 else 1
+    if argv[1] == "rules":
+        return rules_said(root)
     try:
         conf = project.load(root)["audit"] or {}
     except project.ConfigError as e:
         print(f"audit: {e}", file=sys.stderr)
         return 2
     accepted, unvetted = vetted(root, root / "crissp/testsuite/accepted-risks.json")
-    if argv[1] == "secrets":
-        report = secrets_all(root, runner, today(), accepted)
-    elif argv[1] == "sast":
-        report = sast_all(root, runner, today(), accepted, conf)
-    elif argv[1] == "dast":
-        report = dast_all(root, runner, today(), accepted, conf)
-    elif argv[1] == "licenses":
-        cache = tools.cache(dict(os.environ)).parent / "licenses" / "pypi.json"
-        report, bom = licenses_all(root, runner, today(), accepted, conf, pypi_lookup(cache))
-    else:
-        report = run_all(root, runner, today(), accepted, conf)
+    name, scan = SCANS[argv[1]]
+    report, files = scan(root, conf, accepted)
     report["problems"] = unvetted + report["problems"]
-    results = project.results(root)
-    results.mkdir(parents=True, exist_ok=True)
-    if argv[1] == "licenses":
-        (results / "sbom.cdx.json").write_text(json.dumps(bom, indent=1) + "\n")
-    (results / f"{SCANS[argv[1]]}.json").write_text(json.dumps(report, indent=1) + "\n")
+    write_results(root, {**files, f"{name}.json": report})
     print(render(report))
     return 1 if report["blocking"] or report["problems"] else 0
 
