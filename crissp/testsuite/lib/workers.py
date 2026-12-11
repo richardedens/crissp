@@ -313,7 +313,7 @@ def _tally(tests: list[dict]) -> dict:
     }
 
 
-def step_state(folder: Path, path: Path, label: str, now: float, alive) -> dict | None:
+def step_state(folder: Path, path: Path, label: str, *, now: float, alive) -> dict | None:
     """One step's run, from its timing file and its workers' now files; None without a start line."""
     key, rows = path.stem, _rows(path)
     start, finish = _first(rows, "start"), _first(rows, "finish")
@@ -349,7 +349,7 @@ def read_json(path: Path) -> dict:
 
 
 def state(
-    root: Path, now: float | None = None, alive=alive, found: dict | None = None, env: dict | None = None
+    root: Path, *, now: float | None = None, alive=alive, found: dict | None = None, env: dict | None = None
 ) -> dict:
     """What /workers shows: this machine, what a parallel step would get here, and every step that ran (running first,
     then the newest)."""
@@ -362,7 +362,9 @@ def state(
     found = found or machine()
     n, why = count(found, env=dict(os.environ) if env is None else env)
     folder = project.results(root) / "timing"
-    steps = [step_state(folder, p, labels.get(p.stem, p.stem), now, alive) for p in sorted(folder.glob("*.jsonl"))]
+    steps = [
+        step_state(folder, p, labels.get(p.stem, p.stem), now=now, alive=alive) for p in sorted(folder.glob("*.jsonl"))
+    ]
     steps = sorted((s for s in steps if s), key=lambda s: (s["status"] != "running", -s["began"]))
     return {
         "product": conf["product"],
