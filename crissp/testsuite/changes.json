@@ -4069,6 +4069,32 @@
     "test_practices.py::test_a_turn_that_leaves_old_debt_alone_goes_through",
     "test_gatekeep.py::test_working_is_every_change_not_committed_yet_untracked_files_too"
    ]
+  },
+  {
+   "id": "E11-F3-02-ruff",
+   "title": "ruff proves its complexity rule on a planted knot, as lizard and ESLint do",
+   "problem": "A ruff configuration with C901 off, or looser than crissp's limits, passed every Python file: only lizard's and ESLint's complexity checks proved themselves on a planted knot.",
+   "fix": "Every ruff run (steps.sh ruff_check for a product, python_lint.ruff for crissp) lints a planted knot of complexity 20 in a temporary folder beside the code; ruff_hold.caught takes it out of the report and makes the lint red when ruff missed it.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/ruff_hold.py",
+     "symbol": "caught"
+    },
+    {
+     "file": "crissp/testsuite/lib/steps.sh",
+     "symbol": "ruff_check"
+    },
+    {
+     "file": "crissp/testsuite/lint/python_lint.py",
+     "symbol": "ruff"
+    }
+   ],
+   "tests": [
+    "test_ruff_hold.py::test_the_planted_knot_proves_ruff_s_complexity_rule_and_never_counts",
+    "test_ruff_hold.py::test_a_missed_knot_turns_the_judgement_red",
+    "test_run.py::test_ruff_check_proves_its_complexity_rule_on_a_planted_knot",
+    "test_python_lint.py::test_a_ruff_that_misses_the_planted_knot_is_red"
+   ]
   }
  ],
  "gaps": [
