@@ -20,7 +20,10 @@ A pure move or rename (a function's content unchanged, wherever it went) is no c
 tests at all, or a change without code or tests, gives []. Vitest and jest need the project's node_modules (linked into
 the worktrees, never installed); Playwright and Cypress files are end-to-end, not run here.
 
-    structural(root, changes, base="HEAD")   rules 2 and 3, no test run: for the commit hook and crissp check
+    structural(root, changes, base="HEAD")   rules 2 and 3 over the changes as one commit, no test run: the commit hook
+    pinned(root, changes, base)              rule 2 alone; crissp check judges rule 3 per commit of its range
+                                             (lib/test_first_commits.py)
+    seen_of(root, changes, base), apart(seen, changes)   the trees of the changes, and rule 3 over them
     red_first(root, base, runners=REAL)       rule 1, the changes from base to HEAD: for crissp check's run only
     verdict(at_head, at_base)                 rule 1's judgement of one case (lib/test_first_judge.py)
 
@@ -172,17 +175,34 @@ def _quality(root: Path) -> dict:
     return (project.load(root)["audit"] or {}).get("quality") or {}
 
 
-def structural(root: Path, changes, base: str = "HEAD", reach: Reach = REACH) -> list[str]:
-    """Rules 2 and 3 for these changes (file, its bytes at base or None, now or None); no test is run."""
-    root = Path(root)
+def seen_of(root: Path, changes, base: str) -> tuple[Seen, list[units.Changed]] | None:
+    """The project before and after these changes and the functions they changed; None when they change no code and
+    no test (nothing to judge)."""
     changed = units.changed(changes, _quality(root))
-    added = {a.rel for a in cases.added(changes)}
     touched = [rel for rel, old, new in changes if old != new and cases.side(rel)]
     if not changed and not touched:
-        return []
+        return None
     before = trees.Tree.at(root, base)
-    seen = Seen(root, base, before, before.over(changes), {c.rel for c in changed})
-    return unpinned(seen, changed, added, reach) + apart(seen, changes)
+    return Seen(root, base, before, before.over(changes), {c.rel for c in changed}), changed
+
+
+def _unpinned_in(seen: Seen, changed: list[units.Changed], changes, reach: Reach) -> list[str]:
+    return unpinned(seen, changed, {a.rel for a in cases.added(changes)}, reach)
+
+
+def pinned(root: Path, changes, base: str, reach: Reach = REACH) -> list[str]:
+    """Rule 2 alone for these changes: each changed function no test reached before (lib/test_first_commits.py)."""
+    made = seen_of(Path(root), changes, base)
+    return _unpinned_in(*made, changes, reach) if made else []
+
+
+def structural(root: Path, changes, base: str = "HEAD", reach: Reach = REACH) -> list[str]:
+    """Rules 2 and 3 for these changes as one commit (file, its bytes at base or None, now or None); no test is run."""
+    made = seen_of(Path(root), changes, base)
+    if made is None:
+        return []
+    seen, changed = made
+    return _unpinned_in(seen, changed, changes, reach) + apart(seen, changes)
 
 
 # --- rule 1: red first ---
