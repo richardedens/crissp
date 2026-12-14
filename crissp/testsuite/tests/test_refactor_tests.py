@@ -45,6 +45,7 @@ BOTH = {"node": "/n", "npm": "/m"}.get
 
 
 def test_every_test_file_runs_with_the_kits_typescript(tmp_path, capsys):
+    """covers: E11-F10-01/AC-4"""
     env, node, folder = _env(tmp_path), Node(), _tests(tmp_path)
     assert refactor_tests.main(env, run=node, which=BOTH, tests=folder) == 0
     ((argv, given),) = node.calls
@@ -54,11 +55,13 @@ def test_every_test_file_runs_with_the_kits_typescript(tmp_path, capsys):
 
 
 def test_a_failing_test_is_red(tmp_path, capsys):
+    """covers: E11-F10-01/AC-4"""
     assert refactor_tests.main(_env(tmp_path), run=Node(1), which=BOTH, tests=_tests(tmp_path)) == 1
     assert "FAILED: the refactor tools' TypeScript side" in capsys.readouterr().out
 
 
 def test_without_node_or_npm_it_is_red_and_says_why(tmp_path, capsys):
+    """covers: E11-F10-01/AC-4"""
     for which in ({"npm": "/m"}.get, {"node": "/n"}.get):
         node = Node()
         assert refactor_tests.main(_env(tmp_path, installed=False), run=node, which=which, tests=tmp_path) == 1
@@ -66,4 +69,5 @@ def test_without_node_or_npm_it_is_red_and_says_why(tmp_path, capsys):
 
 
 def test_the_real_tests_are_there():
+    """covers: E11-F10-01/AC-4"""
     assert (refactor_tests.TESTS / "ts.test.mjs").is_file()

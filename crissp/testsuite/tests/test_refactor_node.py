@@ -44,6 +44,7 @@ def env(tmp_path, monkeypatch):
 
 
 def test_the_script_gets_the_request_and_the_kit_and_its_answer_comes_back(tmp_path, env):
+    """covers: E11-F10-01/AC-2"""
     node = Node(stdout=json.dumps({"units": [{"name": "Page"}]}))
     answer = refactor_node.ask(tmp_path, "units", {"file": "a.tsx"}, _tools(node, env))
     assert answer == {"units": [{"name": "Page"}]}
@@ -56,6 +57,7 @@ def test_the_script_gets_the_request_and_the_kit_and_its_answer_comes_back(tmp_p
 
 
 def test_a_refusal_of_the_script_is_a_wrong_question(tmp_path, env):
+    """covers: E11-F10-01/AC-2"""
     node = Node(stdout=json.dumps({"error": "No function Page in a.tsx; there are: App"}))
     with pytest.raises(ValueError, match=r"No function Page in a\.tsx; there are: App"):
         refactor_node.ask(tmp_path, "units", {}, _tools(node, env))
@@ -71,11 +73,13 @@ def test_a_refusal_of_the_script_is_a_wrong_question(tmp_path, env):
     ],
 )
 def test_a_script_that_breaks_says_how(tmp_path, env, node, said):
+    """covers: E11-F10-01/AC-2"""
     with pytest.raises(LookupError, match=said):
         refactor_node.ask(tmp_path, "units", {}, _tools(node, env))
 
 
 def test_what_is_missing_is_said(tmp_path, env):
+    """covers: E11-F10-01/AC-2"""
     with pytest.raises(LookupError, match=r"this crissp has no nothing\.mjs"):
         refactor_node.ask(tmp_path, "nothing", {}, _tools(Node(), env))
     with pytest.raises(LookupError, match=r"need Node\.js 20 or newer"):
@@ -87,6 +91,7 @@ def test_what_is_missing_is_said(tmp_path, env):
 
 
 def test_npm_stays_off_stdout(tmp_path, capsys):
+    """covers: E11-F10-01/AC-2"""
     ok = [sys.executable, "-c", "print('npm says this')"]
     bad = [sys.executable, "-c", "import sys; print('out'); sys.exit(3)"]
     assert refactor_node.quiet(ok, tmp_path) == 0
@@ -96,6 +101,7 @@ def test_npm_stays_off_stdout(tmp_path, capsys):
 
 
 def test_the_install_says_nothing_on_stdout(tmp_path, env, capsys):
+    """covers: E11-F10-01/AC-2"""
     refactor_node.ask(tmp_path, "units", {}, _tools(Node(), env))
     said = capsys.readouterr()
     assert said.out == "" and "installed" in said.err
