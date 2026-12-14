@@ -71,10 +71,16 @@ def approve(root: Path, words: list[str], yes: Yes = ASK, *, out=sys.stdout) -> 
     if not waits:
         print(f"No amendment of {pbi or 'any PBI'} waits (the crissp tool's amend proposes one).", file=out)
         return 1
-    yes_said = said(_asking(root, pbi, waits), yes, out)
+    asking = _asking(root, pbi, waits)
+    yes_said = said(asking, yes, out)
     if yes_said is None:
         return 1
-    for line in ba.write_applied(root, [w.id for w in waits], yes_said):
+    try:
+        done = ba.write_applied(root, [w.id for w in waits], yes_said, dict(asking.contents))
+    except ValueError as e:  # the yes holds for what the question showed, never for a proposal written since
+        print(f"Not applied: {e}", file=out)
+        return 1
+    for line in done:
         print(line, file=out)
     print(f"Commit {', '.join(sorted({w.file for w in waits}))}.", file=out)
     return 0

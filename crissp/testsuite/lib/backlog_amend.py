@@ -10,7 +10,9 @@ product owner applies the proposal with crissp approve amendment (lib/approve_am
                                      pure: the PBI with the proposed fields in, the old ones in a History line with the
                                      why and the yes (said.by, said.route), and the proposal gone
     waiting(root, pbi)               the PBIs with a proposal waiting (one, or every open one): [Waiting]
-    write_applied(root, ids, said)   the one write after the yes: each PBI's proposals applied
+    write_applied(root, ids, said, seen)
+                                     the one write after the yes: each PBI's proposals applied, onto the epic
+                                     files only as the question showed them (seen: their bytes), else nothing
     held(root, args)                 the item tool's move to review, refused while a proposal of the PBI waits
     TOOLS, answer(root, args)        the crissp tool's amend: it only proposes
     handlers(item)                   the crissp tool's handlers: amend, and item held (around the tool's own)
@@ -300,8 +302,13 @@ def waiting(root: Path, pbi: str = "") -> list[Waiting]:
     return [Waiting(one.id, _relative(root, one), one.block, parse(one.block)) for one in found if parse(one.block)]
 
 
-def write_applied(root: Path, ids: list[str], said) -> list[str]:
-    """The one write after the product owner's yes: every proposal of these PBIs applied. What it did, per PBI."""
+def write_applied(root: Path, ids: list[str], said, seen: dict[str, bytes]) -> list[str]:
+    """The one write after the product owner's yes: every proposal of these PBIs applied, only onto the epic files
+    exactly as the question showed them (seen: each file's bytes then, what a platform signs). ValueError, and nothing
+    written, when one changed since: a proposal written meanwhile was never seen. What it did, per PBI."""
+    changed = [rel for rel, data in seen.items() if (root / rel).read_bytes() != data]
+    if changed:
+        raise ValueError(f"{', '.join(changed)} changed since the question: nothing applied; ask again")
     done = []
     for pbi in ids:
         found = locate(root, pbi)
