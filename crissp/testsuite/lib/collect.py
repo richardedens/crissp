@@ -434,10 +434,9 @@ def epic_of(crissp, path: Path, features: list[dict], items: list[dict]) -> dict
     }
 
 
-def open_rows(rows: list[dict], columns: tuple[str, ...]) -> list[dict]:
-    """Findings or decisions, their cells named by the columns (a short row still has every column)."""
-    n = len(columns)
-    return [dict(zip(columns, (r["cells"] + [""] * n)[:n], strict=False), id=r["id"], file=r["file"]) for r in rows]
+def open_rows(rows: list[dict], names: tuple[str, ...]) -> list[dict]:
+    """Findings or decisions, their cells named by the columns' names (a short row padded, zip stops at the last)."""
+    return [dict(zip(names, r["cells"] + [""] * len(names), strict=False), id=r["id"], file=r["file"]) for r in rows]
 
 
 def _backlog() -> dict | None:
