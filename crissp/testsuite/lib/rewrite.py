@@ -35,6 +35,7 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import arch_graph
 import architecture
+import complexity_parts
 import limits
 import project
 import quality
@@ -89,8 +90,10 @@ class Knot(NamedTuple):
 
 # E12-F1-02: what a rewrite PBI loads: simpler code, the refactor phase, tests that pin behaviour, not internals
 FIELDS = ("title", "size", "why", "what", "done_when", "tests", "standards", "depends", "coder")  # what item writes
-# E11-F12-02: who rewrites a function, by its file (a file of neither kind: both)
-CODER = {".py": "backend", ".ts": "frontend", ".tsx": "frontend", ".js": "frontend", ".css": "frontend"}
+# E11-F12-02: who rewrites a function, by its file's language (complexity_parts.LANGUAGES, the one table of suffixes;
+# a stylesheet is CSS); a file of neither kind: both
+CODER = dict.fromkeys(("Python", "Go", "JVM", "C#"), "backend")
+CODER |= dict.fromkeys(("JavaScript", "TypeScript", "Vue", "Svelte", "CSS"), "frontend")
 STANDARDS = "QA-SIM-001, QA-SIM-002, QA-SIM-003, QA-FLOW-002, TEST-BEH-001, TEST-BEH-002"
 
 
@@ -214,6 +217,12 @@ def _listed(names: list[str], none: str) -> str:
     return ", ".join(names[:LISTED]) + more
 
 
+def coder(file: str) -> str:
+    """Who rewrites a function of this file: backend or frontend by its language, both for any other."""
+    language = "CSS" if PurePosixPath(file).suffix == ".css" else complexity_parts.language(file)
+    return CODER.get(language, "both")
+
+
 def pbi(knot: Knot, place: Place) -> dict:
     """One PBI: the function's target shape, the tests that pin it first, its score before and after, what stays
     green."""
@@ -236,7 +245,7 @@ def pbi(knot: Knot, place: Place) -> dict:
         f"{_listed(place.tests, 'none on the map yet: write them first')}.",
         "standards": STANDARDS,
         "depends": "—",
-        "coder": CODER.get(PurePosixPath(knot.file).suffix, "both"),
+        "coder": coder(knot.file),
     }
 
 

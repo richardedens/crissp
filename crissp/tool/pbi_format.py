@@ -172,7 +172,7 @@ def checked(fields: Mapping) -> None:
     reason = unnumbered(fields.get("done_when"))
     if reason:
         raise ValueError(
-            f"TEST-TRACE-001: done_when: {reason}. Number the criteria, each observable and testable: {EXAMPLE}"
+            f"TEST-TRACE-001: done_when: {reason}. Number the criteria as {EXAMPLE}, each observable and testable."
         )
     if fields.get("coder") not in CODERS:
         three = f"{', '.join(CODERS[:-1])} or {CODERS[-1]}"

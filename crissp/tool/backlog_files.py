@@ -465,15 +465,20 @@ def _feature_end(text: str, feature_id: str, where: str) -> int:
     return nxt.start() if nxt else len(text)
 
 
+def _words(args: dict, key: str, empty: str = "") -> str:
+    """An argument's words on one line; empty when it is not given."""
+    return " ".join(str(args.get(key) or empty).split())
+
+
 def _fields(args: dict) -> dict:
     """A new PBI's size and fields from the tool's arguments, refused (ValueError) as the format refuses them."""
     size = str(args.get("size") or "").strip().upper()
     if size not in SIZES:
         raise ValueError("size must be S, M or L (an XL item is split before it starts)")
-    fields = {key: cell(args, key) for key in ("title", "why", "what", "done_when", "tests", "standards")}
-    fields |= {"size": size, "design": " ".join(str(args.get("design") or "").split()), "coder": args.get("coder")}
-    fields["depends"] = " ".join(str(args.get("depends") or "—").split())
-    pbi_format.checked(fields)
+    fields = {key: cell(args, key) for key in ("title", "why", "what", "tests", "standards")}
+    fields |= {"size": size, "coder": args.get("coder"), "depends": _words(args, "depends", "—")}
+    fields |= {"done_when": _words(args, "done_when"), "design": _words(args, "design")}
+    pbi_format.checked(fields)  # an empty done_when too: the format's refusal shows how criteria look
     return fields
 
 
