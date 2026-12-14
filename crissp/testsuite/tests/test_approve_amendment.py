@@ -123,11 +123,13 @@ def test_the_owners_answer_in_their_agents_own_question_is_the_yes(tmp_path, mon
     assert approved(root, "E2-F1-01") and "Claude Code" in epic(root)
 
 
-def signing(monkeypatch, via: str = "DevOS") -> None:
-    """Stand in for a trusted platform: it signs exactly what crissp asks the product owner, as DevOS would."""
-    real = approve_amendment.said
+def signing(monkeypatch, meanwhile=lambda: None) -> None:
+    """Stand in for a trusted platform: it signs exactly what crissp asks the product owner, as DevOS would; meanwhile
+    runs after the question was asked and before the signed answer comes back."""
+    real, via = approve_amendment.said, "DevOS"
 
     def said(asking, yes, out):
+        meanwhile()
         files = {rel: hashlib.sha256(data).hexdigest() if data is not None else "" for rel, data in asking.contents}
         payload = {"approval": asked.code(asking.contents, asking.why), "at": "2026-12-14T09:55:00+00:00"}
         payload |= {"by": BY, "files": files, "via": via, "why": asking.why}
@@ -209,3 +211,46 @@ def test_crissp_approve_amendment_goes_to_the_amendments_route(tmp_path, monkeyp
     assert gatekeep.main(["amendment", "E2-F1-01"], tmp_path) == 0
     assert gatekeep.main(["amendment"], tmp_path) == 0
     assert seen == [(["E2-F1-01"], tmp_path.resolve()), ([], tmp_path.resolve())]
+
+
+LATE = {"title": "List the late orders"}
+
+
+def propose_late(root: Path) -> None:
+    """Another proposal, written while the product owner reads the question: they never see it."""
+    ba.propose(root, ba.Proposal(id="E2-F1-01", fields=LATE, why="proposed late"))
+
+
+def unseen_applied(root: Path) -> bool:
+    """The late proposal is in the PBI's heading, or recorded in its history with the yes."""
+    lines = (root / EPIC).read_text().splitlines()
+    heading = next(line for line in lines if line.startswith("### E2-F1-01 · "))
+    return LATE["title"] in heading or "proposed late" in recorded(lines)
+
+
+def recorded(lines: list[str]) -> str:
+    """The PBI's History fields (each line labelled History and the indented lines under it), one space apart: never
+    a proposal that still waits."""
+    kept, inside = [], False
+    for line in lines:
+        inside = line.startswith("History ") or (inside and line.startswith(" " * 11))
+        kept += [line] if inside else []
+    return " ".join(" ".join(kept).split())
+
+
+def test_a_proposal_written_while_the_question_is_open_is_never_applied(tmp_path):
+    """covers: E11-F11-07/AC-2"""
+    root = project(tmp_path)
+    seen = []
+    late = approval_route.Yes(ask=lambda q: seen.append(q) or propose_late(root) or True, now=lambda: NOW)
+    approve_amendment.approve(root, ["E2-F1-01"], late, out=io.StringIO())
+    assert LATE["title"] not in seen[0]  # the product owner never saw it
+    assert not unseen_applied(root), "a proposal the product owner never saw was applied with their yes"
+
+
+def test_a_proposal_written_before_the_signed_answer_is_never_applied(tmp_path, monkeypatch):
+    """covers: E11-F11-07/AC-2"""
+    root = project(tmp_path, trust=True)
+    signing(monkeypatch, meanwhile=lambda: propose_late(root))
+    approve_amendment.approve(root, ["E2-F1-01"], terminal(False), out=io.StringIO())
+    assert not unseen_applied(root), "a proposal the signature never covered was applied with the signed yes"
