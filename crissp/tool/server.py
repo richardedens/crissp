@@ -256,12 +256,7 @@ def stage(root: Path, args: dict) -> str:
     if path is None:
         raise LookupError("crissp/testsuite/lib/stages.py is missing")
     stages = module_at(path, "stages")
-    this = types.SimpleNamespace(
-        items=backlog_files.items,
-        open_findings=backlog_files.open_findings,
-        open_decisions=backlog_files.open_decisions,
-    )  # one parser
-    return stages.text(stages.state(root, this), args.get("stage"))
+    return stages.text(stages.state(root, backlog_files), args.get("stage"))  # one parser: the tool's own
 
 
 def results(root: Path) -> Path:

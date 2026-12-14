@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "f6fda50ab1570a60b4548c1b492d291f6c458a28",
+ "commit": "9975920ad616757117127578faf04eaa7a807d80",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -289,6 +289,14 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/refactor_node.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/refactor_tools.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/release.py": {
      "branch": 100.0,
      "line": 100.0
@@ -410,6 +418,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lint/python_lint.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lint/refactor_tests.py": {
      "branch": 100.0,
      "line": 100.0
     },
