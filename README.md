@@ -54,6 +54,9 @@ Guards are plain scripts, with no AI in them. They decide what is green.
   in a temporary worktree, on the project's own runner (the test folder's venv for pytest, `node_modules/.bin` for
   vitest and jest). A test that passes on both sides is named *was never red*; one that cannot run is named *could not
   be run*. Neither counts as proof.
+  A test's changed expectations are judged per commit: changed in a commit of its own, apart from the code it reaches,
+  they pass; changed in the same commit as that code, they are refused. A branch merged with a merge commit is judged by
+  its own commits.
 - **Your criteria and tests stay yours**: a new item has numbered criteria (`AC-1: … AC-2: …`) and names its coder,
   or the crissp tool refuses it. An agent that finds a criterion wrong proposes an amendment (`amend`), applied only
   after your yes (`crissp approve amendment`). `crissp approve test <item>` shows an item's tests with their hash
@@ -172,10 +175,11 @@ for how long, and every agent it started, running ones first, each with its own 
 Code's own records on your machine; only what Claude sent to its tools.
 ![The Activity page](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/activity.jpg)
 
-**The backlog board and how it moved**: epics, features and items, as Claude writes them through the crissp tool, and
-above them every move: from where to where, when, and in which commit, or *not committed* yet. Each card says how long
-it has stood in its column. Only you move work to done. The *UX: approved designs* epic fills itself when you approve a
-design.
+**The backlog, in tabs and at full width**: *Board* holds the epics, features and items, as Claude writes them through
+the crissp tool, each card saying how long it has stood in its column; *Findings* lists every finding, open first, with
+a search; *Decisions* the open ones first, then the decided ones; *Moves* every move: from where to where, when, and in
+which commit, or *not committed* yet. The tab is in the address (`#backlog/findings`), so a link opens it. Only you move
+work to done. The *UX: approved designs* epic fills itself when you approve a design.
 ![The backlog board](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/board.jpg)
 
 **The workers**: a parallel step's tests spread over what this machine has (CPUs, memory), worker by worker, live.
