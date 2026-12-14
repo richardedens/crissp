@@ -2,6 +2,7 @@
  "$comment": "This repository's parts: the framework itself is the product (lib/project.py says what each field means).",
  "product": "C.R.I.S.S.P.",
  "monogram": "C",
+ "setup": {"venvs": ["crissp/testsuite"]},
  "steps": [
   {
    "key": "tools",

@@ -1,0 +1,3 @@
+# crissp/testsuite's own venv (suites.json setup.venvs, E11-F11-02): the pinned test tools, so crissp check runs
+# the tests the changes add, red first, on them (lib/test_first_run.py runner_for).
+-r requirements.txt
