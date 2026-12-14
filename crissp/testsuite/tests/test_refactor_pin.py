@@ -69,6 +69,8 @@ def _deps(tmp_path, node, uses=None):
 
 
 def test_the_proposal_is_the_tests_path_its_code_and_what_to_check(project):
+    """covers: E11-F10-05/AC-3, AC-4, AC-5 (the test's path named, what to check listed, nothing written: here node is
+    a stand-in, so AC-5 is proven by pin.test.mjs with the real pin.mjs)"""
     node, uses = Node(PROPOSAL), Uses(FACTS)
     said = refactor_pin.answer(
         project, "pin", {"file": "src/SaveBar.tsx", "name": "SaveBar"}, _deps(project, node, uses)
@@ -83,6 +85,7 @@ def test_the_proposal_is_the_tests_path_its_code_and_what_to_check(project):
 
 
 def test_without_the_uses_tool_it_proposes_from_the_declaration(project):
+    """covers: E11-F10-05/AC-4 (without the uses tool: no callers are asked for, none invented)"""
     node = Node(PROPOSAL | {"path": "lib/slug.test.mjs"})
     said = refactor_pin.answer(project, "pin", {"file": "src/SaveBar.tsx", "name": "SaveBar"}, _deps(project, node))
     assert node.requests[0]["uses"] is None
@@ -90,6 +93,7 @@ def test_without_the_uses_tool_it_proposes_from_the_declaration(project):
 
 
 def test_a_long_list_of_what_to_check_is_cut_to_the_budget(project):
+    """covers: E11-F10-05/AC-4 (a long list of what was not inferred is cut, and says there is more)"""
     many = PROPOSAL | {
         "code": "x" * 2000,
         "check": [f"fill in value{i} (src/Page.tsx:{i} passes v{i})" for i in range(40)],

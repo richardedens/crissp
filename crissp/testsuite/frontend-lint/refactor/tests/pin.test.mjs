@@ -3,6 +3,8 @@
 // it imports what it uses, it queries by role, label and text, and it follows the project's runner and folders.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
@@ -64,6 +66,7 @@ function neverByInternals(code) {
   assert.doesNotMatch(code, /TestId|querySelector|className|container\./);
 }
 
+// covers: E11-F10-05/AC-1, AC-3, AC-4 (a real caller's props, role, label and text; vitest; what it could not infer)
 test("a component: rendered as its real caller renders it, queried by role, label and text, its handler a mock", () => {
   const { path: at, code, check } = propose(ts, { file: "src/SaveBar.tsx", name: "SaveBar", uses: SAVE_BAR }, VITE);
   assert.equal(at, "src/SaveBar.test.tsx");
@@ -95,6 +98,7 @@ test("a component: rendered as its real caller renders it, queried by role, labe
   assert.match(said, /not asserted/); // <h2>{title}</h2> shows a placeholder
 });
 
+// covers: E11-F10-05/AC-1, AC-3, AC-4 (jest: its globals, folder, naming and setup; the providers named)
 test("a JavaScript component under jest: its globals, its folder and naming, its setup and the providers it needs", () => {
   const uses = [{ file: "src/App.jsx", line: 3, via: "jsx", passes: { name: '"Ada"', onClose: "() => setOpen(false)" } }];
   const { path: at, code, check } = propose(ts, { file: "src/Greeting.jsx", name: "Greeting", uses }, JEST);
@@ -118,6 +122,7 @@ test("a JavaScript component under jest: its globals, its folder and naming, its
   assert.match(said, /QueryClientProvider/);
 });
 
+// covers: E11-F10-05/AC-2, AC-4 (a hook called with each real caller's arguments)
 test("a hook: renderHook with each real caller's arguments, its result as a snapshot", () => {
   const uses = [
     { file: "src/A.tsx", line: 2, via: "call", passes: { start: "5" } },
@@ -135,6 +140,7 @@ test("a hook: renderHook with each real caller's arguments, its result as a snap
   assert.match(check.join("\n"), /fill in start \(src\/B\.tsx:7 passes initial\)/);
 });
 
+// covers: E11-F10-05/AC-4 (no callers: each parameter a named placeholder, said)
 test("a function without the uses tool: called with its declared parameters, each a named placeholder", () => {
   const { path: at, code, check } = propose(ts, { file: "src/total.ts", name: "total", uses: null }, VITE);
   assert.equal(at, "src/total.test.ts");
@@ -147,6 +153,7 @@ test("a function without the uses tool: called with its declared parameters, eac
   assert.match(said, /src\/total\.test\.ts is there: add these cases to it/);
 });
 
+// covers: E11-F10-05/AC-2, AC-4 (a real caller's arguments, awaited; no caller found is said)
 test("an async function awaits its result; a default export is imported as one", () => {
   const uses = [{ file: "src/a.ts", line: 1, via: "call", passes: { id: '"a1"' } }];
   const asynchronous = propose(ts, { file: "src/total.ts", name: "fetchTotal", uses }, VITE);
@@ -158,6 +165,7 @@ test("an async function awaits its result; a default export is imported as one",
   assert.match(hidden.check.join("\n"), /no caller found/);
 });
 
+// covers: E11-F10-05/AC-3, AC-4 (no runner in package.json: vitest, and said)
 test("a project with no runner in its package.json: vitest, said", () => {
   const { path: at, code, check } = propose(ts, { file: "lib/slug.mjs", name: "slug", uses: [] }, path.join(PIN, "bare"));
   assert.equal(at, "lib/slug.test.mjs");
@@ -178,6 +186,7 @@ test("a name the file does not have is refused, naming the ones it has", () => {
   );
 });
 
+// covers: E11-F10-05/AC-3 (as the crissp tool runs it: the test's path)
 test("pin.mjs answers through stdin and stdout, as lib/refactor_node.py runs it", () => {
   const done = spawnSync(process.execPath, [path.join(HERE, "..", "pin.mjs")], {
     cwd: VITE,
@@ -188,4 +197,66 @@ test("pin.mjs answers through stdin and stdout, as lib/refactor_node.py runs it"
   const answer = JSON.parse(done.stdout);
   assert.equal(answer.path, "src/total.test.ts");
   assert.match(answer.code, /toMatchSnapshot/);
+});
+
+// covers: E11-F10-05/AC-2 (a plain function called with its real callers' arguments, each caller its own case)
+test("a function: called with each real caller's arguments, by parameter", () => {
+  const uses = [
+    { file: "src/Cart.tsx", line: 3, via: "call", passes: { prices: "[1, 2]", discount: "0.5" } },
+    { file: "src/Till.tsx", line: 8, via: "call", passes: { prices: "[]", discount: "0" } },
+  ];
+  const { code, check } = propose(ts, { file: "src/total.ts", name: "total", uses }, VITE);
+  assert.deepEqual(used(parsed(code, "src/total.test.ts"), []), []);
+  assert.match(code, /expect\(total\(\[1, 2\], 0\.5\)\)\.toMatchSnapshot\(\)/);
+  assert.match(code, /expect\(total\(\[\], 0\)\)\.toMatchSnapshot\(\)/);
+  assert.doesNotMatch(code, /as never/);
+  assert.match(check.join("\n"), /src\/Cart\.tsx:3/);
+});
+
+// covers: E11-F10-05/AC-3 (vitest's setup file, from vitest.config.ts, is named)
+test("a vitest project's setup file is named from its config", () => {
+  const { check } = propose(ts, { file: "src/total.ts", name: "total", uses: [] }, VITE);
+  assert.ok(check.includes("setup: src/setupTests.ts (vitest loads it)"), check.join("\n"));
+});
+
+// covers: E11-F10-05/AC-1, AC-4 (a component with only a test id and a class: never queried by them, and said)
+test("a component with nothing to find by role, label or text is never queried by its test id or class", () => {
+  const uses = [{ file: "src/Board.tsx", line: 5, via: "jsx", passes: { onPick: "pick" } }];
+  const { code, check } = propose(ts, { file: "src/Tile.tsx", name: "Tile", uses }, VITE);
+  parsed(code, "src/Tile.test.tsx");
+  neverByInternals(code);
+  assert.doesNotMatch(code, /"tile"/);
+  assert.match(code, /const onPick = vi\.fn\(\)/);
+  assert.match(check.join("\n"), /nothing found by role, label or text/);
+});
+
+// every file under a folder with its content
+function contents(dir) {
+  const found = {};
+  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) {
+      const file = path.join(entry.parentPath, entry.name);
+      found[path.relative(dir, file)] = readFileSync(file, "utf8");
+    }
+  }
+  return found;
+}
+
+// covers: E11-F10-05/AC-5 (the real pin.mjs, in a copy of the project: not one file added or changed)
+test("pin writes nothing: the project's files are the same after a proposal", () => {
+  const copy = mkdtempSync(path.join(os.tmpdir(), "crissp-pin-"));
+  try {
+    cpSync(VITE, copy, { recursive: true });
+    const before = contents(copy);
+    const done = spawnSync(process.execPath, [path.join(HERE, "..", "pin.mjs")], {
+      cwd: copy,
+      input: JSON.stringify({ file: "src/SaveBar.tsx", name: "SaveBar", uses: SAVE_BAR }),
+      encoding: "utf8",
+    });
+    assert.equal(done.status, 0, done.stderr);
+    assert.equal(JSON.parse(done.stdout).path, "src/SaveBar.test.tsx");
+    assert.deepEqual(contents(copy), before);
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
 });
