@@ -1,0 +1,5 @@
+{
+  // a paths alias, as a shop has it; the barrel re-exports the button
+  "compilerOptions": { "strict": true, "module": "esnext", "moduleResolution": "bundler", "paths": { "@ui/*": ["./src/ui/*"] } },
+  "include": ["src"]
+}
