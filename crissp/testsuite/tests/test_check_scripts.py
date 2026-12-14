@@ -62,8 +62,8 @@ def product(tmp_path: Path) -> Path:
         shutil.copy(ROOT / "crissp" / name, root / "crissp" / name)
     for path in LIB.glob("*.py"):  # every library: a door may read any of them
         shutil.copy(path, root / "crissp/testsuite/lib" / path.name)
-    shutil.copytree(LIB.parent / "dashboard", root / "crissp/testsuite/dashboard")  # the sessions' look (tripwire)
-    shutil.copytree(LIB.parents[1] / "standards", root / "crissp/standards")  # E12-F1-04: the limits' one source
+    for part in ("testsuite/dashboard", "standards", "tool"):  # the look, the limits (E12-F1-04), the PBI format
+        shutil.copytree(LIB.parents[1] / part, root / "crissp" / part, ignore=shutil.ignore_patterns("__pycache__"))
     (root / "crissp/testsuite/run.sh").write_text(STAND_IN)
     (root / "crissp/testsuite/setup.sh").write_text(
         '#!/usr/bin/env bash\n[ -z "${SETUP_FAILS:-}" ] || { echo "setup: uv is missing" >&2; exit 1; }\n'

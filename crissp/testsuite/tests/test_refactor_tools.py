@@ -77,7 +77,7 @@ ENGINE = Path(__file__).resolve().parents[2]
 def _engine(tmp_path: Path, **modules: str) -> Path:
     """The crissp tool and the registry copied into an engine of their own, with these stand-in tool modules."""
     (tmp_path / "tool").mkdir(parents=True)
-    for name in ("server.py", "backlog_files.py"):
+    for name in ("server.py", "backlog_files.py", "pbi_format.py"):
         shutil.copy(ENGINE / "tool" / name, tmp_path / "tool" / name)
     lib = tmp_path / "testsuite" / "lib"
     lib.mkdir(parents=True)
