@@ -543,6 +543,14 @@ HANDLERS = {
 }  # by name at call time, so a test's stand-in for one is the one called
 # E11-F11-07: amend, and item held from review while an amendment waits for the product owner
 HANDLERS |= backlog_amend.handlers(HANDLERS["item"]) if backlog_amend else {}
+
+
+# F-227: crissp.item is the item tool's own handler, so what loads this file (the UX suite's accept) is held from review
+# while an amendment waits; HANDLERS["item"] is looked up at each call, so a stand-in or a later chain is the one called
+def item(root: Path, args: dict) -> str:
+    return HANDLERS["item"](root, args)
+
+
 refactor_tools = engine_module("refactor_tools")  # E11-F10: the refactor tools, one module each (lib/refactor_*.py)
 refactor = refactor_tools.loaded() if refactor_tools else {}
 TOOLS += refactor_tools.tools(refactor) if refactor else []
