@@ -1068,8 +1068,9 @@ def test_the_images_tool_says_which_image_to_use_and_whether_dhi_answers(tmp_pat
 
 
 def test_the_backlog_files_are_read_and_written_by_their_own_module_the_tool_answers_with(tmp_path):
-    """The backlog's readers and writers live in crissp/tool/backlog_files.py (server.py stays under the long-file
-    limit); the tool answers with them, and the UX suite, the board and the stages still find them on the tool."""
+    """covers: E11-F11-07/AC-5 (its item part). The backlog's readers and writers live in
+    crissp/tool/backlog_files.py (server.py stays under the long-file limit); the tool answers with them, and the UX
+    suite, the board and the stages still find them on the tool."""
     path = SERVER.parent / "backlog_files.py"
     spec = __import__("importlib.util").util.spec_from_file_location("backlog_files_under_test", path)
     files = __import__("importlib.util").util.module_from_spec(spec)
@@ -1084,9 +1085,26 @@ def test_the_backlog_files_are_read_and_written_by_their_own_module_the_tool_ans
         | {"standards": "—"},
     )
     assert said.startswith("E2-F1-01 written") and "E2-F1-01" in [i["id"] for i in srv.items(root)]
-    for name in ("items", "features", "epic_files", "open_epic", "backlog_dir", "EPIC", "ITEM", "read", "item"):
+    for name in ("items", "features", "epic_files", "open_epic", "backlog_dir", "EPIC", "ITEM", "read"):
         assert getattr(srv, name) is getattr(srv.backlog_files, name), name  # the tool answers with them
     assert not hasattr(srv, "no_such_name")  # a name neither the tool nor the backlog's files has
+    _item_writes_through_backlog_files(tmp_path)  # item: the tool's own, held (F-227), writing through backlog_files
+
+
+def _item_writes_through_backlog_files(tmp_path: Path) -> None:
+    """The tool's item writes exactly what backlog_files.item writes, a new PBI and a move, and refuses a move to
+    review while an amendment waits (E11-F11-07/AC-5, F-227)."""
+    by_tool, by_files = _shop(tmp_path / "tool"), _shop(tmp_path / "files")
+    pbi = {"feature": "E2-F1", "title": "t", "size": "S", "why": "w", "what": "x", "done_when": "d", "tests": "t"}
+    for args in (pbi | {"standards": "—"}, {"id": "E2-F1-02", "status": "doing"}):
+        assert srv.item(by_tool, args) == srv.backlog_files.item(by_files, args)
+    shop = "crissp/backlog/E2-shop.md"
+    assert (by_tool / shop).read_bytes() == (by_files / shop).read_bytes()
+    assert "isError" not in _amend(by_tool, id="E2-F1-01", done_when=PROPOSED, why="ten is enough")
+    before = (by_tool / shop).read_bytes()
+    with pytest.raises(ValueError, match="crissp approve amendment E2-F1-01"):
+        srv.item(by_tool, {"id": "E2-F1-01", "status": "review"})
+    assert (by_tool / shop).read_bytes() == before
 
 
 def test_complexity_proposes_the_rewrite_and_writes_it_only_when_asked(tmp_path, monkeypatch):
