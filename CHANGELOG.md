@@ -4,6 +4,13 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
+- **An approved PBI changes only with your yes (E11-F11-07).** An agent that finds a PBI's criteria wrong no longer
+  edits them. The crissp tool's new `amend` proposes the change and why, below the PBI; `crissp approve amendment
+  [<id>]` shows you each field now and proposed and applies it only after your yes, on crissp approve's route (your
+  Approve in the agent's own question, a terminal, or a trusted platform's signature). Without an id, every waiting
+  amendment is in one question. The old fields stay in the PBI's History, with why and your yes. Only what you saw is
+  applied: a proposal written while the question was open makes it ask again. While an amendment waits, the PBI does
+  not move to review.
 - **No rushing, in the standard (D-12).** Three new rules for every agent, Claude and Mistral Vibe alike:
   AI-SDLC-016 (the design is written into the backlog item before the code), AI-SDLC-017 (a failing limit or lint
   is a design signal, never reshape code just to get past it) and AI-SDLC-018 (no deadline shortens the design, the

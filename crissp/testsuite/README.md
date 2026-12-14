@@ -205,6 +205,17 @@ approve could not have written: a field missing, a hash that is not the test's c
 the three without a trusted platform's signature of that very content. A hand-written entry with the right hash and
 one of the three routes still passes, as a gate's does: the review of the pull request is the backstop.
 
+## Amending a PBI (lib/backlog_amend.py, lib/approve_amendment.py)
+
+An approved PBI changes only with the product owner's yes (E11-F11-07, TEST-ROLE-003). The crissp tool's `amend`
+proposes: the new fields (title, what, done when, tests, standards, size) and why, written as a quote below the PBI,
+so its own text stays as it is and no backlog reader takes the proposal for its fields. `crissp approve amendment
+[<id>]` shows each field now and proposed, and why, and applies the proposal only after the yes on crissp approve's
+route (above); without an id, every waiting amendment is in one question and one yes. Applied, the old fields go into
+a History line with the why and who said yes on which route. What is written is what was shown: the epic files are
+read once, and a file that changed after the question (a late proposal) is refused with "ask again", nothing written.
+While a proposal waits, the PBI does not move to review, through the tool's `item` and the UX suite's writers alike.
+
 ## Setup (setup.sh, lib/setup_plan.py)
 
 Installs only what is missing or out of date, quiet when everything is there: a part's venv (missing, broken, moved or

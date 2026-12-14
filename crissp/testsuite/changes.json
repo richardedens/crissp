@@ -4837,6 +4837,39 @@
     "test_refactor_tests.py::test_the_tests_run_without_gits_environment",
     "test_hook.py::test_the_lint_steps_keep_gits_view_of_the_commit"
    ]
+  },
+  {
+   "id": "E11-F11-07",
+   "title": "A PBI is amended only with the product owner's yes: amend proposes, crissp approve amendment applies",
+   "problem": "An approved PBI's criteria could be changed by any agent with the item tool, so the tests could be made to fit the code and the product owner's approval no longer held (TEST-ROLE-003). Review found two windows: a proposal written while the question was open could be applied unseen, and the UX suite's writers moved a PBI to review past the hold.",
+   "fix": "lib/backlog_amend.py proposes below the PBI and applies purely; lib/approve_amendment.py shows each field now and proposed and writes after the yes on crissp approve's route. One snapshot of the epic files is used from the question to the write, and a file changed since is refused with 'ask again'. The tool's item and the UX writers are held from review while a proposal waits.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/backlog_amend.py",
+     "symbol": "def propose("
+    },
+    {
+     "file": "crissp/testsuite/lib/backlog_amend.py",
+     "symbol": "def write_applied("
+    },
+    {
+     "file": "crissp/testsuite/lib/backlog_amend.py",
+     "symbol": "def held("
+    },
+    {
+     "file": "crissp/testsuite/lib/approve_amendment.py",
+     "symbol": "def approve("
+    }
+   ],
+   "tests": [
+    "test_backlog_amend.py::test_a_proposal_lands_below_the_pbi_and_leaves_its_text_as_it_was",
+    "test_backlog_amend.py::test_applied_puts_the_proposed_fields_in_and_keeps_the_old_in_the_history",
+    "test_approve_amendment.py::test_the_terminal_shows_each_field_now_and_proposed_and_the_yes_applies_it",
+    "test_approve_amendment.py::test_a_forged_signature_changes_nothing",
+    "test_approve_amendment.py::test_a_proposal_written_while_the_question_is_open_is_never_applied",
+    "test_approve_amendment.py::test_a_proposal_written_before_the_signed_answer_is_never_applied",
+    "test_approve_amendment.py::test_a_proposal_written_after_the_waiting_ones_are_read_is_never_applied"
+   ]
   }
  ],
  "gaps": [
