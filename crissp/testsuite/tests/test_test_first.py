@@ -311,7 +311,7 @@ def test_a_new_test_green_on_both_sides_is_named_and_one_red_at_the_base_passes(
     ]
     assert git(repo, "worktree", "list", "--porcelain").count("worktree ") == 1
     assert git(repo, "status", "--porcelain") == ""
-    assert not (repo / "app/frontend/node_modules").is_symlink()
+    assert (repo / "app/frontend/node_modules").is_dir() and not (repo / "app/frontend/node_modules").is_symlink()
 
 
 def test_new_parametrized_values_are_new_cases(repo):

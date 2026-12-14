@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import approved_tests
 import gatekeep
 import test_first
+import test_first_judge
+import test_first_run
 
 CANARY = """import os
 import subprocess
@@ -110,6 +112,14 @@ def test_an_approval_of_another_path_or_other_content_does_not_excuse_a_changed_
     assert _expectations_changed(root, {"path": mine, "sha256": approved_tests.digest(NEW)}) == []  # its own: excused
 
 
+def _recorded(asked: list) -> test_first_run.Runners:
+    """Runners that only write down what they were asked to run or collect."""
+    return test_first_run.Runners(
+        pytest=lambda folder, runner, nodes: asked.append(("pytest", nodes)) or {},
+        collect=lambda folder, runner, nodes: asked.append(("collect", nodes)) or set(),
+    )
+
+
 def test_a_file_laid_into_the_base_worktree_through_a_symlink_out_of_it_is_refused(tmp_path):
     """covers: E11-F11-02/AC-12 (the base holds a symlinked folder whose target is outside the worktree)"""
     root, outside = tmp_path / "project", tmp_path / "outside"
@@ -121,9 +131,11 @@ def test_a_file_laid_into_the_base_worktree_through_a_symlink_out_of_it_is_refus
     (root / "app/backend/tests/link").unlink()
     files(root, {"app/backend/tests/link/test_new.py": "def test_new():\n    assert 1\n"})
     commit(root)
-    said = test_first.red_first(root, base)
+    asked = []
+    said = test_first.red_first(root, base, _recorded(asked))
     assert list(outside.iterdir()) == [], "a file was written outside the base's worktree"
-    assert any("app/backend/tests/link/test_new.py" in line for line in said), said
+    assert test_first_judge.Lines(base).outside("app/backend/tests/link/test_new.py") in said, said
+    assert asked == [], "the cases of a file that could not be laid in were run"
 
 
 def test_a_test_file_laid_over_a_symlink_out_of_the_base_worktree_is_refused(tmp_path):
@@ -137,6 +149,8 @@ def test_a_test_file_laid_over_a_symlink_out_of_the_base_worktree_is_refused(tmp
     (root / "app/backend/tests/test_new.py").unlink()
     files(root, {"app/backend/tests/test_new.py": "def test_new():\n    assert 1\n"})
     commit(root)
-    said = test_first.red_first(root, base)
+    asked = []
+    said = test_first.red_first(root, base, _recorded(asked))
     assert list(outside.iterdir()) == [], "a file was written outside the base's worktree"
-    assert any("app/backend/tests/test_new.py" in line for line in said), said
+    assert said == [test_first_judge.Lines(base).outside("app/backend/tests/test_new.py")], said
+    assert asked == [], "the cases of a file that could not be laid in were run"
