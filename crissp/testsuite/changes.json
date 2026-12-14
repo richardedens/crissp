@@ -4912,6 +4912,33 @@
     "test_guards_routes.py::test_crissp_approve_and_prose_about_approving_still_pass",
     "test_guards_routes.py::test_guards_py_does_not_grow"
    ]
+  },
+  {
+   "id": "E11-F1-07",
+   "title": "Test files are held to the 400-line file limit too (D-23, D-24)",
+   "problem": "quality.py left every test file out, so a test file could grow without limit: crissp's own test_crissp_tool.py had 991 code lines and eleven test files were over 400.",
+   "fix": "lib/quality_files.py selects the files: test files are measured for their length only (complexity and duplication still leave them out), by the test globs alone (suites.json's exclude does not keep them out, D-24), never vendored code. The quality baseline's limits record names test_file_lines, so the first run after the upgrade takes in today's long test files as they are, once; the commit guard refuses dropping or raising that record and a long test file added by hand. A new test file over 400, or one that grows past its baseline, is red.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/quality_files.py",
+     "symbol": "def test_files("
+    },
+    {
+     "file": "crissp/testsuite/lib/quality_clean.py",
+     "symbol": "def _tests_taken("
+    },
+    {
+     "file": "crissp/testsuite/lib/baseline_moves.py",
+     "symbol": "def _untested("
+    }
+   ],
+   "tests": [
+    "test_quality_test_files.py::test_a_new_test_file_over_the_limit_is_red_and_named_too_long",
+    "test_quality_test_files.py::test_the_first_run_takes_in_todays_long_test_files_as_they_are",
+    "test_quality_test_files.py::test_the_guard_refuses_a_record_that_drops_or_raises_the_test_files",
+    "test_quality_test_files.py::test_a_test_file_under_an_excluded_glob_still_counts_and_is_taken_in",
+    "test_quality_test_files.py::test_complexity_and_duplication_still_leave_test_files_out"
+   ]
   }
  ],
  "gaps": [

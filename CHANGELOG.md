@@ -4,6 +4,11 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
+- **Test files are held to 400 lines too (E11-F1-07, D-23, D-24).** A test file nobody can read is as hard to keep
+  as code. The quality step now measures every test file's length (not its complexity or duplication), also under
+  folders `suites.json`'s `exclude` names. Your first run after the upgrade takes in today's long test files as they
+  are, so nothing turns red; from then on they only shrink, and a new test file over 400 lines, or one that grows, is
+  red. The Complexity page shows long test files beside the code.
 - **The agents' guard knows every way to approve (E12-F2-10).** An agent's own run of `crissp approve`'s modules is
   refused by the shape of their name (`approve_<route>`), so `approve_amendment` and a route added later are held
   too, not only the ones listed by name. Your own `crissp approve` and text that only talks about approving pass as
