@@ -303,17 +303,30 @@ def _tests(changes) -> list[tuple[str, bytes]]:
     return [(rel, new) for rel, _, new in changes if new is not None and cases.side(rel)]
 
 
+def _laid_in(runs: Runs, groups: dict[str, Group], laid: list[tuple[str, bytes]], runners: Runners) -> None:
+    """The base's worktree made ready: the cases there were collected first, then the new files of the tests laid in
+    (never one that resolves outside it)."""
+    for group in groups.values():
+        _collected(runs, group, runners)
+    trees.lay(runs.tree, laid)
+
+
+def _ran(runs: Runs, groups: dict[str, Group], frontend: list[cases.Added], runners: Runners) -> list[str]:
+    """The lines of the runs at HEAD and at the base: each pytest folder's, then each vitest or jest case's."""
+    out = [line for group in groups.values() for line in _python(runs, group, runners)]
+    return out + [line for a in frontend for line in _frontend(runs, a, runners)]
+
+
 def _proven(runs: Runs, changes, added: list[cases.Added], runners: Runners) -> list[str]:
+    """Rule 1 over the new cases: a test file that would lead out of the base's worktree is named and not run; the
+    others are run at HEAD and at the base."""
     laid = _tests(changes)
     refused = trees.outside(runs.tree, [rel for rel, _ in laid])
-    added = [a for a in added if a.rel not in refused]
-    groups, out = _groups(runs, [a for a in added if a.rel.endswith(".py")])
-    for group in groups.values():
-        _collected(runs, group, runners)  # the cases there were, before the new files of the tests are laid in
-    trees.lay(runs.tree, laid)
-    out += [runs.lines.outside(rel) for rel in sorted(refused)]
-    out += [line for group in groups.values() for line in _python(runs, group, runners)]
-    return out + [line for a in added if not a.rel.endswith(".py") for line in _frontend(runs, a, runners)]
+    kept = [a for a in added if a.rel not in refused]
+    groups, out = _groups(runs, [a for a in kept if a.rel.endswith(".py")])
+    _laid_in(runs, groups, laid, runners)
+    frontend = [a for a in kept if not a.rel.endswith(".py")]
+    return out + [runs.lines.outside(rel) for rel in sorted(refused)] + _ran(runs, groups, frontend, runners)
 
 
 def red_first(root: Path, base: str, runners: Runners = REAL) -> list[str]:
