@@ -808,8 +808,8 @@ Done when  AC-1: a new test that fails at base and at HEAD because a dependency 
            python (the step's PY or setup.venvs), never sys.executable and never uv run; without a venv the test is
            'could not be run', naming setup.venvs. AC-5: vitest and jest run through node_modules/.bin/<runner>, never
            npx; without it the test is 'could not be run: npm ci in <dir>'. AC-6: the hook refuses changed code that no
-           test reaches, and check refuses the AC-1 and AC-3 cases; each refusal is in the refusal format and names AI-
-           SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the outcome, a run error included, `git
+           test reaches, and check refuses the AC-1 and AC-3 cases; each refusal is in the refusal format and names
+           AI-SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the outcome, a run error included, `git
            worktree list` and `git status --porcelain` are unchanged. AC-9: hook and check run one table: a stand-in
            rule refuses in both; gatekeep is skipped in crissp's own checkout, and every other rule holds there. AC-10:
            with GIT_DIR and GIT_INDEX_FILE set as the commit hook sets them, structural and red_first leave that
@@ -821,7 +821,11 @@ Done when  AC-1: a new test that fails at base and at HEAD because a dependency 
            leaves alone still reaches what it reaches. AC-14: the touch rule counts fewer parameters as simpler, as it
            counts lower complexity, cognitive complexity and fewer lines, and its refusal says each score as it is now.
            AC-15: crissp's own check finds a runner for its own tests (its suites.json names the tools step's venv), so
-           a new crissp test is judged red first, never 'could not be run' for want of a runner.
+           a new crissp test is judged red first, never 'could not be run' for want of a runner. AC-16: check judges
+           tests apart from the code per commit since the last green one: a test changed in a commit of its own, with
+           none of the code it reaches, is apart and passes, even when a later commit of the range changes that code; a
+           test changed in the same commit as the code it reaches is still refused, in the refusal format; the hook,
+           which judges one commit, is unchanged.
 Tests      test_test_first_parts.py (runner_for per folder, the runners), test_test_first.py (verdict, red_first in
            temporary worktrees, the repository left as it was), test_commit_rules.py (the table, engine_too, the refusal
            format), test_hook.py and test_check.py (one table, --plan runs no test). Written by a test agent first, each
@@ -829,7 +833,9 @@ Tests      test_test_first_parts.py (runner_for per folder, the runners), test_t
            (seen red first), the approval of another path and of other content, an overlay through a symlinked folder.
            For AC-13: a fixture test that loads its module by spec_from_file_location reaches it (seen red first). For
            AC-14: a function taken from five parameters to one typed object passes touch, and the refusal message shows
-           today's scores. For AC-15: crissp's suites.json gives runner_for a runner for crissp/testsuite/tests.
+           today's scores. For AC-15: crissp's suites.json gives runner_for a runner for crissp/testsuite/tests. AC-16:
+           a real git range test (test agent, seen red first): a test commit then a code commit passes; one commit with
+           both is refused; the hook's single-commit view is pinned.
 Standards  AI-SDLC-014, TEST-ROLE-001, TEST-ROLE-002, TEST-TRACE-001, QA-FLOW-*
 Depends    E11-F10-13, E11-F11-01
 History    2026-12-14 amended. What was: Design: a new test counts as red first only when it is green at HEAD and red at
@@ -901,46 +907,38 @@ History    2026-12-14 amended. Done when was: AC-1: a new test that fails at bas
            to check.py reads as untested. touch counts fewer parameters as no simplification (F-237), so bundling five
            parameters into one typed object is refused. And crissp's own suites.json names no venv, so red_first would
            say 'could not be run' for every new test of crissp itself.. Yes: akimosoft (terminal)
-
-> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F11-02
-> Why        F-241: crissp's own check refused four tests the test agent had changed in a commit of their own (6e597f5),
->            because rule 3 judges the whole range since green as one change; its own answer says a test changed in a
->            commit of its own is apart, and there is no route to approve a changed test file. The product owner chose
->            to judge per commit (2026-12-14).
-> Done when  AC-1: a new test that fails at base and at HEAD because a dependency is missing is named `could not be run
->            at HEAD: <why>`, and the check is red. AC-2: a new test green at HEAD and red at base passes, with no line.
->            AC-3: a new test green at both is named 'was never red'. AC-4: pytest runs on the test folder's own venv
->            python (the step's PY or setup.venvs), never sys.executable and never uv run; without a venv the test is
->            'could not be run', naming setup.venvs. AC-5: vitest and jest run through node_modules/.bin/<runner>, never
->            npx; without it the test is 'could not be run: npm ci in <dir>'. AC-6: the hook refuses changed code that
->            no test reaches, and check refuses the AC-1 and AC-3 cases; each refusal is in the refusal format and names
->            AI-SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the outcome, a run error included, `git
->            worktree list` and `git status --porcelain` are unchanged. AC-9: hook and check run one table: a stand-in
->            rule refuses in both; gatekeep is skipped in crissp's own checkout, and every other rule holds there.
->            AC-10: with GIT_DIR and GIT_INDEX_FILE set as the commit hook sets them, structural and red_first leave
->            that repository's index, config and HEAD byte-identical, and a staged file stays staged. AC-11: an approval
->            of another path, or of other content (another sha256), does not excuse a changed test's expectations.
->            AC-12: a file laid into the base worktree whose path resolves outside it is refused and nothing is written
->            there. AC-13: a module a test loads by a literal path (importlib's spec_from_file_location or
->            runpy.run_path with a literal file name) is reached by that test, as an import is; a test that existed
->            before and that the change leaves alone still reaches what it reaches. AC-14: the touch rule counts fewer
->            parameters as simpler, as it counts lower complexity, cognitive complexity and fewer lines, and its refusal
->            says each score as it is now. AC-15: crissp's own check finds a runner for its own tests (its suites.json
->            names the tools step's venv), so a new crissp test is judged red first, never 'could not be run' for want
->            of a runner. AC-16: check judges tests apart from the code per commit since the last green one: a test
->            changed in a commit of its own, with none of the code it reaches, is apart and passes, even when a later
->            commit of the range changes that code; a test changed in the same commit as the code it reaches is still
->            refused, in the refusal format; the hook, which judges one commit, is unchanged.
-> Tests      test_test_first_parts.py (runner_for per folder, the runners), test_test_first.py (verdict, red_first in
->            temporary worktrees, the repository left as it was), test_commit_rules.py (the table, engine_too, the
->            refusal format), test_hook.py and test_check.py (one table, --plan runs no test). Written by a test agent
->            first, each seen red. test_test_first_parts.py also: a canary repository under the hook's GIT_DIR and
->            GIT_INDEX_FILE (seen red first), the approval of another path and of other content, an overlay through a
->            symlinked folder. For AC-13: a fixture test that loads its module by spec_from_file_location reaches it
->            (seen red first). For AC-14: a function taken from five parameters to one typed object passes touch, and
->            the refusal message shows today's scores. For AC-15: crissp's suites.json gives runner_for a runner for
->            crissp/testsuite/tests. AC-16: a real git range test (test agent, seen red first): a test commit then a
->            code commit passes; one commit with both is refused; the hook's single-commit view is pinned.
+History    2026-12-14 amended. Done when was: AC-1: a new test that fails at base and at HEAD because a dependency is
+           missing is named `could not be run at HEAD: <why>`, and the check is red. AC-2: a new test green at HEAD and
+           red at base passes, with no line. AC-3: a new test green at both is named 'was never red'. AC-4: pytest runs
+           on the test folder's own venv python (the step's PY or setup.venvs), never sys.executable and never uv run;
+           without a venv the test is 'could not be run', naming setup.venvs. AC-5: vitest and jest run through
+           node_modules/.bin/<runner>, never npx; without it the test is 'could not be run: npm ci in <dir>'. AC-6: the
+           hook refuses changed code that no test reaches, and check refuses the AC-1 and AC-3 cases; each refusal is in
+           the refusal format and names AI- SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the
+           outcome, a run error included, `git worktree list` and `git status --porcelain` are unchanged. AC-9: hook and
+           check run one table: a stand-in rule refuses in both; gatekeep is skipped in crissp's own checkout, and every
+           other rule holds there. AC-10: with GIT_DIR and GIT_INDEX_FILE set as the commit hook sets them, structural
+           and red_first leave that repository's index, config and HEAD byte-identical, and a staged file stays staged.
+           AC-11: an approval of another path, or of other content (another sha256), does not excuse a changed test's
+           expectations. AC-12: a file laid into the base worktree whose path resolves outside it is refused and nothing
+           is written there. AC-13: a module a test loads by a literal path (importlib's spec_from_file_location or
+           runpy.run_path with a literal file name) is reached by that test, as an import is; a test that existed before
+           and that the change leaves alone still reaches what it reaches. AC-14: the touch rule counts fewer parameters
+           as simpler, as it counts lower complexity, cognitive complexity and fewer lines, and its refusal says each
+           score as it is now. AC-15: crissp's own check finds a runner for its own tests (its suites.json names the
+           tools step's venv), so a new crissp test is judged red first, never 'could not be run' for want of a runner.;
+           Tests was: test_test_first_parts.py (runner_for per folder, the runners), test_test_first.py (verdict,
+           red_first in temporary worktrees, the repository left as it was), test_commit_rules.py (the table,
+           engine_too, the refusal format), test_hook.py and test_check.py (one table, --plan runs no test). Written by
+           a test agent first, each seen red. test_test_first_parts.py also: a canary repository under the hook's
+           GIT_DIR and GIT_INDEX_FILE (seen red first), the approval of another path and of other content, an overlay
+           through a symlinked folder. For AC-13: a fixture test that loads its module by spec_from_file_location
+           reaches it (seen red first). For AC-14: a function taken from five parameters to one typed object passes
+           touch, and the refusal message shows today's scores. For AC-15: crissp's suites.json gives runner_for a
+           runner for crissp/testsuite/tests.. Why: F-241: crissp's own check refused four tests the test agent had
+           changed in a commit of their own (6e597f5), because rule 3 judges the whole range since green as one change;
+           its own answer says a test changed in a commit of its own is apart, and there is no route to approve a
+           changed test file. The product owner chose to judge per commit (2026-12-14).. Yes: akimosoft (terminal)
 
 ### E11-F11-03 · The design is in the item before the code, and matches what is built (AI-SDLC-016) [todo] [L]
 Why        "Design before code" is prose today. An agent can write the code first and a design afterwards, or none at
