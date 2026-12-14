@@ -4870,6 +4870,29 @@
     "test_approve_amendment.py::test_a_proposal_written_before_the_signed_answer_is_never_applied",
     "test_approve_amendment.py::test_a_proposal_written_after_the_waiting_ones_are_read_is_never_applied"
    ]
+  },
+  {
+   "id": "E11-F12-06",
+   "title": "crissp approve's routes get a module of their own, so a new route never grows gatekeep",
+   "problem": "gatekeep.py held the route table of crissp approve (test, amendment) and was at exactly its 400-line limit (F-226): the next route (crissp approve design, D-20) could only be added by squeezing it onto an existing line, the dodge AI-SDLC-017 forbids.",
+   "fix": "lib/approve_routes.py owns ROUTES and dispatch(argv, root), which returns the route's exit code or None; gatekeep.main calls it first and keeps only the gate's own approval. gatekeep names no route any more (400 to 399 code lines); approve_routes' docstring names each route with its usage. The commands behave as before.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/approve_routes.py",
+     "symbol": "def dispatch("
+    },
+    {
+     "file": "crissp/testsuite/lib/gatekeep.py",
+     "symbol": "def main("
+    }
+   ],
+   "tests": [
+    "test_approve_routes.py::test_a_new_route_is_one_row_and_crissp_approve_reaches_it",
+    "test_approve_routes.py::test_dispatch_says_none_when_argv_names_no_route",
+    "test_gatekeep.py::test_gatekeep_keeps_no_route_table_and_no_routes_import",
+    "test_gatekeep.py::test_gatekeep_ends_below_its_file_limit_by_qualitys_own_count",
+    "test_gatekeep.py::test_crissp_approve_amendment_keeps_its_output_and_return_codes"
+   ]
   }
  ],
  "gaps": [
