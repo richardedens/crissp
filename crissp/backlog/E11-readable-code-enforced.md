@@ -428,7 +428,7 @@ Tests      test_refactor_tools.py (registry, the server offering it, a stand-in 
 Standards  QA-FLOW-002, QA-SIM-001, AI-SDLC-001
 Depends    —
 
-### E11-F10-02 · score: one function's or component's numbers now and at HEAD, in a second [doing] [S]
+### E11-F10-02 · score: one function's or component's numbers now and at HEAD, in a second [review] [S]
 Why        An agent hears a function is too complex only at commit, then guesses. A score it can ask for after every
            edit makes the refactor a tight loop.
 What       score(file, function?) answers for one function or component (or every one in the file, worst first):
@@ -475,7 +475,7 @@ Tests      test_refactor_uses.py (a stand-in answer); frontend-lint/refactor/tes
 Standards  FE-CMP-002, FE-CMP-003, QA-SIM-001
 Depends    E11-F10-01
 
-### E11-F10-05 · pin: a characterization test for untested code, from how it is really used [doing] [M]
+### E11-F10-05 · pin: a characterization test for untested code, from how it is really used [review] [M]
 Why        On untested code, writing the pinning test is the slowest step of a refactor, and the one agents skip.
 What       pin(file, name) proposes a test that holds what the code does now, without writing it: for a React component,
            a Testing Library test that renders it with the props its real callers pass (uses), queries by role, label
@@ -527,7 +527,7 @@ Tests      test_refactor_move.py (stand-in edits; the write guard); frontend-lin
 Standards  FE-CMP-004, QA-SIM-001, SEC-INT-001
 Depends    E11-F10-01
 
-### E11-F10-08 · check_refactor: one step proven in seconds, the tests that cover it and the limits [doing] [S]
+### E11-F10-08 · check_refactor: one step proven in seconds, the tests that cover it and the limits [review] [S]
 Why        A full run per refactor step is too slow, so agents batch steps and lose track of which one broke what.
 What       check_refactor(files) runs, for the files changed in the working tree (or those named): the frontend's tests
            that cover them (covered), the kit's lint on those files, and their score against HEAD (score); it says what
@@ -644,3 +644,30 @@ Tests      test_test_first.py: fixture git repositories with a Python package an
            stand-ins for the test runners plus one real pytest run.
 Standards  TEST-BEH-002, TEST-GATE-001, TEST-ROLE-002, QA-FLOW-002, AI-SDLC-011
 Depends    E11-F10-03, E12-F2-06
+
+### E11-F10-14 · The refactor tools on the website, with proof: a real run on a demo app, its transcript and screenshots made by a script [todo] [M]
+Why        The product owner wants proper documentation on the crissp GitHub Pages, with screenshots that show the tools
+           working, and proof. A screenshot made by hand proves nothing; a script that runs the real tools on a real
+           app, and a test that holds the page to that run, does.
+What       A small demo app in the repository (site/demo/refactor/: a React screen with a knot component, untested, and
+           a Python service with a knot function once E11-F10-10 is there). site/refactor_proof.py drives the real
+           crissp MCP server over stdio, as an agent does, through the whole loop on the demo: explain, covered, pin
+           (the test written and run green), score, uses, split, extract, check_refactor, and the score before and
+           after. It records every request and answer, with crissp's version and commit, in
+           docs/refactor/transcript.json; renders it as transcript pages in crissp's look; and screenshots them, the
+           demo screen before and after (the same pixels: the behaviour did not change), and the pinned test's green
+           run, with the uxsuite's browser, into docs/images/refactor-*.png. site/refactor.html (linked from index.html,
+           built by site/build.sh) shows the loop step by step from those files, and says plainly what each tool does
+           and does not do yet. A test holds the page to the transcript (every tool named, the numbers shown are the
+           transcript's) and the transcript to this crissp (its version; rerun when a refactor tool changes).
+Done when  AC-1: site/refactor.html shows the whole loop on the demo app with the transcript's real requests and
+           answers, and the before and after screenshots. AC-2: every screenshot and transcript is made by
+           site/refactor_proof.py from a real run, never by hand; the transcript names crissp's version and commit.
+           AC-3: the before and after screenshots of the demo screen are the same, and the pinned test ran green before
+           and after. AC-4: a test fails when the page names a number or a tool the transcript does not have, or when
+           the transcript is older than a refactor tool's change. AC-5: the page says what each tool does not do yet
+           (Python before E11-F10-10, the limits the tools name themselves).
+Tests      test_site.py (or the site's own tests): the page against the transcript, the transcript against the version
+           and the tools; refactor_proof.py's steps with stand-ins; one real run in the lint or site step.
+Standards  AI-SDLC-001, QA-FLOW-002
+Depends    E11-F10-02 to E11-F10-09, E11-F10-11, E11-F10-12, E11-F10-13
