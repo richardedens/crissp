@@ -728,7 +728,7 @@ Why        An agent under pressure cuts the design, skips the red test or reshap
            -017, -018 and -014 are held at the points every agent must pass: the git hook, crissp check and the crissp
            tools. An agent-specific hook is never the only guard. Every refusal names the rule and the next step.
 
-### E11-F11-01 · The refactor tools' tests run without git's environment, so a commit cannot corrupt the repository (F-217, F-223) [review] [S]
+### E11-F11-01 · The refactor tools' tests run without git's environment, so a commit cannot corrupt the repository (F-217, F-223) [done] [S]
 Why        A git hook sets GIT_DIR and GIT_INDEX_FILE. A test that runs git inside the hook writes into the real
            repository: twice on 2026-12-14 (every file recorded as deleted, then core.bare=true). Only one test helper
            strips them today.
@@ -773,7 +773,10 @@ What       Design. test_first_run.py: runner_for(root, rel, setup, steps) -> Run
            <what to do>.` (where is path::name, a test id or a PBI id). hook.run runs the guards, then
            commit_rules.staged, collecting every refusal and saying them together. check.say_loosened calls
            commit_rules.since; check.verify calls red_first on the run path only, never --plan, never the hook. The new
-           rules hold crissp's own checkout too; only gatekeep is skipped there.
+           rules hold crissp's own checkout too; only gatekeep is skipped there. test_first_tree.git() and
+           test_first_run's child runs drop every GIT_ variable (as lint/refactor_tests.py's without_git does), so a
+           worktree made under the hook never touches the hook's index or repository; the overlay into a base worktree
+           refuses a path that resolves outside it.
 Done when  AC-1: a new test that fails at base and at HEAD because a dependency is missing is named `could not be run at
            HEAD: <why>`, and the check is red. AC-2: a new test green at HEAD and red at base passes, with no line.
            AC-3: a new test green at both is named 'was never red'. AC-4: pytest runs on the test folder's own venv
@@ -783,11 +786,16 @@ Done when  AC-1: a new test that fails at base and at HEAD because a dependency 
            test reaches, and check refuses the AC-1 and AC-3 cases; each refusal is in the refusal format and names AI-
            SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the outcome, a run error included, `git
            worktree list` and `git status --porcelain` are unchanged. AC-9: hook and check run one table: a stand-in
-           rule refuses in both; gatekeep is skipped in crissp's own checkout, and every other rule holds there.
+           rule refuses in both; gatekeep is skipped in crissp's own checkout, and every other rule holds there. AC-10:
+           with GIT_DIR and GIT_INDEX_FILE set as the commit hook sets them, structural and red_first leave that
+           repository's index, config and HEAD byte-identical, and a staged file stays staged. AC-11: an approval of
+           another path, or of other content (another sha256), does not excuse a changed test's expectations. AC-12: a
+           file laid into the base worktree whose path resolves outside it is refused and nothing is written there.
 Tests      test_test_first_parts.py (runner_for per folder, the runners), test_test_first.py (verdict, red_first in
            temporary worktrees, the repository left as it was), test_commit_rules.py (the table, engine_too, the refusal
            format), test_hook.py and test_check.py (one table, --plan runs no test). Written by a test agent first, each
-           seen red.
+           seen red. test_test_first_parts.py also: a canary repository under the hook's GIT_DIR and GIT_INDEX_FILE
+           (seen red first), the approval of another path and of other content, an overlay through a symlinked folder.
 Standards  AI-SDLC-014, TEST-ROLE-001, TEST-ROLE-002, TEST-TRACE-001, QA-FLOW-*
 Depends    E11-F10-13, E11-F11-01
 History    2026-12-14 amended. What was: Design: a new test counts as red first only when it is green at HEAD and red at
@@ -804,48 +812,36 @@ History    2026-12-14 amended. What was: Design: a new test counts as red first 
            check wiring with stand-in runners, one real pytest run.. Why: The lead architect's reconciled design (D-16,
            2026-12-14): this PBI also creates the one rule table that the hook and crissp check both read, and the one
            refusal format; it fixes E11-F10-13's red-first false pass (030cdb4).. Yes: akimosoft (terminal)
-
-> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F11-02
-> Why        The independent review of E11-F10-13's modules (F-228) found what this PBI has to fix before it wires them
->            into the hook: git's environment reaches their worktrees and test runs (staged files lost under the hook),
->            and nothing tests that an approval is bound to its path and content.
-> What       Design. test_first_run.py: runner_for(root, rel, setup, steps) -> Runner(kind, argv) or why not, per test
->            folder (the step's PY, else that folder's setup.venvs .venv/bin/python, else node_modules/.bin/<runner> in
->            the package or a folder above; never sys.executable, uv run or npx); run_pytest and collect_pytest through
->            the Runner's python, run_vitest and run_jest through node_modules/.bin. test_first.py: verdict(at_head,
->            at_base) -> proven, 'was never red' or 'could not be run' (into test_first_judge.py if test_first.py would
->            pass 400 lines); red_first(root, base, runners) runs HEAD and base each in its own temporary worktree.
->            lib/commit_rules.py: Rule(name, check, engine_too, kind), Verdict(refused, notes), the STAGED table
->            (gatekeep with engine_too False, touch, test_first.structural), staged(root) for the hook, since(root,
->            base) for check, and refusal(rule, where, wrong, todo), which writes every refusal as `<RULE-ID>: <where>:
->            <what is wrong>. <what to do>.` (where is path::name, a test id or a PBI id). hook.run runs the guards,
->            then commit_rules.staged, collecting every refusal and saying them together. check.say_loosened calls
->            commit_rules.since; check.verify calls red_first on the run path only, never --plan, never the hook. The
->            new rules hold crissp's own checkout too; only gatekeep is skipped there. test_first_tree.git() and
->            test_first_run's child runs drop every GIT_ variable (as lint/refactor_tests.py's without_git does), so a
->            worktree made under the hook never touches the hook's index or repository; the overlay into a base worktree
->            refuses a path that resolves outside it.
-> Done when  AC-1: a new test that fails at base and at HEAD because a dependency is missing is named `could not be run
->            at HEAD: <why>`, and the check is red. AC-2: a new test green at HEAD and red at base passes, with no line.
->            AC-3: a new test green at both is named 'was never red'. AC-4: pytest runs on the test folder's own venv
->            python (the step's PY or setup.venvs), never sys.executable and never uv run; without a venv the test is
->            'could not be run', naming setup.venvs. AC-5: vitest and jest run through node_modules/.bin/<runner>, never
->            npx; without it the test is 'could not be run: npm ci in <dir>'. AC-6: the hook refuses changed code that
->            no test reaches, and check refuses the AC-1 and AC-3 cases; each refusal is in the refusal format and names
->            AI- SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the outcome, a run error included,
->            `git worktree list` and `git status --porcelain` are unchanged. AC-9: hook and check run one table: a
->            stand-in rule refuses in both; gatekeep is skipped in crissp's own checkout, and every other rule holds
->            there. AC-10: with GIT_DIR and GIT_INDEX_FILE set as the commit hook sets them, structural and red_first
->            leave that repository's index, config and HEAD byte-identical, and a staged file stays staged. AC-11: an
->            approval of another path, or of other content (another sha256), does not excuse a changed test's
->            expectations. AC-12: a file laid into the base worktree whose path resolves outside it is refused and
->            nothing is written there.
-> Tests      test_test_first_parts.py (runner_for per folder, the runners), test_test_first.py (verdict, red_first in
->            temporary worktrees, the repository left as it was), test_commit_rules.py (the table, engine_too, the
->            refusal format), test_hook.py and test_check.py (one table, --plan runs no test). Written by a test agent
->            first, each seen red. test_test_first_parts.py also: a canary repository under the hook's GIT_DIR and
->            GIT_INDEX_FILE (seen red first), the approval of another path and of other content, an overlay through a
->            symlinked folder.
+History    2026-12-14 amended. What was: Design. test_first_run.py: runner_for(root, rel, setup, steps) -> Runner(kind,
+           argv) or why not, per test folder (the step's PY, else that folder's setup.venvs .venv/bin/python, else
+           node_modules/.bin/<runner> in the package or a folder above; never sys.executable, uv run or npx); run_pytest
+           and collect_pytest through the Runner's python, run_vitest and run_jest through node_modules/.bin.
+           test_first.py: verdict(at_head, at_base) -> proven, 'was never red' or 'could not be run' (into
+           test_first_judge.py if test_first.py would pass 400 lines); red_first(root, base, runners) runs HEAD and base
+           each in its own temporary worktree. lib/commit_rules.py: Rule(name, check, engine_too, kind),
+           Verdict(refused, notes), the STAGED table (gatekeep with engine_too False, touch, test_first.structural),
+           staged(root) for the hook, since(root, base) for check, and refusal(rule, where, wrong, todo), which writes
+           every refusal as `<RULE-ID>: <where>: <what is wrong>. <what to do>.` (where is path::name, a test id or a
+           PBI id). hook.run runs the guards, then commit_rules.staged, collecting every refusal and saying them
+           together. check.say_loosened calls commit_rules.since; check.verify calls red_first on the run path only,
+           never --plan, never the hook. The new rules hold crissp's own checkout too; only gatekeep is skipped there.;
+           Done when was: AC-1: a new test that fails at base and at HEAD because a dependency is missing is named
+           `could not be run at HEAD: <why>`, and the check is red. AC-2: a new test green at HEAD and red at base
+           passes, with no line. AC-3: a new test green at both is named 'was never red'. AC-4: pytest runs on the test
+           folder's own venv python (the step's PY or setup.venvs), never sys.executable and never uv run; without a
+           venv the test is 'could not be run', naming setup.venvs. AC-5: vitest and jest run through
+           node_modules/.bin/<runner>, never npx; without it the test is 'could not be run: npm ci in <dir>'. AC-6: the
+           hook refuses changed code that no test reaches, and check refuses the AC-1 and AC-3 cases; each refusal is in
+           the refusal format and names AI- SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the
+           outcome, a run error included, `git worktree list` and `git status --porcelain` are unchanged. AC-9: hook and
+           check run one table: a stand-in rule refuses in both; gatekeep is skipped in crissp's own checkout, and every
+           other rule holds there.; Tests was: test_test_first_parts.py (runner_for per folder, the runners),
+           test_test_first.py (verdict, red_first in temporary worktrees, the repository left as it was),
+           test_commit_rules.py (the table, engine_too, the refusal format), test_hook.py and test_check.py (one table,
+           --plan runs no test). Written by a test agent first, each seen red.. Why: The independent review of
+           E11-F10-13's modules (F-228) found what this PBI has to fix before it wires them into the hook: git's
+           environment reaches their worktrees and test runs (staged files lost under the hook), and nothing tests that
+           an approval is bound to its path and content.. Yes: akimosoft (terminal)
 
 ### E11-F11-03 · The design is in the item before the code, and matches what is built (AI-SDLC-016) [todo] [L]
 Why        "Design before code" is prose today. An agent can write the code first and a design afterwards, or none at
@@ -995,7 +991,7 @@ Tests      test_review.py (rounds, the proof check against real test files with 
 Standards  AI-SDLC-014, AI-SDLC-017, AI-SDLC-018, TEST-TRACE-001, SEC-INT-001
 Depends    D-13, D-11, E11-F11-05
 
-### E11-F11-07 · A PBI is amended only with the product owner's yes (amend, crissp approve amendment) [review] [M]
+### E11-F11-07 · A PBI is amended only with the product owner's yes (amend, crissp approve amendment) [done] [M]
 Why        AI-SDLC-016 says to change the design first when the shape changes, and TEST-ROLE-003 says the product owner
            approves the criteria. Today nothing can amend a PBI: the item tool only writes new ones and moves them. So a
            redesign lives in a finding while the PBI keeps describing what was not built (F-223, F-224).
