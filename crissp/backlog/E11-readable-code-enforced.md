@@ -693,6 +693,38 @@ Tests      test_refactor_trace.py: a call of each outcome is traced; the size ca
 Standards  AI-SDLC-001, QA-FLOW-002
 Depends    E11-F10-01
 
+> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F10-15
+> Why        The product owner approved a redesign (F-225): the trace has to show where the refactor tools give wrong or
+>            useless answers and where agents leave the loop, without keeping any answer text or code.
+> Title      Refactor traces: where the refactor tools answer wrong or are left, learned from real use
+> Size       L
+> What       Design: refactor_tools.answer accepts Reply(text, facts), records the facts and passes on the text; a text-
+>            only answer still works, with no facts. lib/refactor_trace.py writes and reads one line per call, bounded,
+>            never breaking a call, with the clock passed in. Facts per tool: score (the numbers, the limits over),
+>            check_refactor (per file against HEAD, tests run and failed, lint findings, a gamed split, done or not),
+>            split (the parts proposed with kind and estimated score, or stays one), the other tools their counts. A new
+>            tool refactor_note: the agent says helped, wrong or partly, and why. lib/refactor_episodes.py (pure) groups
+>            the calls per session and unit into episodes. lib/refactor_report.py (pure) gives the report; --share
+>            replaces every path and name with a stable hash. Command: crissp refactor-report [--share]. No answer text
+>            and no code is kept. For crissp's development (from a trace a developer chooses to share) and for the
+>            project itself.
+> Done when  AC-1: every call through the registry is one line (when, tool, target file and name, session, crissp's
+>            version, ms, outcome answered, refused or failed with the reason), never the answer text or any code. AC-2:
+>            score, check_refactor and split record their facts as designed, the other tools their counts. AC-3:
+>            refactor_note records helped, wrong or partly with a why of at most 300 characters, per target and tool,
+>            offered to Mistral Vibe as to Claude. AC-4: the report groups calls into episodes (score before and after,
+>            check_refactor done or not, the steps, split followed or deviated from, the notes). AC-5: per tool: calls,
+>            refusals by reason, failures, median and slowest time, the notes' verdicts and reasons; per episode: how
+>            many ended under the limits with check_refactor done, and where the others left the loop (no covered or pin
+>            before the change, no check_refactor after). AC-6: --share gives the same report with every path and name
+>            replaced by a stable hash, nothing else changed. AC-7: kept in the project's git-ignored results, at most
+>            5000 lines (the oldest first out); writing it never breaks a call (a full disk, an unwritable folder);
+>            standard library only.
+> Tests      test_refactor_trace.py (the line, the bound, a write that fails), test_refactor_episodes.py and
+>            test_refactor_report.py (pure, on fixture traces, --share included), test_refactor_tools.py (Reply and the
+>            facts per tool, a text-only answer), test_crissp_tool.py and test_vibe.py (refactor_note), the cli test
+>            (crissp refactor-report). Written by a test agent first, each seen red.
+
 ## E11-F11 · No rushing, enforced: the design, red first and no dodges held by code (D-12) [todo]
 Why        An agent under pressure cuts the design, skips the red test or reshapes code just to get past a rule, and
            then reports it done. Prose does not stop that, and Mistral Vibe would do worse than Claude. AI-SDLC-016,
@@ -714,6 +746,23 @@ Tests      test_hook.py: a stand-in step running git init/add under a hook envir
 Standards  AI-SDLC-002, AI-SDLC-004, TEST-ROLE-*
 Depends    F-217
 
+> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F11-01
+> Why        The written design was wrong (F-223): stripping GIT_* from every hook step would let a newly added file
+>            escape the lint, because during `git commit <paths>` the commit's view is only in GIT_INDEX_FILE. The
+>            product owner approved the redesign that was built (7e4dcb0).
+> Title      The refactor tools' tests run without git's environment, so a commit cannot corrupt the repository (F-217,
+>            F-223)
+> What       Design: lint/refactor_tests.py runs `node --test` with without_git(env) -> dict (pure: every GIT_ variable
+>            dropped, everything else kept). Those tests read their own fixtures, never the commit. The hook's lint
+>            steps keep git's environment, because they read the commit's view with git ls-files, and a test pins that.
+> Done when  AC-1: with GIT_DIR and GIT_INDEX_FILE pointing at a real canary repository, a real node test that runs git
+>            init and git add in a temporary folder leaves the canary's config, index and HEAD byte-identical. AC-2:
+>            without_git keeps every variable that does not start with GIT_ and drops every one that does. AC-3: the
+>            hook's lint steps keep git's view of the commit: a file added with `git commit <paths>` is still linted.
+> Tests      test_refactor_tests.py: test_a_test_that_runs_git_under_the_hook_leaves_the_repository_alone (real node and
+>            git, seen red first), test_the_tests_run_without_gits_environment (seen red first); test_hook.py:
+>            test_the_lint_steps_keep_gits_view_of_the_commit (a pin).
+
 ### E11-F11-02 · Red first, proven, with no false pass (AI-SDLC-014; the rest of E11-F10-13) [todo] [M]
 Why        E11-F10-13's red_first counts a new test as red first when it fails at the base. If the runner's Python or
            node lacks the project's dependencies, every new test fails at the base on import and passes the check. A
@@ -734,6 +783,38 @@ Tests      test_test_first.py: the missing-dependency case (seen red first again
 Standards  AI-SDLC-014, TEST-ROLE-001, TEST-ROLE-002, TEST-TRACE-001, QA-FLOW-*
 Depends    E11-F10-13, E11-F11-01
 
+> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F11-02
+> Why        The lead architect's reconciled design (D-16, 2026-12-14): this PBI also creates the one rule table that
+>            the hook and crissp check both read, and the one refusal format; it fixes E11-F10-13's red-first false pass
+>            (030cdb4).
+> What       Design. test_first_run.py: runner_for(root, rel, setup, steps) -> Runner(kind, argv) or why not, per test
+>            folder (the step's PY, else that folder's setup.venvs .venv/bin/python, else node_modules/.bin/<runner> in
+>            the package or a folder above; never sys.executable, uv run or npx); run_pytest and collect_pytest through
+>            the Runner's python, run_vitest and run_jest through node_modules/.bin. test_first.py: verdict(at_head,
+>            at_base) -> proven, 'was never red' or 'could not be run' (into test_first_judge.py if test_first.py would
+>            pass 400 lines); red_first(root, base, runners) runs HEAD and base each in its own temporary worktree.
+>            lib/commit_rules.py: Rule(name, check, engine_too, kind), Verdict(refused, notes), the STAGED table
+>            (gatekeep with engine_too False, touch, test_first.structural), staged(root) for the hook, since(root,
+>            base) for check, and refusal(rule, where, wrong, todo), which writes every refusal as `<RULE-ID>: <where>:
+>            <what is wrong>. <what to do>.` (where is path::name, a test id or a PBI id). hook.run runs the guards,
+>            then commit_rules.staged, collecting every refusal and saying them together. check.say_loosened calls
+>            commit_rules.since; check.verify calls red_first on the run path only, never --plan, never the hook. The
+>            new rules hold crissp's own checkout too; only gatekeep is skipped there.
+> Done when  AC-1: a new test that fails at base and at HEAD because a dependency is missing is named `could not be run
+>            at HEAD: <why>`, and the check is red. AC-2: a new test green at HEAD and red at base passes, with no line.
+>            AC-3: a new test green at both is named 'was never red'. AC-4: pytest runs on the test folder's own venv
+>            python (the step's PY or setup.venvs), never sys.executable and never uv run; without a venv the test is
+>            'could not be run', naming setup.venvs. AC-5: vitest and jest run through node_modules/.bin/<runner>, never
+>            npx; without it the test is 'could not be run: npm ci in <dir>'. AC-6: the hook refuses changed code that
+>            no test reaches, and check refuses the AC-1 and AC-3 cases; each refusal is in the refusal format and names
+>            AI-SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the outcome, a run error included, `git
+>            worktree list` and `git status --porcelain` are unchanged. AC-9: hook and check run one table: a stand-in
+>            rule refuses in both; gatekeep is skipped in crissp's own checkout, and every other rule holds there.
+> Tests      test_test_first_parts.py (runner_for per folder, the runners), test_test_first.py (verdict, red_first in
+>            temporary worktrees, the repository left as it was), test_commit_rules.py (the table, engine_too, the
+>            refusal format), test_hook.py and test_check.py (one table, --plan runs no test). Written by a test agent
+>            first, each seen red.
+
 ### E11-F11-03 · The design is in the item before the code, and matches what is built (AI-SDLC-016) [todo] [L]
 Why        "Design before code" is prose today. An agent can write the code first and a design afterwards, or none at
            all. When the shape changes while building, the design is never updated, so it stops describing the code.
@@ -753,6 +834,47 @@ Tests      test_design.py (the parser, pure); test_hook.py commit-msg cases on a
            test_crissp_tool.py for item; the package test's fresh project.
 Standards  AI-SDLC-016, AI-SDLC-010, AI-SDLC-005, QA-FLOW-*
 Depends    E11-F10-13
+
+> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F11-03
+> Why        The lead architect's reconciled design (D-16, 2026-12-14): one commit-msg hook through the pre-commit
+>            launcher, its rules in lib/commit_msg.py on the shared rule table, the item read from the subject only, the
+>            backlog read from the main working tree, and the Design field's format in crissp/tool beside the PBI
+>            format.
+> What       Design. crissp/tool/pbi_design.py: Unit, render, units(block) -> list[Unit], from_args(list[dict]) ->
+>            list[Unit] or ValueError; each unit starts with `- `path::name`` so the text survives amend's quote; plus
+>            one RENDER row and the design row of AMENDABLE in pbi_format. lib/design.py: missing(units, changed) ->
+>            list[path::name] (the units a commit adds, by test_first_units.changed with new=True, not in the Design);
+>            held: item -> review refused without a Design for a PBI without a Stage. lib/commit_msg.py: parsed(message)
+>            -> Message (git's trailer rule in pure Python: Agent-Role and Agent-Session), named(message) -> the item
+>            from the subject prefix `E<n>-F<m>-<nn>: `, `E<n>-<nn>: ` or `F-<n>: ` only (a PBI: trailer is not read);
+>            backlog_root(root), the main working tree from `git worktree list --porcelain`; the MESSAGE rules
+>            named_item, item_ready and in_design in the refusal format. commit_rules gets MESSAGE, message(root, text,
+>            changes), and a per-commit loop in since, so crissp check catches a commit made with --no-verify. hook.main
+>            takes `commit-msg <file>` under the git-free environment where needed; MERGE_HEAD is not asked.
+>            template/githooks/commit-msg (and its .githooks copy) is a three-line launcher that runs the pre-commit
+>            launcher with `commit-msg <abs path>`; pre-commit passes "$@" on. Placement with no file growing:
+>            repair_git.fix_hook loops over template/githooks/, guards.OWNED holds `.githooks/*` and
+>            `template/githooks/*` on its one line, repair.drifted uses the prefix `.githooks/`, cli.plan_init a one-
+>            line comprehension. backlog_tools.NAMES gets design. stages.py, CRISSP.md and the template's agreement say
+>            the shape is in the PBI's Design (one commit, framework and template).
+> Done when  AC-1: item writes and shows a Design; units() reads back exactly what render() wrote, and so does a round
+>            trip through amend and crissp approve amendment. AC-2: a code commit whose subject names no item, an item
+>            not in doing, or one without a Design is refused; the refusal names AI-SDLC-016 and the next step. AC-3: a
+>            commit that adds a unit not in the Design is refused and names `path::name`; once the Design names it, the
+>            same commit passes. AC-4: moves, renames, changes to existing units only, commits that touch only docs, the
+>            backlog or tests, and merges are not asked about the design. AC-5: item refuses review without a Design.
+>            AC-6: amend can propose a design, and crissp approve amendment applies it, rendered as units. AC-7: the
+>            item is read from the subject prefix only; a PBI: trailer is not read. AC-8: crissp check names a commit
+>            since the last green state that breaks AC-2 or AC-3 (for example one made with --no-verify). AC-9: the
+>            commit-msg hook reads the backlog of the main working tree. AC-10: in a project crissp init brought in, the
+>            commit-msg hook is placed, guarded (an agent's edit and drift are refused) and turned on, and it refuses a
+>            commit made the way Vibe makes them; guards.py, repair.py and cli.py do not grow. AC-11: how an F-xx commit
+>            that adds units is treated follows the product owner's decision on it.
+> Tests      test_pbi_design.py (render and units round trip, through amend too), test_design.py (missing, held),
+>            test_commit_msg.py (parsed, named, backlog_root, the rules), test_commit_rules.py and test_check.py
+>            (MESSAGE, since per commit), test_hook.py (commit-msg, merges), test_repair.py, test_guards.py and
+>            test_cli.py (placement, guard, no file growing), the package test (a fresh project's commit-msg hook),
+>            test_stage and test_template. Written by a test agent first, each seen red.
 
 ### E11-F11-04 · A dodge of a rule is named (AI-SDLC-017)                                [todo] [L]
 Why        The limits only see the shape after a change. A function can drop under a limit because state moved to module
@@ -776,6 +898,33 @@ Tests      test_dodges.py: one planted fixture per pattern, plus the honest coun
            2026-12-14 module-level clock as a regression fixture; the node test for the TypeScript side.
 Standards  AI-SDLC-017, AI-SDLC-011, QA-SIM-*, QA-FLOW-002
 Depends    E11-F10-13
+
+> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F11-04
+> Why        The lead architect's reconciled design (D-16, 2026-12-14): the dodges are judged inside touch.check, beside
+>            the limits and the gaming judge, so lizard runs once and touch.check (cyclomatic 11) gets split; the fold
+>            note is a review note in crissp check, never a refusal; TypeScript is read with the engine's own lexer.
+> What       Design. lib/dodges.py (pure): Pair (one function at base and at HEAD, frozen: rel, name, sources, lines);
+>            py_signature by ast and ts_signature by arch_lexer (standard library, no Node); module_state (a: state
+>            moved to module level) and arg_bag (b: a catch-all argument bag), both tied to the function's own diff, a
+>            test patch is evidence only; flag_folds (d: statements folded where they do not belong), a note that needs
+>            the callers (arch_calls); dodged(Pair) -> list[str] for (a) and (b). touch.check calls a new _judged per
+>            function (one typed object: rel, name, before, now, side, rules): verdict, gamed, dodged, skipped when
+>            approvals_file.approved; touch.check goes from 11 to at most 10. The gaming message names AI-SDLC-017 in
+>            the refusal format. commit_rules gets the REVIEW table with one row for (d), shown by crissp check only.
+>            The fold note is computed, never stored, so E11-F11-05's review can call flag_folds over the item's diff.
+> Done when  AC-1: (a) planted in Python (the 2026-12-14 module clock) and in TypeScript is refused, naming `rel::fn`,
+>            AI-SDLC-017 and 'inject it as a parameter or one typed object'. AC-2: (b) planted (`**kwargs`, `opts:
+>            dict`, TS `opts: any`) is refused. AC-3: a new `part1` or `helper2` is refused, and the message names AI-
+>            SDLC-017. AC-4: the honest shapes are not named: a frozen dataclass or TypedDict, a TS interface, an
+>            injected clock, a split into functions named for what they do, an untouched module seam, a test patching a
+>            constant. AC-5: a function that was never over a limit is not judged by (a), (b) or (d). AC-6: (d) appears
+>            as a note in crissp check's output, and the commit goes through. AC-7: after `crissp approve <file> --why`,
+>            that content passes and the entry is recorded with why, by and at; a later change is judged again. AC-8:
+>            Python that does not parse stops the commit with a message. AC-9: touch.check ends at a complexity of at
+>            most 10, and lizard runs once per commit.
+> Tests      test_dodges.py (pure: each pattern planted in Python and TypeScript, the honest shapes), test_touch.py
+>            (_judged, the approval, the parse error, one lizard run), test_commit_rules.py (the REVIEW row),
+>            test_check.py (the note shown). Written by a test agent first, each seen red.
 
 ### E11-F11-05 · An independent review before review, as a step the tools hold (AI-SDLC-017, -018) [todo] [L]
 Why        Today the independent reviewers caught weak tests that could never fail, and an unproven criterion. But they
@@ -849,6 +998,23 @@ Tests      test_backlog_amend.py (parse, propose, applied: pure, on fixture epic
 Standards  AI-SDLC-016, TEST-ROLE-003, GOV-ROLE-002, SEC-INT-001
 Depends    D-11, D-15, F-223, F-224
 
+> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F11-07
+> Why        Point 4 of the design described a hold in backlog_files.move, but review showed that the machine writers
+>            (ux_verdicts, ux_backlog, rewrite) go past it and past server.py's wrappers (F-227). What was built and
+>            accepted in review round 4 is a hold around the tool's item that every writer reaches.
+> What       Design. (1) lib/backlog_amend.py, pure apart from one write: parse(pbi_text) -> list[Amendment] (the
+>            waiting proposals); propose(root, Proposal) -> str (Proposal: the id, the fields to change: title, what,
+>            done_when, tests, standards, size, and why) writes the proposal below the PBI, leaves its text as it is,
+>            and answers with the command for the product owner; applied(pbi_text, Amendment, Said) -> str puts the new
+>            fields in and keeps the old ones in the PBI's History line, with why, who said yes and how. (2) The crissp
+>            tool `amend` calls propose; it is in Vibe's tool list too. (3) lib/approve_amendment.py: `crissp approve
+>            amendment [<id>]`, like approve_tests: shows each field now and proposed, asks on crissp approve's route
+>            (lib/approval_route.py: the agent's own question, a terminal, a trusted signature), and writes after the
+>            yes from one snapshot of the epic files, refusing with 'ask again' when a file changed since the question.
+>            Without an id, every waiting amendment is in one question (D-11). (4) backlog_amend.held refuses review
+>            while an amendment waits; server.py's item calls it, and crissp.item, which the UX suite's writers call, is
+>            that same held item (F-227). The tests are written first by a test agent from these criteria (D-15).
+
 ## E11-F12 · The workflow: every PBI through Orchestrator, Architect, Tester, Coder, Reviewer and the human approver (D-16) [todo]
 Why        D-15 keeps the roles apart only through the coordinator's care: it writes the briefs and checks every hand-
            off itself. A tired or hurried coordinator, or Mistral Vibe, can skip a stage. Here the stage is in the PBI,
@@ -877,6 +1043,42 @@ Tests      test_workflow.py (next_stages and history, pure, on fixture epic file
 Standards  AI-SDLC-005, AI-SDLC-014, TEST-ROLE-001, TEST-ROLE-002, GOV-ROLE-002
 Depends    D-16, E11-F11-07
 
+> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F12-01
+> Why        The lead architect's reconciled design (D-16, 2026-12-14): this PBI also owns the one chain of holds, which
+>            closes the bypass the UX suite's writers had (F-227), and the History frame every hand-off uses.
+> What       Design. lib/workflow.py (pure): Stage (todo, architect, tester, coder, reviewer, approver), STATUS per
+>            stage, next_stages(stage); stage_of(block) with fallbacks (todo -> todo, doing -> architect, review ->
+>            approver); history(block) -> list[Handoff(from, to, by, why, commit)], amend's entries skipped;
+>            handed_over(block, Handoff, date) sets Stage, the heading's status and one History entry through
+>            pbi_format. The History frame: one field line per entry, `<date> <verb>. <details>. Why: <why>. <Key>:
+>            <value>`, read from the right by known keys (Yes, By, Commit, Round); a hand-off is `2026-12-14 handed
+>            over. architect → tester. Why: … By: … Commit: <sha>`; amend's line stays as built. lib/workflow_tool.py:
+>            the `workflow` tool (read, refusals, one atomic write; a hand-off to approver checks backlog_amend.held)
+>            and held, the status lock: item id+status on a PBI with a Stage is refused, naming workflow.
+>            lib/backlog_tools.py is the one joiner and hold chain, built like refactor_tools: NAMES (workflow_tool,
+>            backlog_amend, later design and F12-03, -05), tools(), handlers(), held(root, args) running every module's
+>            held in order. In server.py amend's three join lines become the joiner's three, checked_item calls
+>            backlog_tools.held, item = checked_item, complexity passes the server module to rewrite; server.py ends at
+>            493. backlog_amend.handlers is deleted, held stays. ux_verdicts hands a PBI with a Stage over through
+>            workflow (accept -> approver, send back -> coder). Both SKILL.md copies list workflow. The six stages
+>            (Discover to Release) stay the stage tool's.
+> Done when  AC-1: workflow answers a PBI's stage, every hand-off in order (from, to, by, why, commit) and the next
+>            stages. AC-2: a hand-off to a stage that does not follow is refused, names the stages that do, and leaves
+>            the file unchanged; reviewer -> architect, tester, coder or approver passes. AC-3: one hand-off writes
+>            exactly one History entry in the frame, sets Stage and sets the heading status (architect to reviewer is
+>            doing, approver is review), all in one write. AC-4: no workflow call moves a PBI to done. AC-5: a PBI
+>            without a Stage reads todo when it is todo, architect when it is doing, and approver when it is in review.
+>            AC-6: item id+status on a PBI with a Stage is refused with 'use workflow', from the tool and from
+>            crissp.item (the UX suite); without a Stage it moves as before; a hand-off to approver is refused while an
+>            amendment waits. AC-7: an unknown, parked or done PBI, an empty why or by, and a commit that does not exist
+>            are each refused with the reason. AC-8: workflow is offered to Mistral Vibe as it is to Claude. AC-9: the
+>            board, stage, brief and dashboard read a PBI with a Stage and History as before. AC-10: the UX verdict
+>            moves a PBI with a Stage through workflow, and server.py does not grow past 493.
+> Tests      test_workflow.py (pure: stages, stage_of, history, handed_over); test_crissp_tool.py (the workflow tool,
+>            the lock, the joiner, crissp.item held); test_backlog_amend.py green; the ux_verdicts tests; test_vibe.py;
+>            the board, stage and brief tests on a fixture with Stage and History. Written by a test agent first, each
+>            seen red.
+
 ### E11-F12-02 · A new PBI is made for the workflow (item creation)                      [todo] [S]
 Why        A PBI written loosely ("works well", one line of criteria, no coder named) cannot be tested from its criteria
            or handed to the right coder. The orchestrator's PBI is the Architect's and the Tester's whole input.
@@ -893,6 +1095,38 @@ Tests      test_workflow.py (criteria, pure); test_crissp_tool.py (item's refusa
            epic still read). Written first by a test agent, each seen red.
 Standards  TEST-ROLE-003, TEST-TRACE-001, AI-SDLC-016
 Depends    D-16
+
+> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F12-02
+> Why        The architects' designs for E11-F11-02, -03, -04, E11-F12-01 and -02 were reconciled into one by the lead
+>            architect (D-16, 2026-12-14), so there are no double decisions: this PBI owns the one PBI format, which the
+>            others use.
+> What       Design. crissp/tool/pbi_format.py (pure, standard library only) is the one PBI format: BODY (Why, What,
+>            Design, Done when, Tests, Standards, Depends, Coder, Stage, History; labels with no colon, padded to 11
+>            columns), INDENT 11, WIDTH 120, the one heading regex (parked included), CODERS, AMENDABLE (title, what,
+>            design, done_when, tests, standards, size, coder; key -> label, description, enum), field_lines(label,
+>            value) through a per-label RENDER table, span, value, with_field, appended, criteria(done_when) ->
+>            list[Criterion(id 'AC-n', number, text)] ([] when not numbered, never raises), unnumbered(text) -> reason
+>            or None, checked(fields) (the refusals of a new PBI: criteria, coder) and block(id, title, size, fields) (a
+>            new PBI with Coder and 'Stage todo'). backlog_files.item does dispatch and I/O only (cyclomatic 13 to at
+>            most 6), loads pbi_format by path, and its schema gets coder (an enum, required for a new PBI), numbered
+>            done_when and an optional design. backlog_amend drops its copies and generates amend's schema from
+>            AMENDABLE. rewrite._pbi and the UX suite's ux_backlog write numbered criteria and a coder (backend for
+>            Python, frontend for JS, CSS and UX proposals). The new-PBI refusals sit in the writer, so every writer
+>            gets them.
+> Done when  AC-1: item refuses a new PBI whose done_when does not start with `AC-1:`, has text before it, a gap, a
+>            repeat or an empty criterion; the answer shows `AC-1: … AC-2: …`, and nothing is written. AC-2: item
+>            refuses a coder that is missing or not backend, frontend or both, names the three, and writes nothing.
+>            AC-3: item refuses empty standards and accepts — (today's behaviour, pinned). AC-4: a written PBI carries
+>            `Coder <coder>` and `Stage todo` in BODY order; criteria() returns every id, number and text in order,
+>            wrapped lines included. AC-5: criteria() gives [] for unnumbered text and never raises; the old fixture
+>            epic is read, moved, shown and amended as before. AC-6: item's schema has coder (an enum) and describes
+>            numbered criteria; amend can propose coder, and any other value is refused. AC-7: the complexity proposal
+>            (write) and the UX proposal's approval write PBIs with numbered criteria and a coder, and get the same
+>            refusals. AC-8: there is one format: backlog_amend has no copy of the field layout, BODY, INDENT or the
+>            heading regex; backlog_files.py does not grow, and item ends at a complexity of at most 10.
+> Tests      test_pbi_format.py (pure: the constants, field_lines, span and value, criteria, unnumbered, checked,
+>            block); test_crissp_tool.py (item's refusals and schema); test_backlog_amend.py stays green and gains
+>            coder; the rewrite and ux_backlog tests and fixtures. Written by a test agent first, each seen red.
 
 ### E11-F12-03 · crissp writes each role's brief                                         [todo] [M]
 Why        Today the coordinator writes every brief by hand. A brief is only as good as its care: today one sent agents
