@@ -88,6 +88,9 @@ class Knot(NamedTuple):
 
 
 # E12-F1-02: what a rewrite PBI loads: simpler code, the refactor phase, tests that pin behaviour, not internals
+FIELDS = ("title", "size", "why", "what", "done_when", "tests", "standards", "depends", "coder")  # what item writes
+# E11-F12-02: who rewrites a function, by its file (a file of neither kind: both)
+CODER = {".py": "backend", ".ts": "frontend", ".tsx": "frontend", ".js": "frontend", ".css": "frontend"}
 STANDARDS = "QA-SIM-001, QA-SIM-002, QA-SIM-003, QA-FLOW-002, TEST-BEH-001, TEST-BEH-002"
 
 
@@ -225,14 +228,15 @@ def pbi(knot: Knot, place: Place) -> dict:
         "what": f"{knot.key} (line {knot.line}, {place.layer} layer) becomes about {parts} functions, each under "
         f"{TARGET}: {SHAPES.get(place.layer, SHAPES['other'])}. Name the shape before the first line: each function, "
         f"what it owns, its layer. Stays green: {_listed(place.callers, 'no caller on the map')}.",
-        "done_when": f"Characterization tests pin today's behaviour of {knot.function} first (red-green on the split; "
-        f"a behaviour change only in its own commit); {knot.function} and every function split from it score under "
-        f"{TARGET} (before: {knot.measures}); the quality ratchet lowers its baseline; the tests that reach it stay "
-        "green.",
+        "done_when": f"AC-1: characterization tests pin today's behaviour of {knot.function} first (red-green on the "
+        f"split; a behaviour change only in its own commit). AC-2: {knot.function} and every function split from it "
+        f"score under {TARGET} (before: {knot.measures}). AC-3: the quality ratchet lowers its baseline. AC-4: the tests "
+        "that reach it stay green.",
         "tests": f"Characterization tests of {knot.function}, then the tests that reach it: "
         f"{_listed(place.tests, 'none on the map yet: write them first')}.",
         "standards": STANDARDS,
         "depends": "—",
+        "coder": CODER.get(PurePosixPath(knot.file).suffix, "both"),
     }
 
 
@@ -350,7 +354,7 @@ def write(root: Path, proposal: dict, backlog) -> list[str]:
     for feature in proposal["features"]:
         feature_id = _feature_id(root, backlog, epic, feature, said=said)
         for p in feature["pbis"]:
-            fields = {k: p[k] for k in ("title", "size", "why", "what", "done_when", "tests", "standards", "depends")}
+            fields = {k: p[k] for k in FIELDS}
             said.append(backlog.item(root, {"feature": feature_id, **fields}))
     return said
 

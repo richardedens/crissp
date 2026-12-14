@@ -94,6 +94,18 @@ def _feature(suite: Suite, epic: str, walk: dict, crissp) -> str:
     return said.split()[0]
 
 
+def _size(changes: list) -> str:
+    """A design's size by how many changes it makes."""
+    return "S" if len(changes) <= 4 else "M" if len(changes) <= 10 else "L"
+
+
+def _what(changes: list, remark: str) -> str:
+    """The PBI's What: the product owner's remark first, when given, then the design's changes in order."""
+    listed = "; ".join(f"{i}. [{c.get('priority', 'should')}] {c.get('what', '')}" for i, c in enumerate(changes, 1))
+    said = f"The product owner's remark: {remark.strip()} Changes: " if remark.strip() else ""
+    return _flat(said + (listed or "The changes in the approved mockup."))
+
+
 def file_pbi(suite: Suite, conf: dict, walk_id: str, version: int, *, proposal: dict, remark: str = "") -> str:
     """The PBI of an approved design: the existing one when it was written before, otherwise a new one. The product
     owner's remark on the approval, when given, comes first in its What: the builder reads it before the changes."""
@@ -105,24 +117,20 @@ def file_pbi(suite: Suite, conf: dict, walk_id: str, version: int, *, proposal: 
     walk = conf["walks"][walk_id]
     feature = _feature(suite, _epic(suite, conf, crissp), walk, crissp)
     changes = [c for c in proposal.get("changes", []) if isinstance(c, dict)]
-    what = "; ".join(f"{i}. [{c.get('priority', 'should')}] {c.get('what', '')}" for i, c in enumerate(changes, 1))
     folder = f"crissp/uxsuite/results/proposals/{walk_id}/v{version}"
     said = crissp.item(
         suite.root,
         {
             "feature": feature,
-            "size": "S" if len(changes) <= 4 else "M" if len(changes) <= 10 else "L",
+            "size": _size(changes),
             "title": _flat(proposal.get("title") or f"{walk['title']}: approved design v{version}"),
             "why": _flat(
                 proposal.get("summary") or "The UX team's design for this walk, approved by the product owner."
             ),
-            "what": _flat(
-                (f"The product owner's remark: {remark.strip()} Changes: " if remark.strip() else "")
-                + (what or "The changes in the approved mockup.")
-            ),
+            "what": _what(changes, remark),
             "done_when": _flat(
-                f"The built screens match the approved mockup ({folder}/mockup.html) in light and dark, follow "
-                "crissp/uxsuite/PRINCIPLES.md, and the product owner accepts them."
+                f"AC-1: the built screens match the approved mockup ({folder}/mockup.html) in light and dark. "
+                "AC-2: they follow crissp/uxsuite/PRINCIPLES.md. AC-3: the product owner accepts them."
             ),
             "tests": _flat(
                 speak(
@@ -131,6 +139,7 @@ def file_pbi(suite: Suite, conf: dict, walk_id: str, version: int, *, proposal: 
                 )
             ),
             "standards": STANDARDS,
+            "coder": "frontend",  # E11-F12-02: a design is built on the screens
             "depends": f"UX proposal `{key}` (approved {datetime.date.today().isoformat()})",
         },
     )
