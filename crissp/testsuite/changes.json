@@ -4972,6 +4972,42 @@
     "test_pbi_format.py::test_criteria_never_raise",
     "test_pbi_format.py::test_a_rule_id_and_a_long_path_at_the_wrap_point_come_back_whole"
    ]
+  },
+  {
+   "id": "E11-F11-02",
+   "title": "Red first, proven, with no false pass (AI-SDLC-014)",
+   "problem": "red_first counted a new test as red first when it failed at the base. When the runner's Python or node lacked the project's dependencies, every new test failed at the base on import and passed the check: a check that passed wrongly. The hook and check also each had their own rules and their own way of saying a refusal.",
+   "fix": "test_first_run.runner_for picks the test folder's own runner (the step's PY or the setup.venvs venv; node_modules/.bin), never sys.executable, uv run or npx. red_first runs HEAD and the base each in a temporary worktree with git's environment kept out, refuses a file that would be laid outside the base's worktree, and test_first_judge.verdict names 'was never red' and 'could not be run' (an xfail, a missing dependency or a missing runner is never a pass). lib/commit_rules.py is the one table of the commit's rules (gatekeep, touch, structural; refuse or review) that the hook and check both run, and refusal() writes every refusal as <rule>: <where>: <what is wrong>. <what to do>. A module a test loads by a literal path is reached as an import is; touch counts parameters. crissp's own suites.json names the tools step's venv so its own new tests have a runner.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/test_first_run.py",
+     "symbol": "def runner_for("
+    },
+    {
+     "file": "crissp/testsuite/lib/test_first.py",
+     "symbol": "def red_first("
+    },
+    {
+     "file": "crissp/testsuite/lib/test_first_judge.py",
+     "symbol": "def verdict("
+    },
+    {
+     "file": "crissp/testsuite/lib/commit_rules.py",
+     "symbol": "def since("
+    }
+   ],
+   "tests": [
+    "test_test_first_red.py::test_a_new_test_that_cannot_run_anywhere_for_a_missing_dependency_is_named_not_passed",
+    "test_test_first_red.py::test_a_new_test_green_at_both_is_named_was_never_red",
+    "test_test_first_runners.py::test_pytest_runs_on_the_steps_py_first_else_the_folders_setup_venv",
+    "test_test_first_runners.py::test_crissps_own_check_finds_a_runner_for_its_own_tests",
+    "test_test_first_git.py::test_under_the_hooks_git_environment_the_repository_is_left_byte_identical",
+    "test_test_first_git.py::test_a_test_file_laid_over_a_symlink_out_of_the_base_worktree_is_refused",
+    "test_test_first_params.py::test_a_value_a_parametrize_list_gains_is_judged_never_taken_as_there_before",
+    "test_test_first_params.py::test_an_xfail_at_head_is_never_a_pass",
+    "test_commit_rules.py::test_one_stand_in_rule_refuses_both_staged_and_since",
+    "test_test_first_kept.py::test_a_module_a_test_loads_by_a_literal_path_is_reached_as_an_import_is"
+   ]
   }
  ],
  "gaps": [

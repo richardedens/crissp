@@ -47,6 +47,8 @@ This project's steps (`crissp/testsuite/suites.json`):
 
 - `tools`: the testsuite's, uxsuite's and crissp tool's own tests, held at **100% lines and branches**, spread over
   the workers this machine has (`parallel`: on a 16-CPU Mac 15 workers, about 11 s instead of 37 s).
+  Its pinned tools are also set up in `crissp/testsuite/.venv` (`setup.venvs` in `suites.json`, from
+  `requirements-dev.txt`, git-ignored): that is the runner red first judges crissp's own new tests on (E11-F11-02).
 - `gate`: the coverage gate (coverage only goes up).
 - `python-lint`: `crissp/testsuite/lint/python_lint.py`, over this repository's Python (`src/`, `crissp/`, `site/`): the
   pinned ruff with the rules in `pyproject.toml` (`[tool.ruff]`) and its layout (`ruff format --check`; git blame skips

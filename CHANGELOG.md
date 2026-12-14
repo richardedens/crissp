@@ -4,6 +4,14 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
+- **A new test must really have been red first, and a check never passes wrongly (E11-F11-02).** `crissp check`
+  runs each new test at the commit it builds on and at the change, each in a temporary worktree, on the test folder's
+  own runner: the step's Python or the folder's `setup.venvs` venv for pytest, `node_modules/.bin` for vitest and jest
+  (never the engine's Python, `uv run` or `npx`). A test that passes at both sides is named "was never red"; one that
+  cannot run at the change (a missing dependency, no venv, no `npm ci`) is named "could not be run", never counted as
+  red first. The commit hook and `crissp check` now run one table of rules and write every refusal the same way:
+  `<rule>: <where>: <what is wrong>. <what to do>.` The touch rule counts fewer parameters as simpler too, and says
+  the scores as they are now. Nothing of this touches your repository's index or worktrees, and `--plan` runs no test.
 - **A new PBI is written for the workflow (E11-F12-02).** The crissp tool's `item` now asks for numbered criteria
   (`AC-1: … AC-2: …`) and a coder (`backend`, `frontend` or `both`), and refuses a new PBI without them, with an
   example, writing nothing. A written PBI carries `Coder` and `Stage todo`. The complexity proposal and the UX
