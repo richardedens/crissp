@@ -335,7 +335,7 @@ Tests      test_approve.py, test_gatekeep.py and test_tripwire_seen.py: off, tod
 Standards  GOV-ROLE-001, GOV-ROLE-002, TEST-ROLE-003, SEC-INT-001, SEC-INT-003, AI-SDLC-011, FE-SEC-003, FE-SEC-006
 Depends    D-11, E12-F2-07, E12-F2-06, E12-F9-09
 
-### E12-F2-10 · The agents' guard holds every route of crissp approve, now and the next one (F-232) [doing] [S]
+### E12-F2-10 · The agents' guard holds every route of crissp approve, now and the next one (F-232) [review] [S]
 Why        The guard refuses an agent's own run of the approval tools by name, and its list misses approve_amendment
            (E11-F11-07) and approve_routes (E11-F12-06). Through approve_routes, the test approval is reachable again
            without a word the guard knows. The product owner's yes is still asked for underneath, but one layer of the
