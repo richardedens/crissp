@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Refusal, typescript } from "../ts.mjs";
 import { MEASURED, linter, scored } from "../scores.mjs";
+import { call, project } from "./tool.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "fixtures", "score");
@@ -26,6 +27,7 @@ async function score(request) {
   }
 }
 
+// covers: E11-F10-02/AC-1 (the numbers, from the real ESLint)
 test("every function gets every measure, the ones within the limits too", async () => {
   const [{ file, now, head, findings }] = (await score({ files: [{ file: "Knot.tsx", head: null }] })).files;
   assert.equal(file, "Knot.tsx");
@@ -48,6 +50,7 @@ test("every function gets every measure, the ones within the limits too", async 
   assert.deepEqual(units.doubled.measures, { ccn: 2, cognitive: 1, nloc: 1, nesting: 0, params: 1, jsx_depth: 0, statements: 0 });
 });
 
+// covers: E11-F10-02/AC-1, AC-2
 test("the HEAD side is scored from its text, and one function is asked by name", async () => {
   const [{ now, head }] = (await score({ files: [{ file: "Knot.tsx", head: HEAD }], function: "Knot" })).files;
   assert.deepEqual(now.map((u) => u.name), ["Knot"]);
@@ -56,25 +59,30 @@ test("the HEAD side is scored from its text, and one function is asked by name",
   ]);
 });
 
+// covers: E11-F10-02/AC-3
 test("a function that is not there is refused, naming the ones that are", async () => {
   await assert.rejects(score({ files: [{ file: "Knot.tsx", head: null }], function: "Gone" }), (err) => err instanceof Refusal && /there are: plain, Knot, doubled/.test(err.message));
 });
 
+// covers: E11-F10-02/AC-1 (JavaScript too)
 test("a .cjs file has no cognitive complexity or JSX depth in crissp's config; the lint's own findings come along, a disable comment doing nothing (F-176)", async () => {
   const [{ now, findings }] = (await score({ files: [{ file: "plain.cjs", head: null }] })).files;
   assert.deepEqual(now[0].measures, { ccn: 3, cognitive: null, nloc: 8, nesting: 2, params: 2, jsx_depth: null, statements: 4 });
   assert.deepEqual(findings, [{ line: 11, column: 1, rule: "no-undef", message: "'module' is not defined." }]);
 });
 
+// covers: E11-F10-02/AC-2
 test("a text without functions has none", async () => {
   const [{ head }] = (await score({ files: [{ file: "Knot.tsx", head: "const x = 1;\n" }] })).files;
   assert.deepEqual(head, []);
 });
 
+// covers: E11-F10-02/AC-1
 test("each limit rule says which measure it gives", () => {
   assert.deepEqual(Object.values(MEASURED).map(([measure]) => measure).sort(), ["ccn", "cognitive", "jsx_depth", "nesting", "nloc", "params", "statements"]);
 });
 
+// covers: E11-F10-02/AC-1, AC-3 (the script as lib/refactor_node.py runs it)
 test("score.mjs answers through stdin and stdout, as lib/refactor_node.py runs it", () => {
   const done = spawnSync(process.execPath, [path.join(HERE, "..", "score.mjs")], {
     cwd: FIXTURES,
@@ -90,4 +98,60 @@ test("score.mjs answers through stdin and stdout, as lib/refactor_node.py runs i
     encoding: "utf8",
   });
   assert.match(JSON.parse(refused.stdout).error, /No function, component or hook Gone/);
+});
+
+// E11-F10-02, reviewed against the acceptance criteria (F-216): the tool end to end, through the crissp tool's registry
+// with the real TypeScript and ESLint, on a planted component and function past each of crissp's limits.
+const PLANTED = path.join(FIXTURES, "planted");
+const KNOT_AT_HEAD = "export function knot(a: number): number {\n  return a;\n}\n";
+
+test("AC-1, AC-2: every measure of one function, its limit, whether it is over, and HEAD's number beside it", () => {
+  const root = project(PLANTED, { "Planted.tsx": KNOT_AT_HEAD });
+  const { text, refused } = call(root, "score", { file: "Planted.tsx", function: "knot" });
+  assert.equal(refused, false, text);
+  const [first, ...rows] = text.split("\n");
+  assert.equal(first, "knot (function, Planted.tsx:3-81): over the limits on complexity, cognitive, lines, nesting, parameters, statements");
+  const row = Object.fromEntries(rows.map((r) => [r.slice(0, 14).trim(), r.slice(14).trim().split(/\s+/)]));
+  assert.deepEqual(Object.keys(row), ["complexity", "cognitive", "lines", "nesting", "parameters", "JSX depth", "statements"]);
+  assert.deepEqual(row.complexity.slice(1, 5), ["HEAD", "1", "limit", "10"]);
+  assert.equal(row.complexity[5], "over,");
+  assert.deepEqual(row.parameters, ["5", "HEAD", "1", "limit", "4", "over,", "up", "4"]);
+  assert.deepEqual(row.nesting, ["4", "HEAD", "0", "limit", "3", "over,", "up", "4"]);
+  assert.deepEqual(row["JSX depth"], ["0", "HEAD", "0", "limit", "5"]);
+  for (const over of ["complexity", "cognitive", "lines", "nesting", "parameters", "statements"]) {
+    assert.ok(Number(row[over][0]) > Number(row[over][4]), `${over} is past its limit`);
+  }
+});
+
+test("AC-1, AC-2: every function in the file, worst first; one new since HEAD is said so, and a component has its own line limit", () => {
+  const root = project(PLANTED, { "Planted.tsx": KNOT_AT_HEAD });
+  const { text } = call(root, "score", { file: "Planted.tsx" });
+  const [first, knot, deep] = text.split("\n");
+  assert.equal(first, "score Planted.tsx: 2 functions, 2 over the limits, worst first (name one for all its measures)");
+  assert.match(knot, /^- knot \(function, 3-81\): over: complexity \d+ > 10 \(HEAD 1\), cognitive \d+ > 10 \(HEAD 0\), lines \d+ > 50 \(HEAD 3\), nesting 4 > 3 \(HEAD 0\), parameters 5 > 4 \(HEAD 1\), statements \d+ > 50 \(HEAD 1\)$/);
+  assert.equal(deep, "- Deep (component, 83-238): over: lines 156 > 150, JSX depth 6 > 5");
+  const one = call(root, "score", { file: "Planted.tsx", function: "Deep" }).text;
+  assert.match(one.split("\n")[0], /over the limits on lines, JSX depth; new since HEAD$/);
+});
+
+test("AC-2: a file not at HEAD has no HEAD side", () => {
+  const root = project(PLANTED);
+  const { text } = call(root, "score", { file: "Planted.tsx", function: "knot" });
+  assert.match(text.split("\n")[0], /; a new file, no HEAD side$/);
+  assert.ok(text.split("\n").slice(1).every((r) => / new /.test(r)), text);
+});
+
+test("AC-3: a function that does not exist is an answer naming the ones that do", () => {
+  const root = project(PLANTED);
+  const { text, refused } = call(root, "score", { file: "Planted.tsx", function: "Gone" });
+  assert.equal(refused, true);
+  assert.match(text, /Gone/);
+  assert.match(text, /there are: knot, Deep/);
+});
+
+test("AC-4: one file in about a second once the kit is installed (the whole call, Python and Node.js started)", () => {
+  const root = project(PLANTED, { "Planted.tsx": KNOT_AT_HEAD });
+  call(root, "score", { file: "Planted.tsx" }); // warm the file system cache, as an agent's second call is
+  const { seconds } = call(root, "score", { file: "Planted.tsx" });
+  assert.ok(seconds < 3, `score took ${seconds.toFixed(2)} s for one file`);
 });

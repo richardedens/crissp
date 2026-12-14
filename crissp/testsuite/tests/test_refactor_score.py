@@ -68,6 +68,7 @@ def ask(root: Path, node: Node, **args) -> str:
 
 
 def test_one_function_against_its_limits_now_and_at_head(repo):
+    """covers: E11-F10-02/AC-1, AC-2"""
     node = Node(
         {"web/Orders.tsx": [_unit("Orders", 3, "component", ccn=12, nloc=120), _unit("total")]},
         {"web/Orders.tsx": [_unit("Orders", 3, "component", ccn=9, nloc=130)]},
@@ -85,6 +86,7 @@ def test_one_function_against_its_limits_now_and_at_head(repo):
 
 
 def test_a_new_function_and_a_new_file_have_no_head_side(repo):
+    """covers: E11-F10-02/AC-2"""
     node = Node({"web/Orders.tsx": [_unit("Orders")]}, {"web/Orders.tsx": []})
     said = ask(repo, node, file="web/Orders.tsx", function="Orders")
     assert said.splitlines()[0] == "Orders (function, web/Orders.tsx:1-10): within the limits; new since HEAD"
@@ -102,6 +104,7 @@ def test_a_new_function_and_a_new_file_have_no_head_side(repo):
 
 
 def test_every_function_in_a_file_worst_first(repo):
+    """covers: E11-F10-02/AC-1"""
     node = Node(
         {
             "web/Orders.tsx": [
@@ -125,12 +128,14 @@ def test_every_function_in_a_file_worst_first(repo):
 
 
 def test_an_unmeasured_value_is_said_as_such(repo):
+    """covers: E11-F10-02/AC-1"""
     node = Node({"web/Orders.tsx": [_unit("cjs", cognitive=None)]})
     said = ask(repo, node, file="web/Orders.tsx", function="cjs")
     assert "cognitive        -  not measured here" in said
 
 
 def test_a_file_without_functions(repo):
+    """covers: E11-F10-02/AC-1"""
     said = ask(repo, Node({"web/Orders.tsx": []}), file="web/Orders.tsx")
     assert said == "score web/Orders.tsx: no functions, components or hooks"
 
@@ -147,12 +152,14 @@ def test_a_file_without_functions(repo):
     ],
 )
 def test_a_wrong_file_is_a_wrong_question(repo, file, said):
+    """covers: E11-F10-02 (no criterion: the question is checked)"""
     (repo / "web" / "style.css").write_text("a {}\n")
     with pytest.raises(ValueError, match=said):
         ask(repo, Node({}), file=file)
 
 
 def test_a_function_that_is_not_there_is_refused_by_the_script(repo):
+    """covers: E11-F10-02/AC-3"""
     node = Node({}, error="No function, component or hook Gone in web/Orders.tsx; there are: Orders")
     with pytest.raises(ValueError, match="there are: Orders"):
         ask(repo, node, file="web/Orders.tsx", function="Gone")
@@ -161,11 +168,13 @@ def test_a_function_that_is_not_there_is_refused_by_the_script(repo):
 
 
 def test_outside_git_there_is_no_head_side(tmp_path):
+    """covers: E11-F10-02/AC-2"""
     (tmp_path / "a.ts").write_text("export const a = 1;\n")
     assert refactor_score.head_text(tmp_path, "a.ts") is None
 
 
 def test_the_project_limits_hold(repo, monkeypatch):
+    """covers: E11-F10-02/AC-1"""
     monkeypatch.setattr(refactor_score.baseline_limits, "held", lambda root: {**_held(), "ccn": 8})
     node = Node({"web/Orders.tsx": [_unit("Orders", ccn=9)]})
     assert "over: complexity 9 > 8" in ask(repo, node, file="web/Orders.tsx")
@@ -176,6 +185,7 @@ def _held():
 
 
 def test_the_tool_says_when_to_call_it():
+    """covers: E11-F10-02 (no criterion: the Why, an agent calls it after every edit)"""
     (tool,) = refactor_score.TOOLS
     assert tool["name"] == "score"
     assert "after every edit of a function over the limits" in tool["description"]
