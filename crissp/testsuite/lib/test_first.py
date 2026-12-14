@@ -1,26 +1,31 @@
-"""Test first, proven (E11-F10-13): coverage and approvals say a test is there, not that it came first. This judges
-the changes between two commits, for Python (pytest) and TypeScript or JavaScript (vitest, jest):
+"""Test first, proven (E11-F10-13, E11-F11-02): coverage and approvals say a test is there, not that it came first.
+This judges the changes between two commits, for Python (pytest) and TypeScript or JavaScript (vitest, jest):
 
 1. Red first (red_first): every test case the changes add (a pytest function, a new parametrized value; a vitest or
-   jest test or it, a new .each row) is run against the code as it was before: a temporary git worktree of the base
-   commit, with only the new and changed files of the tests laid in. It must fail there; one that passes there tests
-   nothing new, and is named.
+   jest test or it, a new .each row) is run at HEAD and against the code as it was before, each in a temporary git
+   worktree of its own (the base's with only the new and changed files of the tests laid in, never through a symlink
+   out of it), by the test folder's own runner (lib/test_first_run.py runner_for: its venv, its node_modules). It must
+   be green at HEAD and red at the base (lib/test_first_judge.py verdict); one green on both sides was never red, and
+   one red at HEAD (a dependency missing) could not be run: both are named, never passed.
 2. A change has a test (structural): a function or component that is new or whose content changed, that no test
    reached before the change (the tests' imports, round about, read statically; for the frontend also
-   lib/refactor_covered.tests_for in the base's worktree: tsconfig paths) and that no test case the changes add
-   reaches, is named: pin it first (a new one: write its test first).
+   lib/refactor_covered.tests_for in the base's worktree: tsconfig paths), no test there was before and the change
+   left alone reaches now, and no test case the changes add reaches, is named: pin it first (a new one: write its test
+   first).
 3. Tests apart from the code (structural): an existing test case whose expectations changed (its assertions, expected
    values, parametrized values) or a snapshot that changed, together with the code it reaches, is named, unless the
    product owner approved that content of the test (approvals.json, kind test, its path and sha256).
 
 A pure move or rename (a function's content unchanged, wherever it went) is no change of behaviour. A project with no
 tests at all, or a change without code or tests, gives []. Vitest and jest need the project's node_modules (linked into
-the worktree, npx never installs); Playwright and Cypress files are end-to-end, not run here.
+the worktrees, never installed); Playwright and Cypress files are end-to-end, not run here.
 
     structural(root, changes, base="HEAD")   rules 2 and 3, no test run: for the commit hook and crissp check
-    red_first(root, base, runners=REAL)       rule 1, the changes from base to HEAD: for crissp check and the full run
+    red_first(root, base, runners=REAL)       rule 1, the changes from base to HEAD: for crissp check's run only
+    verdict(at_head, at_base)                 rule 1's judgement of one case (lib/test_first_judge.py)
 
-Each line names the file, the test or function and what to do. Nothing is printed. Standard library only.
+Each line names the file, the test or function and what to do; rules 1 and 2 as refusals of AI-SDLC-014 (lib/refusals.py).
+Nothing is printed. Standard library only.
 """
 
 import sys
@@ -35,9 +40,12 @@ import gatekeep
 import project
 import refactor_covered
 import test_first_cases as cases
+import test_first_judge as judge
 import test_first_run as run
 import test_first_tree as trees
 import test_first_units as units
+from refusals import refusal
+from test_first_judge import verdict
 from test_first_run import REAL, RunError, Runners
 
 SNAPSHOTS = "__snapshots__"
@@ -82,16 +90,26 @@ class Seen:
     def covers(self, test: str) -> list[str]:
         return sorted(self.now.reached({test}) & self.code)
 
+    def kept(self) -> set[str]:
+        """The tests there were before the change, unchanged by it: what they reach now was pinned first (a test
+        written before its code, in a commit of its own, reaches the code that commit adds)."""
+        return {t for t in self.before.tests() if self.now.texts.get(t) == self.before.texts[t]}
+
 
 # --- rule 2: a change has a test ---
 
 
 def _pin(c: units.Changed) -> str:
+    where = f"{c.rel}::{c.name}"
     if c.new:
-        return f"{c.rel}::{c.name} is new and no test reaches it: write its test first, one that fails without it."
-    return (
-        f"{c.rel}::{c.name} changed and no test reached it before: pin it first (a test of what it did, green on the "
-        "code before, in a commit of its own), then change it."
+        return refusal(
+            judge.RULE, where, "is new and no test reaches it", "Write its test first, one that fails without it"
+        )
+    return refusal(
+        judge.RULE,
+        where,
+        "changed, and no test reached it before",
+        "Pin it first (a test of what it did, green on the code before, in a commit of its own), then change it",
     )
 
 
@@ -99,7 +117,7 @@ def unpinned(seen: Seen, changed: list[units.Changed], added: set[str], reach: R
     """Each changed function no test reached before and no test the changes add reaches."""
     if not seen.now.tests():
         return []
-    held = seen.before.reached(seen.before.tests()) | seen.now.reached(added)
+    held = seen.before.reached(seen.before.tests()) | seen.now.reached(seen.kept() | added)
     open_ = [c for c in changed if c.rel not in held]
     asked = sorted({c.rel for c in open_ if c.rel.endswith(units.FRONTEND) and c.rel in seen.before.texts})
     held |= reach.frontend(seen.root, seen.base, asked) if asked else set()
@@ -169,131 +187,146 @@ def structural(root: Path, changes, base: str = "HEAD", reach: Reach = REACH) ->
 
 # --- rule 1: red first ---
 
+NOT_COLLECTED = "pytest collected none of its cases there (an import that fails: a dependency its venv lacks)"
+
 
 @dataclass(frozen=True)
-class Base:
-    """The base's worktree, and where the project is."""
+class Runs:
+    """Where the new tests run: the project, HEAD's worktree and the base's, the lines against the base, and the
+    project's configuration (its setup and steps, which name each folder's runner)."""
 
     root: Path
+    head: Path
     tree: Path
-    base: str
+    lines: judge.Lines
+    conf: dict
 
-    def passes(self, where: str) -> str:
-        return (
-            f"{where} passes on the code before the change ({self.base}): it tests nothing new. Make it fail "
-            "without the change (red first), or drop it."
-        )
-
-    def unrun(self, rel: str, why: object) -> str:
-        return f"{rel}: its new tests could not be run against the code before ({self.base}): {why}"
+    def runner(self, rel: str) -> run.Runner | str:
+        return run.runner_for(self.root, rel, self.conf["setup"], self.conf["steps"])
 
 
 @dataclass
 class Group:
-    """The new pytest cases of one folder: (case, node id) each, and the case ids there were (or why not)."""
+    """The new pytest cases of one folder and its runner: (case, node id) each, the case ids there were at the base
+    (or why not), and what each run gave."""
 
-    cwd: Path
+    runner: run.Runner
     items: list = field(default_factory=list)
     before: set[str] | str = field(default_factory=set)
+    head: dict[str, bool] = field(default_factory=dict)
+    base: dict[str, bool] = field(default_factory=dict)
+
+    def nodes(self) -> list[str]:
+        return [node for _, node in self.items]
+
+    def files(self) -> list[str]:
+        return sorted({a.rel for a, _ in self.items})
+
+    def where(self, case: str) -> str:
+        return f"{self.runner.folder}/{case}".removeprefix("./")
 
 
-def _groups(tree: Path, added: list[cases.Added]) -> dict[Path, Group]:
-    groups: dict[Path, Group] = {}
+def _groups(runs: Runs, added: list[cases.Added]) -> tuple[dict[str, Group], list[str]]:
+    """The new pytest cases by the folder they run in; a line for each file no runner can run."""
+    groups: dict[str, Group] = {}
+    unrun: dict[str, str] = {}
     for a in added:
-        cwd = run.folder(tree, a.rel, run.INI)
-        node = f"{(tree / a.rel).relative_to(cwd).as_posix()}::{a.name}"
-        groups.setdefault(cwd, Group(cwd)).items.append((a, node))
-    return groups
+        runner = runs.runner(a.rel)
+        if isinstance(runner, str):
+            unrun.setdefault(a.rel, runs.lines.unrun(a.rel, runner))
+            continue
+        node = f"{(runs.root / a.rel).relative_to(runs.root / runner.folder).as_posix()}::{a.name}"
+        groups.setdefault(runner.folder, Group(runner)).items.append((a, node))
+    return groups, list(unrun.values())
 
 
-def _collected(group: Group, runners: Runners) -> None:
+def _collected(runs: Runs, group: Group, runners: Runners) -> None:
     extended = [node for a, node in group.items if a.extended]
     try:
-        group.before = runners.collect(group.cwd, extended) if extended else set()
+        group.before = runners.collect(runs.tree / group.runner.folder, group.runner, extended) if extended else set()
     except RunError as e:
         group.before = str(e)
 
 
-def _new_passing(outcomes: dict[str, bool], a: cases.Added, node: str, before: set[str] | str) -> list[str]:
-    """The case ids of a new test (or of the new values of a test) that passed."""
-    ours = [k for k, ok in outcomes.items() if ok and run.belongs(k, [node])]
-    return [k for k in ours if not (a.extended and k in before)]
+def _case(lines: judge.Lines, group: Group, item: tuple[cases.Added, str]) -> list[str]:
+    """The lines of one new case (or the new values of a test): each id red at HEAD or green at both sides."""
+    a, node = item
+    ours = [k for k in group.head if run.belongs(k, [node])]
+    if not ours:
+        return [lines.said(group.where(node), judge.NOT_RUN, NOT_COLLECTED)]
+    new = [k for k in ours if not (a.extended and k in group.before)]
+    found = ((k, verdict(group.head[k], group.base.get(k, False))) for k in new)
+    return [lines.said(group.where(k), outcome) for k, outcome in found if outcome]
 
 
-def _python(ctx: Base, group: Group, runners: Runners) -> list[str]:
-    files = sorted({a.rel for a, _ in group.items})
+def _python(runs: Runs, group: Group, runners: Runners) -> list[str]:
     try:
+        group.head = runners.pytest(runs.head / group.runner.folder, group.runner, group.nodes())
         if isinstance(group.before, str):
             raise RunError(group.before)
-        outcomes = runners.pytest(group.cwd, [node for _, node in group.items])
+        group.base = runners.pytest(runs.tree / group.runner.folder, group.runner, group.nodes())
     except RunError as e:
-        return [ctx.unrun(rel, e) for rel in files]
-    prefix = group.cwd.relative_to(ctx.tree).as_posix()
-    hits = [k for a, node in group.items for k in _new_passing(outcomes, a, node, group.before)]
-    return [ctx.passes(f"{prefix}/{k}".removeprefix("./")) for k in hits]
+        return [runs.lines.unrun(rel, e) for rel in group.files()]
+    return [line for item in group.items for line in _case(runs.lines, group, item)]
 
 
-def _linked(ctx: Base, package: Path) -> str | None:
-    """The project's node_modules linked into the worktree's package; why not, when the project has none."""
-    rel = package.relative_to(ctx.tree)
-    mine, theirs = package / "node_modules", ctx.root / rel / "node_modules"
-    if mine.exists():
-        return None
-    if not theirs.is_dir():
-        return f"no node_modules in {rel.as_posix()}: install the frontend's packages (npm ci) first"
-    mine.symlink_to(theirs, target_is_directory=True)
-    return None
+def _linked(runs: Runs, runner: run.Runner) -> None:
+    """The project's node_modules (where its runner is) linked into both worktrees, so the tests find their packages;
+    never installed."""
+    modules = Path(runner.argv[0]).parents[1]  # <folder>/node_modules/.bin/<runner>
+    rel = modules.relative_to(runs.root).as_posix()
+    for tree in (runs.head, runs.tree):
+        mine = tree / rel
+        if mine.parent.is_dir() and trees.inside(tree, rel) and not mine.exists():
+            mine.symlink_to(modules, target_is_directory=True)
 
 
-def _read(path: Path) -> str:
-    return path.read_text(errors="replace") if path.is_file() else ""
-
-
-def _frontend(ctx: Base, a: cases.Added, runners: Runners) -> list[str]:
-    package = run.folder(ctx.tree, a.rel, ("package.json",))
-    kind = run.tool(_read(package / "package.json"), _read(ctx.tree / a.rel))
-    if kind == "e2e":
+def _frontend(runs: Runs, a: cases.Added, runners: Runners) -> list[str]:
+    if run.kind_of(runs.root, a.rel) == "e2e":
         return []
-    if kind is None:
-        return [ctx.unrun(a.rel, "no vitest or jest in its package.json")]
-    why = _linked(ctx, package)
+    runner, where = runs.runner(a.rel), f"{a.rel}::{a.name}"
+    if isinstance(runner, str):
+        return [runs.lines.unrun(where, runner)]
+    _linked(runs, runner)
+    file = (runs.root / a.rel).relative_to(runs.root / runner.folder).as_posix()
     try:
-        if why:
-            raise RunError(why)
-        passed = getattr(runners, kind)(
-            package, (ctx.tree / a.rel).relative_to(package).as_posix(), run.pattern(a.name)
-        )
+        ran = getattr(runners, runner.kind)
+        head, base = (ran(tree / runner.folder, runner, file, run.pattern(a.name)) for tree in (runs.head, runs.tree))
     except RunError as e:
-        return [ctx.unrun(a.rel, e)]
-    return [ctx.passes(f"{a.rel}::{a.name}")] if passed else []
+        return [runs.lines.unrun(where, e)]
+    outcome = verdict(head, base)
+    return [runs.lines.said(where, outcome)] if outcome else []
 
 
-def _overlay(tree: Path, changes) -> None:
-    """The new and changed files of the tests, laid into the base's worktree."""
-    for rel, _, new in changes:
-        if new is not None and cases.side(rel):
-            (tree / rel).parent.mkdir(parents=True, exist_ok=True)
-            (tree / rel).write_bytes(new)
+def _tests(changes) -> list[tuple[str, bytes]]:
+    """The new and changed files of the tests: what is laid into the base's worktree."""
+    return [(rel, new) for rel, _, new in changes if new is not None and cases.side(rel)]
 
 
-def _proven(ctx: Base, changes, added: list[cases.Added], runners: Runners) -> list[str]:
-    groups = _groups(ctx.tree, [a for a in added if a.rel.endswith(".py")])
+def _proven(runs: Runs, changes, added: list[cases.Added], runners: Runners) -> list[str]:
+    laid = _tests(changes)
+    refused = trees.outside(runs.tree, [rel for rel, _ in laid])
+    added = [a for a in added if a.rel not in refused]
+    groups, out = _groups(runs, [a for a in added if a.rel.endswith(".py")])
     for group in groups.values():
-        _collected(group, runners)  # the cases there were, before the new files of the tests are laid in
-    _overlay(ctx.tree, changes)
-    out = [line for group in groups.values() for line in _python(ctx, group, runners)]
-    return out + [line for a in added if not a.rel.endswith(".py") for line in _frontend(ctx, a, runners)]
+        _collected(runs, group, runners)  # the cases there were, before the new files of the tests are laid in
+    trees.lay(runs.tree, laid)
+    out += [runs.lines.outside(rel) for rel in sorted(refused)]
+    out += [line for group in groups.values() for line in _python(runs, group, runners)]
+    return out + [line for a in added if not a.rel.endswith(".py") for line in _frontend(runs, a, runners)]
 
 
 def red_first(root: Path, base: str, runners: Runners = REAL) -> list[str]:
-    """Rule 1 for the changes from base to HEAD: each new test case that passes on the base's code."""
+    """Rule 1 for the changes from base to HEAD: each new test case that is not green at HEAD and red at the base, both
+    run in a temporary worktree of their own by the test folder's own runner."""
     root = Path(root)
     changes = gatekeep.since(root, base)
     added = cases.added(changes)
     if not added:
         return []
+    lines, conf = judge.Lines(base), project.load(root)
     try:
-        with trees.worktree(root, base) as tree:
-            return _proven(Base(root, tree, base), changes, added, runners)
+        with trees.worktree(root, "HEAD") as head, trees.worktree(root, base) as tree:
+            return _proven(Runs(root, head, tree, lines, conf), changes, added, runners)
     except trees.TreeError as e:
-        return [f"the new tests could not be run against the code before ({base}): {e}"]
+        return [lines.unrun(rel, e) for rel in sorted({a.rel for a in added})]
