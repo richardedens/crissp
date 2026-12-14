@@ -9,10 +9,11 @@ product owner applies the proposal with crissp approve amendment (lib/approve_am
     applied(pbi_text, Amendment, said)
                                      pure: the PBI with the proposed fields in, the old ones in a History line with the
                                      why and the yes (said.by, said.route), and the proposal gone
-    waiting(root, pbi)               the PBIs with a proposal waiting (one, or every open one): [Waiting]
-    write_applied(root, ids, said, seen)
-                                     the one write after the yes: each PBI's proposals applied, onto the epic
-                                     files only as the question showed them (seen: their bytes), else nothing
+    snapshot(root)                   one read of the open epic files' bytes: what the question and the write use
+    waiting(snapshot, pbi)           the PBIs with a proposal waiting in it (one, or every open one): [Waiting]
+    write_applied(snapshot, waits, said)
+                                     the one write after the yes: the shown amendments applied to the snapshot's
+                                     text, and nothing when a file changed since
     held(root, args)                 the item tool's move to review, refused while a proposal of the PBI waits
     TOOLS, answer(root, args)        the crissp tool's amend: it only proposes
     handlers(item)                   the crissp tool's handlers: amend, and item held (around the tool's own)
@@ -110,6 +111,15 @@ class Waiting:
     amendments: list
 
 
+@dataclass(frozen=True)
+class Snapshot:
+    """The open epic files as one read saw them ({file from the project's root: its bytes}): what the question is built
+    from, what a platform signs, and the only text an approved amendment is applied to."""
+
+    root: Path
+    files: dict
+
+
 def backlog(root: Path) -> Path:
     return root / "crissp" / "backlog"
 
@@ -121,7 +131,11 @@ def _block_end(text: str, start: int) -> int:
 
 
 def _in_file(path: Path) -> list[Located]:
-    text = path.read_text()
+    return _in_text(path, path.read_text())
+
+
+def _in_text(path: Path, text: str) -> list[Located]:
+    """The PBIs of one epic file's text (path: where it is; in done/ every PBI is done)."""
     done = path.parent.name == "done"
     return [
         Located(m["id"], "done" if done else m["status"], path, text, m.start(), _block_end(text, m.start()))
@@ -129,9 +143,9 @@ def _in_file(path: Path) -> list[Located]:
     ]
 
 
-def pbis(root: Path, *, done: bool = True) -> list[Located]:
-    """Every PBI of the epic files; with done, those in done/ too."""
-    files = sorted(backlog(root).glob("E*.md")) + (sorted((backlog(root) / "done").glob("E*.md")) if done else [])
+def pbis(root: Path) -> list[Located]:
+    """Every PBI of the epic files, those in done/ too."""
+    files = sorted(backlog(root).glob("E*.md")) + sorted((backlog(root) / "done").glob("E*.md"))
     return [pbi for path in files for pbi in _in_file(path)]
 
 
@@ -287,37 +301,55 @@ def applied(pbi_text: str, amendment: Amendment, said) -> str:
     return "\n".join(lines) + tail
 
 
-def _relative(root: Path, found: Located) -> str:
-    return str(found.path.relative_to(root))
+def snapshot(root: Path) -> Snapshot:
+    """One read of every open epic file's bytes."""
+    paths = sorted(backlog(root).glob("E*.md"))
+    return Snapshot(root, {str(path.relative_to(root)): path.read_bytes() for path in paths})
 
 
-def waiting(root: Path, pbi: str = "") -> list[Waiting]:
-    """The PBIs with a proposal waiting: the one named (LookupError when the backlog has no such open PBI), else
-    every open one."""
-    found = pbis(root, done=False)
+def _snapshot_pbis(snap: Snapshot) -> list[Located]:
+    return [one for rel, data in snap.files.items() for one in _in_text(snap.root / rel, data.decode())]
+
+
+def waiting(snap: Snapshot, pbi: str = "") -> list[Waiting]:
+    """The PBIs of the snapshot with a proposal waiting: the one named (LookupError when it has no such open PBI), else
+    every one."""
+    found = _snapshot_pbis(snap)
     if pbi:
         found = [one for one in found if one.id == pbi]
         if not found:
             raise LookupError(f"{pbi} is not an open PBI of the backlog")
-    return [Waiting(one.id, _relative(root, one), one.block, parse(one.block)) for one in found if parse(one.block)]
+    rel = {one.id: str(one.path.relative_to(snap.root)) for one in found}
+    return [Waiting(one.id, rel[one.id], one.block, parse(one.block)) for one in found if parse(one.block)]
 
 
-def write_applied(root: Path, ids: list[str], said, seen: dict[str, bytes]) -> list[str]:
-    """The one write after the product owner's yes: every proposal of these PBIs applied, only onto the epic files
-    exactly as the question showed them (seen: each file's bytes then, what a platform signs). ValueError, and nothing
-    written, when one changed since: a proposal written meanwhile was never seen. What it did, per PBI."""
-    changed = [rel for rel, data in seen.items() if (root / rel).read_bytes() != data]
-    if changed:
-        raise ValueError(f"{', '.join(changed)} changed since the question: nothing applied; ask again")
-    done = []
-    for pbi in ids:
-        found = locate(root, pbi)
-        block = found.block
-        for amendment in parse(block):
+def _changed(snap: Snapshot) -> list[str]:
+    """The files whose bytes are no longer the snapshot's."""
+    return [rel for rel, data in snap.files.items() if (snap.root / rel).read_bytes() != data]
+
+
+def _applied_text(text: str, path: Path, waits: list[Waiting], said) -> str:
+    """Pure: an epic file's text with exactly the shown amendments of these PBIs applied (matched by their quote text,
+    so nothing else that waits goes in); the PBIs from the last up, so the earlier ones keep their place."""
+    shown = {w.id: w.amendments for w in waits}
+    for one in sorted(_in_text(path, text), key=lambda found: found.start, reverse=True):
+        block = one.block
+        for amendment in shown.get(one.id, []):
             block = applied(block, amendment, said)
-        write(found.path, found.text[: found.start] + block + found.text[found.end :])
-        done.append(f"amended {pbi} in {_relative(root, found)}: yes by {said.by} ({said.route})")
-    return done
+        text = text[: one.start] + block + text[one.end :]
+    return text
+
+
+def write_applied(snap: Snapshot, waits: list[Waiting], said) -> list[str]:
+    """The one write after the product owner's yes: the amendments the question showed, applied to the snapshot's
+    text it was built from. ValueError, and nothing written, when a file changed since. What it did, per PBI."""
+    changed = _changed(snap)
+    if changed:
+        raise ValueError(f"{', '.join(changed)} changed since the question: ask again")
+    for rel in sorted({w.file for w in waits}):
+        here = [w for w in waits if w.file == rel]
+        write(snap.root / rel, _applied_text(snap.files[rel].decode(), snap.root / rel, here, said))
+    return [f"amended {w.id} in {w.file}: yes by {said.by} ({said.route})" for w in waits]
 
 
 def held(root: Path, args: dict) -> None:

@@ -46,9 +46,11 @@ def shown(waits: list[ba.Waiting]) -> str:
     return "\n".join(lines)
 
 
-def _asking(root: Path, pbi: str, waits: list[ba.Waiting]) -> Asking:
-    """The one question: what the product owner approves is the epic files as they are now, proposals in them."""
-    contents = [(rel, (root / rel).read_bytes()) for rel in sorted({w.file for w in waits})]
+def _asking(snap: ba.Snapshot, pbi: str, waits: list[ba.Waiting]) -> Asking:
+    """The one question, from the snapshot the waits were read from: what the product owner approves (and a platform
+    signs) is those epic files' bytes, proposals in them."""
+    root = snap.root
+    contents = [(rel, snap.files[rel]) for rel in sorted({w.file for w in waits})]
     why = f"amend {', '.join(w.id for w in waits)}"
     code = asked.code(contents, why)
     text = f"crissp approve {code}: apply, as the product owner, these amendments?\n{shown(waits)}\nWhy: {why}"
@@ -64,19 +66,20 @@ def approve(root: Path, words: list[str], yes: Yes = ASK, *, out=sys.stdout) -> 
         print(USAGE, file=out)
         return 2
     try:
-        waits = ba.waiting(root, pbi)
+        snap = ba.snapshot(root)  # one read: the question, its hash and the write all come from it
+        waits = ba.waiting(snap, pbi)
     except LookupError as e:
         print(e, file=out)
         return 1
     if not waits:
         print(f"No amendment of {pbi or 'any PBI'} waits (the crissp tool's amend proposes one).", file=out)
         return 1
-    asking = _asking(root, pbi, waits)
+    asking = _asking(snap, pbi, waits)
     yes_said = said(asking, yes, out)
     if yes_said is None:
         return 1
     try:
-        done = ba.write_applied(root, [w.id for w in waits], yes_said, dict(asking.contents))
+        done = ba.write_applied(snap, waits, yes_said)
     except ValueError as e:  # the yes holds for what the question showed, never for a proposal written since
         print(f"Not applied: {e}", file=out)
         return 1
