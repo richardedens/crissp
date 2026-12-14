@@ -3,8 +3,10 @@ route is one row in ROUTES, never a line in gatekeep.py (lib/gatekeep.py keeps o
 
     ROUTES                    a route's name (the first word after crissp approve) to its module, whose
                               main(argv, root) takes the words after the name and the project's root:
-                                test       an item's tests (lib/approve_tests.py, E12-F2-06)
-                                amendment  a PBI's amendment (lib/approve_amendment.py, E11-F11-07)
+                                crissp approve test <item> [<criterion>]
+                                           an item's tests (lib/approve_tests.py, E12-F2-06)
+                                crissp approve amendment [<id>]
+                                           a PBI's amendment (lib/approve_amendment.py, E11-F11-07)
     dispatch(argv, root)      the route's exit code when argv[0] names a route, else None (a gate's change)
 
 Standard library only.
