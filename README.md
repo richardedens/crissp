@@ -180,7 +180,7 @@ the crissp tool, each card saying how long it has stood in its column; *Findings
 a search; *Decisions* the open ones first, then the decided ones; *Moves* every move: from where to where, when, and in
 which commit, or *not committed* yet. The tab is in the address (`#backlog/findings`), so a link opens it. Only you move
 work to done. The *UX: approved designs* epic fills itself when you approve a design.
-![The backlog board](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/board.jpg)
+![The Backlog tab: Board, Findings, Decisions and Moves](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/board.jpg)
 
 **The workers**: a parallel step's tests spread over what this machine has (CPUs, memory), worker by worker, live.
 ![The workers page](https://raw.githubusercontent.com/richardedens/crissp/main/docs/images/workers.jpg)
