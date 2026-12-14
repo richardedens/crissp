@@ -46,6 +46,21 @@ repository so you do not have to read files for them. Each answer is a few lines
   score in the commit message. Never a disable comment, noqa or raised limit.
 - The whole section: `crissp/CRISSP.md`, *Readable code*.
 
+## Refactoring a knot (the refactor tools; TypeScript and React now, Python next)
+
+Help the developer understand before you change anything, then take one small step at a time:
+
+1. `explain` with the file (and the function or component): tell the developer in plain English what the code does,
+   why it is hard to work on, what is risky about changing it, and two or three ways to make it better with what each
+   costs; recommend one first step and let them choose. Without `explain`: tell them the same from the tools below.
+2. `covered`: which tests hold it. None: `pin` proposes a characterization test; write it and see it green first.
+3. `score`: its numbers against the limits, now and at HEAD; ask again after every edit.
+4. `uses`: every caller and what it passes, before you change its props or move it.
+5. `split`: where it divides by responsibility (a hook, a sub-component, a helper, an API call), never part1/part2.
+6. `move` or `extract` (a dry run first, `write: true` after): code moved with every import rewritten.
+7. `check_refactor` after each step: the covering tests, the lint and the score, in seconds. Then commit, with the
+   score in the message.
+
 ## The project's rules (`brief` names them; checks refuse what breaks them)
 
 - One Python version (`python` in `crissp/testsuite/suites.json`; `brief` says which): every Dockerfile, `requires-python`,
