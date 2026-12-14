@@ -36,7 +36,7 @@ MEASURES = {  # what the hook judges per function: its name in limits.py → how
     "nloc": "lines",
     "params": "parameters",
 }
-SIMPLER = ("ccn", "cognitive", "nloc")  # one of these must go down for a touched legacy function
+SIMPLER = ("ccn", "cognitive", "nloc", "params")  # one of these must go down for a touched legacy function (AC-14)
 ADVICE = (
     "Split it along its responsibilities: take one job out (a step, a case, a part of the screen) into its own "
     "function, component or hook, with a test that pins its behaviour first; guard clauses instead of nesting, a table "
@@ -119,6 +119,11 @@ def _said(over: list[tuple[str, int, int]]) -> str:
     return ", ".join(f"{MEASURES[m]} {v} (limit {limit})" for m, v, limit in over)
 
 
+def _scores(f: dict) -> str:
+    """Each score of a function, as it is: "cyclomatic complexity 7, lines 20, parameters 3"."""
+    return ", ".join(f"{MEASURES[m]} {f[m]}" for m in MEASURES if m in f)
+
+
 def _simpler(old: dict, new: dict) -> bool:
     shared = [m for m in MEASURES if m in old and m in new]
     better = any(new[m] < old[m] for m in shared if m in SIMPLER)
@@ -132,8 +137,10 @@ def _legacy(name: str, old: dict, new: dict, rules: dict) -> str | None:
         return f"{name} was changed and is still {_said(now)}; on_touch is strict: a touched function must be within the limits."
     if _simpler(old, new):
         return None
-    was = ", ".join(f"{MEASURES[m]} {old[m]}" for m in MEASURES if m in old)
-    return f"{name} was changed and is still {_said(now or _over(old, held))} (was {was}). Touched it, so leave it simpler."
+    return (
+        f"{name} was changed and is still {_said(now) if now else _scores(new)} (was {_scores(old)}). Touched it, so "
+        "leave it simpler."
+    )
 
 
 def verdict(name: str, old: dict | None, new: dict, rules: dict) -> str | None:
