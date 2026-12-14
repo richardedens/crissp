@@ -80,8 +80,7 @@
   "crissp/uxsuite/ux_review.py::_next": 13,
   "crissp/uxsuite/ux_review.py::screen": 11,
   "crissp/uxsuite/ux_verdicts.py::after": 11,
-  "src/crissp/cli.py::init": 14,
-  "src/crissp/cli.py::main": 14
+  "src/crissp/cli.py::init": 14
  },
  "cognitive": {
   "crissp/testsuite/lib/asked.py::_vibe_results": 11,
@@ -135,8 +134,7 @@
   "crissp/uxsuite/ux_map.py::_tests": 14,
   "crissp/uxsuite/ux_review.py::_next": 12,
   "crissp/uxsuite/ux_team.py::running": 11,
-  "src/crissp/cli.py::init": 13,
-  "src/crissp/cli.py::main": 14
+  "src/crissp/cli.py::init": 13
  },
  "long_files": {
   "crissp/testsuite/lib/audit.py": 469,
@@ -147,7 +145,7 @@
   "crissp/testsuite/lib/repair.py": 488,
   "crissp/testsuite/lib/sessionview.py": 473,
   "crissp/tool/server.py": 499,
-  "src/crissp/cli.py": 448
+  "src/crissp/cli.py": 444
  },
  "duplicated_lines": 0,
  "limits": {

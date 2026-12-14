@@ -152,7 +152,11 @@ def standard_text() -> str:
 
 
 def crissp_commands() -> set[str]:
-    return set(re.findall(r'add_parser\(\s*"([a-z-]+)"', (REPO / "src/crissp/cli.py").read_text())) | {
+    """The subcommands cli.py adds: one by one (add_parser), and the plain ones from its PLAIN table."""
+    code = (REPO / "src/crissp/cli.py").read_text()
+    plain = code.split("\nPLAIN = (", 1)[1].split("\n)\n", 1)[0]
+    added = re.findall(r'add_parser\(\s*"([a-z-]+)"', code) + re.findall(r'^\s+\("([a-z-]+)",', plain, re.M)
+    return set(added) | {
         "check",
         "check-all",
         "deploy",

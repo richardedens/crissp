@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "39686ca37c1724c08404dc60ef54ccdda61b8c8d",
+ "commit": "f6fda50ab1570a60b4548c1b492d291f6c458a28",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -133,6 +133,10 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/cbor.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/check.py": {
      "branch": 100.0,
      "line": 100.0
@@ -233,7 +237,19 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/owners.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/p256.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/pageframe.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/passkey.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -314,6 +330,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/run.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/secure.py": {
      "branch": 100.0,
      "line": 100.0
     },

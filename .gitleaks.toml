@@ -8,3 +8,15 @@ description = "A made-up DB_PASSWORD in the test of the cluster plan's secret ru
 condition = "AND"
 paths = ['''^crissp/testsuite/tests/test_cluster_plan\.py$''']
 regexes = ['''^db-secret-0123456789abcdef$''']
+
+[[allowlists]]
+description = "Wycheproof's published ECDSA P-256 test vectors (Apache-2.0): public keys and signatures as hex, never a secret."
+condition = "AND"
+paths = ['''^crissp/testsuite/tests/fixtures/wycheproof-ecdsa-p256-sha256\.json$''']
+regexes = ['''^[0-9a-f]+$''']
+
+[[allowlists]]
+description = "RFC 6979 A.2.5's published P-256 example key and nonces, in the P-256 tests: never a real key."
+condition = "AND"
+paths = ['''^crissp/testsuite/tests/test_p256\.py$''']
+regexes = ['''^0x[0-9A-F]{64}$''']
