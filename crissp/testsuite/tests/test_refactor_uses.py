@@ -90,6 +90,7 @@ def test_the_registry_offers_it():
 
 
 def test_facts_asks_the_typescript_side_and_keeps_the_pin_tools_keys(tmp_path, asked):
+    """covers: E11-F10-04/AC-1, AC-2, AC-3 (facts: the uses, what each passes, the unit's own facts, for pin)"""
     found = refactor_uses.facts(tmp_path, "src/ui/Card.tsx", "Card")
     assert asked == [(tmp_path, "uses", {"file": "src/ui/Card.tsx", "name": "Card"})]
     for key in ("uses", "unpassed", "imports", "hooks", "api"):
@@ -131,7 +132,11 @@ def test_a_wrong_question_is_refused_before_node_runs(tmp_path, asked, args, sai
 
 
 def test_the_answer_names_every_use_what_it_passes_and_the_units_own_facts(tmp_path, asked):
-    """An import a listed use came through is not said twice; a re-export is."""
+    """An import a listed use came through is not said twice; a re-export is.
+
+    covers: E11-F10-04/AC-1, AC-2, AC-3 (every use with its import, what it passes, the props no caller passes, its
+    imports, hooks and API calls)
+    """
     said = refactor_uses.answer(tmp_path, "uses", {"file": "src/ui/Card.tsx", "name": "Card"})
     assert said.splitlines() == [
         "Card (component, src/ui/Card.tsx): 4 uses in 4 files",
@@ -148,6 +153,7 @@ def test_the_answer_names_every_use_what_it_passes_and_the_units_own_facts(tmp_p
 
 
 def test_a_function_says_arguments_and_parameters(tmp_path, asked):
+    """covers: E11-F10-04/AC-2 (a hook's arguments, the parameters no call passes)"""
     call = {"file": "src/a.ts", "line": 2, "via": "this file", "how": "call", "passes": {}}
     asked.answer = {"kind": "hook", "uses": [call], "unpassed": ["page"]}
     said = refactor_uses.answer(tmp_path, "uses", {"file": "src/ui/Card.tsx", "name": "useOrders"}).splitlines()
@@ -158,6 +164,7 @@ def test_a_function_says_arguments_and_parameters(tmp_path, asked):
 
 
 def test_a_name_used_nowhere_is_answered_as_such(tmp_path, asked):
+    """covers: E11-F10-04/AC-4"""
     asked.answer = {"kind": "component", "unpassed": ["text"], "importers": CARD["importers"]}
     said = refactor_uses.answer(tmp_path, "uses", {"file": "src/ui/Card.tsx", "name": "Badge"}).splitlines()
     assert said[0] == "Badge (component, src/ui/Card.tsx) is used nowhere in the project"
@@ -175,6 +182,7 @@ def _many(count, passes):
 
 
 def test_many_uses_stay_compact(tmp_path, asked):
+    """covers: E11-F10-04/AC-1 (many uses: counted, never silently dropped)"""
     passes = {f"prop{i}": "x" * 50 for i in range(9)}
     importers = [{"file": f"src/i{i}.ts", "line": 1, "via": "export { Card }"} for i in range(20)]
     asked.answer = CARD | {"uses": _many(40, passes), "importers": importers, "imports": [f"m{i}" for i in range(30)]}
@@ -188,7 +196,28 @@ def test_many_uses_stay_compact(tmp_path, asked):
 
 
 def test_at_most_fifteen_uses_are_listed(tmp_path, asked):
+    """covers: E11-F10-04/AC-1 (the uses past fifteen are counted)"""
     asked.answer = CARD | {"uses": _many(40, {})}
     said = refactor_uses.answer(tmp_path, "uses", {"file": "src/ui/Card.tsx", "name": "Card"})
     assert said.count("src/use") == refactor_uses.MOST_USES == 15
     assert "… and 25 more uses" in said
+
+
+def test_a_plain_functions_arguments_by_parameter_and_the_parameter_no_call_passes(tmp_path, asked):
+    """covers: E11-F10-04/AC-1, AC-2 (a plain function, used through a renamed re-export and a renamed import: what
+    uses.mjs answers for fixtures/uses/src/money/price.ts)"""
+    through = {"file": "src/shop/Total.tsx", "line": 7, "how": "call"}
+    asked.answer = {
+        "kind": "function",
+        "uses": [
+            through | {"via": 'import { cost } from "."', "passes": {"amount": "amount", "currency": '"USD"'}},
+            through | {"via": 'import { price as raw } from "../money/price"', "passes": {"amount": "3"}},
+        ],
+        "props": ["amount", "currency", "rounding"],
+        "unpassed": ["rounding"],
+    }
+    said = refactor_uses.answer(tmp_path, "uses", {"file": "src/ui/Card.tsx", "name": "price"}).splitlines()
+    assert said[0] == "price (function, src/ui/Card.tsx): 2 uses in 1 file"
+    assert said[1] == 'src/shop/Total.tsx:7 via import { cost } from ".": amount=amount, currency="USD"'
+    assert said[2] == 'src/shop/Total.tsx:7 via import { price as raw } from "../money/price": amount=3'
+    assert "parameters no call passes: rounding" in said
