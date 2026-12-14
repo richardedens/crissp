@@ -1,0 +1,5 @@
+{
+  // two aliases, a type-only import, a star re-export and a dynamic import of the same file (E11-F10-07/AC-1, F-216)
+  "compilerOptions": { "strict": true, "module": "esnext", "target": "es2022", "moduleResolution": "bundler", "paths": { "@ui/*": ["./src/ui/*"], "@/*": ["./src/*"] } },
+  "include": ["src"]
+}

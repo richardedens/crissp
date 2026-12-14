@@ -84,6 +84,7 @@ def _ask(root, env, answer, question=("move", MOVE)):
 
 
 def test_the_tools_say_when_an_agent_calls_them_and_take_only_their_fields():
+    """covers: E11-F10-07 (no criterion: the Why, instead of editing imports by hand)"""
     assert [t["name"] for t in refactor_move.TOOLS] == ["move", "extract"]
     for tool in refactor_move.TOOLS:
         assert "instead of editing imports by hand" in tool["description"] and "dry run" in tool["description"]
@@ -93,11 +94,13 @@ def test_the_tools_say_when_an_agent_calls_them_and_take_only_their_fields():
 
 
 def test_the_registry_offers_both():
+    """covers: E11-F10-07/AC-1, AC-2 (offered through E11-F10-01)"""
     loaded = refactor_tools.loaded()
     assert [t["name"] for t in loaded["move"].TOOLS] == ["move", "extract"]
 
 
 def test_a_dry_run_answers_the_edits_and_writes_nothing(root, env):
+    """covers: E11-F10-07/AC-3"""
     said, asked = _ask(root, env, MOVED)
     assert asked == [("move.mjs", MOVE | {"check": False})]
     assert said.splitlines() == [
@@ -111,6 +114,7 @@ def test_a_dry_run_answers_the_edits_and_writes_nothing(root, env):
 
 
 def test_with_write_every_text_is_written_and_the_moved_file_removed(root, env):
+    """covers: E11-F10-07/AC-1, AC-4 (with write, a clean result is written)"""
     (root / "src" / "app.ts").chmod(0o750)
     said, asked = _ask(root, env, MOVED, WRITE)
     assert asked[0][1]["check"] is True
@@ -123,6 +127,7 @@ def test_with_write_every_text_is_written_and_the_moved_file_removed(root, env):
 
 
 def test_an_extract_names_what_it_takes_out(root, env):
+    """covers: E11-F10-07/AC-2, AC-3"""
     created = {"edits": [{"file": "src/ui/b.ts", "created": True, "hunks": []}], "files": [], "gone": []}
     said, asked = _ask(
         root, env, created, ("extract", {"file": "src/ui/Button.ts", "name": "button", "to": "src/ui/b.ts"})
@@ -141,6 +146,7 @@ def _unchanged(root):
 
 
 def test_a_result_that_type_checks_worse_writes_nothing_and_says_what(root, env):
+    """covers: E11-F10-07/AC-4"""
     before = _unchanged(root)
     worse = [f"src/app.ts:{n}: Cannot find name 'x'." for n in range(1, 8)]
     said, _ = _ask(root, env, MOVED | {"worse": worse}, WRITE)
@@ -158,6 +164,7 @@ def test_a_result_that_type_checks_worse_writes_nothing_and_says_what(root, env)
     ],
 )
 def test_an_edit_outside_the_project_or_into_crissps_files_writes_nothing(root, env, file, why):
+    """covers: E11-F10-07/AC-4"""
     before = _unchanged(root)
     answer = MOVED | {"files": [*MOVED["files"], {"file": file, "text": "x"}]}
     said, _ = _ask(root, env, answer, WRITE)
@@ -166,11 +173,13 @@ def test_an_edit_outside_the_project_or_into_crissps_files_writes_nothing(root, 
 
 
 def test_a_removal_is_held_to_the_same_guard(root, env):
+    """covers: E11-F10-07/AC-4"""
     said, _ = _ask(root, env, MOVED | {"gone": ["crissp/CRISSP.md"]}, WRITE)
     assert "Nothing written: crissp/CRISSP.md is crissp's" in said
 
 
 def test_a_write_that_fails_halfway_leaves_every_file_as_it_was(root, env):
+    """covers: E11-F10-07/AC-4"""
     (root / "blocked").write_text("a file where a folder would be")
     before = _unchanged(root)
     answer = MOVED | {"files": [*MOVED["files"], {"file": "blocked/c.ts", "text": "x"}]}
@@ -180,6 +189,7 @@ def test_a_write_that_fails_halfway_leaves_every_file_as_it_was(root, env):
 
 
 def test_a_long_answer_stays_compact(root, env):
+    """covers: E11-F10-07/AC-3"""
     long = {"line": 3, "old": "x" * 200, "new": "a\n  b\n"}
     many = [{"file": f"src/f{n}.ts", "hunks": [long] * 5} for n in range(40)]
     said, _ = _ask(root, env, {"edits": many, "files": [], "gone": []})
@@ -202,24 +212,28 @@ def test_a_long_answer_stays_compact(root, env):
     ],
 )
 def test_a_wrong_move_is_said(root, env, args, why):
+    """covers: E11-F10-07 (no criterion: the question is checked)"""
     with pytest.raises(ValueError, match=why):
         refactor_move.answer(root, "move", args, _tools(Node({}), env))
 
 
 @pytest.mark.parametrize("name", [None, "", "two words", "1st"])
 def test_an_extract_needs_a_name(root, env, name):
+    """covers: E11-F10-07 (no criterion: the question is checked)"""
     args = {"file": "src/app.ts", "to": "src/b.ts"} | ({} if name is None else {"name": name})
     with pytest.raises(ValueError, match="name: the name of a top-level function"):
         refactor_move.answer(root, "extract", args, _tools(Node({}), env))
 
 
 def test_an_extract_may_go_into_a_file_that_is_there(root, env):
+    """covers: E11-F10-07/AC-2"""
     answer = {"edits": [], "files": [], "gone": []}
     said, _ = _ask(root, env, answer, ("extract", {"file": "src/app.ts", "name": "$app", "to": "src/ui/Button.ts"}))
     assert said.startswith("extract $app from src/app.ts → src/ui/Button.ts: 0 files change")
 
 
 def test_what_is_missing_is_said(root, env):
+    """covers: E11-F10-07 (no criterion: what is missing is said, as E11-F10-01/AC-2)"""
     with pytest.raises(LookupError, match=r"src/none\.ts is not there"):
         refactor_move.answer(root, "move", {"file": "src/none.ts", "to": "src/b.ts"}, _tools(Node({}), env))
     with pytest.raises(ValueError, match="unknown tool split"):
@@ -227,5 +241,6 @@ def test_what_is_missing_is_said(root, env):
 
 
 def test_it_says_nothing_on_stdout(root, env, capsys):
+    """covers: E11-F10-07 (no criterion: the crissp tool's MCP channel stays clean)"""
     _ask(root, env, MOVED, WRITE)
     assert capsys.readouterr().out == ""
