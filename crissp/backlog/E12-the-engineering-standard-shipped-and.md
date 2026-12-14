@@ -250,7 +250,7 @@ Tests      test_approve.py: each route accepted and refused (a stand-in TTY, a f
 Standards  GOV-ROLE-001, GOV-ROLE-002, TEST-ROLE-003, SEC-INT-001, SEC-INT-003, AI-SDLC-001, AI-SDLC-011
 Depends    D-09, E12-F2-01
 
-### E12-F2-07 · crissp secure: a passkey for the project, and its signature verified with the standard library [doing] [L]
+### E12-F2-07 · crissp secure: a passkey for the project, and its signature verified with the standard library [review] [L]
 Why        D-10, F-215: an agent runs as the product owner's OS user, so a file, a generated key or a passphrase prompt
            does not prove a person's yes. A passkey does: the OS and the hardware refuse to sign without the person's
            touch or face. Before any approval can rest on it, crissp has to register the passkey and verify what it
