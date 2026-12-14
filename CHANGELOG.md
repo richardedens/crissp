@@ -4,6 +4,26 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
+- **Refactoring tools for agents, TypeScript and React first (E11-F10).** An agent that refactors a complex,
+  barely tested frontend no longer works blind. Seven new crissp tool calls answer it in seconds while it works:
+  - `covered`: which tests reach a file or function (through imports, barrels and path aliases, the uxsuite's
+    journeys and screen tests, and the coverage report); none means pin it first.
+  - `pin`: a characterization test for untested code, rendered or called the way its real callers do, queried by
+    role, label and text, in the project's own runner (vitest or jest). It writes nothing.
+  - `score`: one function's or component's numbers against crissp's limits, now and at HEAD.
+  - `uses`: every caller and the props or arguments it passes, the props no caller passes, and the code's own
+    imports, hooks and API calls.
+  - `split`: where a component or function divides by responsibility (a hook, a sub-component, a helper, an API
+    call), with each part's inputs, outputs and estimated score; or why it should stay one.
+  - `move` and `extract`: a file moved, or a function, component, hook or type taken into its own file, with every
+    import rewritten by TypeScript's own language service. A dry run first; `write: true` writes only when the result
+    type-checks no worse than before.
+  - `check_refactor`: one step proven: the tests that cover the changed files, the lint and the score against HEAD,
+    and whether a split only moved the count around. It changes nothing.
+
+  They use the TypeScript compiler crissp's frontend lint already pins, so a project installs nothing new. crissp's
+  agent skill now gives the order: explain the code in plain English and let the developer choose first, then cover
+  it with a test, then change it one checked step at a time. Python comes next (E11-F10-10).
 - **A passkey for your project (E12-F2-07, D-10, D-11).** An agent runs as your OS user, so a file, a key on disk or a
   prompt does not prove that you said yes. A passkey does: your device signs only after your fingerprint, face or PIN.
   `crissp secure` opens the dashboard's Secure page on localhost. There you register a passkey (Touch ID, Windows
