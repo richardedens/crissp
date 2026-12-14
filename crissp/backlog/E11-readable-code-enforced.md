@@ -1155,7 +1155,7 @@ History    2026-12-14 amended. What was: Design: the stages are architect, teste
            2026-12-14): this PBI also owns the one chain of holds, which closes the bypass the UX suite's writers had
            (F-227), and the History frame every hand-off uses.. Yes: akimosoft (terminal)
 
-### E11-F12-02 · A new PBI is made for the workflow (item creation)                      [doing] [S]
+### E11-F12-02 · A new PBI is made for the workflow (item creation)                      [review] [S]
 Why        A PBI written loosely ("works well", one line of criteria, no coder named) cannot be tested from its criteria
            or handed to the right coder. The orchestrator's PBI is the Architect's and the Tester's whole input.
 What       Design. crissp/tool/pbi_format.py (pure, standard library only) is the one PBI format: BODY (Why, What,
