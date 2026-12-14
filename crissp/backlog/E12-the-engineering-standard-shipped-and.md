@@ -276,7 +276,7 @@ Tests      test_cbor.py and test_p256.py (RFC and Wycheproof vectors, pure); tes
 Standards  IAM-AUTHN-005, SEC-INT-001, SEC-INT-003, GOV-ROLE-001, AI-SDLC-001
 Depends    D-10, F-215
 
-### E12-F2-08 · Every approval is a page you confirm with your passkey; an unsigned approval is red [todo] [L]
+### E12-F2-08 · Every approval is a page you confirm with your passkey; an unsigned approval is red [parked] [L]
 Why        D-10 revises D-09 (3): a page may approve when the approval needs the person's touch. Today an entry in
            approvals.json with the right hash and the route terminal or Claude Code passes, and nothing proves where the
            yes came from (F-215).
@@ -302,6 +302,38 @@ Tests      test_approve.py and test_gatekeep.py: each kind approved through the 
            verified assertion; ESLint and the limits on the page's script.
 Standards  GOV-ROLE-001, GOV-ROLE-002, TEST-ROLE-003, SEC-INT-001, SEC-INT-003, AI-SDLC-011, FE-SEC-003, FE-SEC-006
 Depends    D-10, E12-F2-07, E12-F2-06
+
+### E12-F2-09 · Approvals by passkey, opt-in: one page and one touch for everything that waits [todo] [L]
+Why        D-11 (revising D-10), F-215: a project that wants proof of where an approval came from (a team, CI,
+           compliance) can have it, without a touch per change; a solo project keeps today's routes. Replaces the parked
+           E12-F2-08.
+What       Off by default. When approvers.json as committed names an owner and says "approvals": "passkey", crissp
+           approve (a gate, a test, tripwire --seen) no longer takes a yes itself: it queues what it asks for and prints
+           the dashboard link; the agent's question tool and the terminal only point to it. The page lists everything
+           that waits (each gate's diff and why, each test's cases or steps beside the mockup, the tripwire hits), each
+           with its hash, and one Approve starts one WebAuthn assertion whose challenge binds all those hashes and
+           reasons. crissp verifies it (E12-F2-07) and writes every entry with the assertion (credential id,
+           authenticatorData, clientDataJSON, signature). Then the hook, crissp check and CI hold every new entry to a
+           valid signature by an owner in approvers.json as committed; an entry without one is red, naming the file or
+           test. Entries made before it was switched on, and crissp init's and repair's own entries, stay held and are
+           listed until approved once. The platform's signed answer (F-203) stays the route for headless agents.
+           Switching it off is a change of approvers.json, so it needs the owner's touch.
+Done when  AC-1: switched off (no owner, or no "approvals": "passkey"), every approval works exactly as today. AC-2:
+           switched on, an approval is written only after one valid passkey assertion bound to exactly the hashes and
+           reasons of everything on the page; crissp approve run by an agent prints the link and writes nothing. AC-3:
+           switched on, a new entry without a valid signature, or with one over other content, turns the hook, crissp
+           check and CI red, naming it. AC-4: the page shows each item's content (the cases or steps, or the gate's
+           change) and hash before the touch; Approve without user verification writes nothing, and no other route or
+           form writes approvals.json. AC-5: the older and crissp's own entries are listed until approved once; the
+           platform route (F-203) still works; switching it off needs the owner's touch.
+Tests      test_approve.py, test_gatekeep.py and test_tripwire_seen.py: off, today's routes unchanged; on, each kind
+           queued and approved together through the page's routes with a stand-in authenticator; refused without user
+           verification, with another challenge, an unknown key, or content changed after it was shown.
+           test_approved_tests.py: a planted entry with the right hash but no signature is red in the hook's and crissp
+           check's changes. Dashboard tests: the page renders every kind, and no route writes approvals.json without a
+           verified assertion; ESLint and the limits on the page's script.
+Standards  GOV-ROLE-001, GOV-ROLE-002, TEST-ROLE-003, SEC-INT-001, SEC-INT-003, AI-SDLC-011, FE-SEC-003, FE-SEC-006
+Depends    D-11, E12-F2-07, E12-F2-06, E12-F9-09
 
 ## E12-F3 · crissp's guard completed: roles, protected paths, a check after every edit   [todo]
 Why        crissp's guard stays (it reads shell commands properly and fails closed); what the standard's hook template
@@ -788,7 +820,7 @@ Tests      test_check_scripts.py, the deploy tests
 Standards  TEST-GATE-005, SC-REL-004
 Depends    —
 
-### E12-F9-08 · deploy.sh asks for the passkey before it trusts the release certificate  [todo] [M]
+### E12-F9-08 · deploy.sh asks for the passkey before it trusts the release certificate  [parked] [M]
 Why        D-10, F-215, SC-REL-002, SC-REL-004: deploy.sh trusts crissp/testsuite/results/release.json, which an agent's
            shell can write as green. A deploy is a production change, and a person has to confirm it in a way an agent
            cannot.
@@ -806,3 +838,27 @@ Tests      test_release.py and the deploy check tests: deploy.sh with a stand-in
            reason; a planted green release.json refused; never a real cluster, registry or device.
 Standards  SC-REL-001, SC-REL-002, SC-REL-004, GOV-ROLE-001, SEC-INT-001
 Depends    D-10, E12-F2-07
+
+### E12-F9-09 · deploy.sh asks for the passkey before it trusts the release certificate, once the project has an owner [todo] [M]
+Why        D-11 (revising D-10), F-215, SC-REL-002, SC-REL-004: deploy.sh trusts crissp/testsuite/results/release.json,
+           which an agent's shell can write as green. A deploy is a production change; it is the one place a solo
+           project needs a confirmation an agent cannot give, at the cost of one touch per release. Replaces the parked
+           E12-F9-08.
+What       When approvers.json as committed names an owner (E12-F2-07), deploy.sh opens a dashboard page that shows the
+           certificate (version, commit, full-run id and date, changes since, guard results) and its hash. The owner
+           confirms with their passkey over a challenge that binds the certificate's hash and the commit. deploy.sh
+           checks the assertion against the owner keys in approvers.json as committed, and keeps the signed confirmation
+           as release evidence (who, when, what) for crissp evidence (E12-F9-01). Without an owner, deploy.sh works as
+           today and says once that a passkey (crissp secure) would guard the release. The first owner's approvers.json
+           is approved at the terminal, once (D-11). --cluster-plan asks for nothing and changes nothing.
+Done when  AC-1: with an owner, deploy.sh deploys only after a valid passkey assertion over this certificate and commit.
+           AC-2: a certificate written by hand, one for another commit, or a missing, unverified (no UV flag) or invalid
+           assertion is refused, with the reason named. AC-3: the confirmation (person, time, certificate hash,
+           assertion) is kept as release evidence. AC-4: without an owner, deploy.sh deploys as today and says how to
+           switch the touch on. AC-5: --cluster-plan asks for no touch and changes nothing.
+Tests      test_release.py and the deploy check tests: with a stand-in authenticator, deploy accepted; refused per
+           reason; a planted green release.json refused; without an owner, today's behaviour and the hint; never a real
+           cluster, registry or device. Dashboard tests: the page shows the certificate and hash, and its route answers
+           only the page's origin.
+Standards  SC-REL-001, SC-REL-002, SC-REL-004, GOV-ROLE-001, SEC-INT-001, FE-SEC-003, FE-SEC-006
+Depends    D-11, E12-F2-07
