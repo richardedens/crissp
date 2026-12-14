@@ -4,8 +4,9 @@ changed in a commit of its own is apart even when a later commit of the range ch
 changed in the same commit as that code is named, wherever the commit sits in the range. The commit hook judges one
 commit already (lib/test_first.py structural).
 
-    commits(root, base)               the commits from base to HEAD, oldest first, along the first parents
-    changes_of(root, commit)          each file the commit changed against its first parent: (file, then, now)
+    commits(root, base)               the commits from base to HEAD, oldest first, merges left out (a merge is not
+                                      judged: the commits it brings in are)
+    changes_of(root, commit)          each file the commit changed against its parent: (file, then, now)
     structural(root, changes, base)   rule 2 over the changes from base to HEAD, rule 3 over each commit of them
 
 git runs without git's own environment (lib/test_first_tree.py git), so a run under the commit hook never touches the
@@ -20,12 +21,12 @@ import test_first
 from test_first_tree import git
 from test_first_units import text
 
-FIRST_PARENT = ("-r", "--root", "--no-commit-id", "--diff-merges=first-parent", "--name-only", "-z", "--no-renames")
+AGAINST_PARENT = ("-r", "--root", "--no-commit-id", "--name-only", "-z", "--no-renames")
 
 
 def commits(root: Path, base: str) -> list[str]:
-    """The commits from base to HEAD, oldest first; a merge follows its first parent (none when git cannot tell)."""
-    done = git(root, "rev-list", "--reverse", "--first-parent", f"{base}..HEAD")
+    """The branch's own commits from base to HEAD, oldest first, merges left out (none when git cannot tell)."""
+    done = git(root, "rev-list", "--reverse", "--no-merges", f"{base}..HEAD")
     return text(done.stdout).split()
 
 
@@ -35,8 +36,8 @@ def _blob(root: Path, spec: str) -> bytes | None:
 
 
 def changes_of(root: Path, commit: str) -> list[tuple[str, bytes | None, bytes | None]]:
-    """Each file the commit changed against its first parent (the first commit against nothing): (file, then, now)."""
-    listed = git(root, "diff-tree", *FIRST_PARENT, commit)
+    """Each file the commit changed against its parent (the first commit against nothing): (file, then, now)."""
+    listed = git(root, "diff-tree", *AGAINST_PARENT, commit)
     names = [n for n in text(listed.stdout).split("\0") if n]
     return [(n, _blob(root, f"{commit}^1:{n}"), _blob(root, f"{commit}:{n}")) for n in names]
 
