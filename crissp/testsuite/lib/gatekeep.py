@@ -14,8 +14,8 @@ while a later date, a higher ceiling or any other change of suites.json is the p
                                            Vibe: lib/asked.py, F-187; the app writes that answer, never the model), or
                                            typed approve at a terminal (/dev/tty). An agent may run it: it then says the
                                            one question to ask. An approval holds for that content and reason only.
-    crissp approve test <item> [<criterion>]   an item's tests (lib/approve_tests.py, E12-F2-06), and
-    crissp approve amendment [<id>]        a PBI's amendment (lib/approve_amendment.py, E11-F11-07), on the same route
+    crissp approve test|amendment ...      an item's tests or a PBI's amendment, on the same route: each route its
+                                           own module, the routes in lib/approve_routes.py (E11-F12-06)
     crissp approve <file>... --why "..." --by "Name <email>" --via <platform> --answer <signed answer>
                                            the same yes, given on a platform the project trusts and signed there
                                            (F-203): lib/approvers.py checks it against the key approvers.json trusts
@@ -45,8 +45,7 @@ from typing import TextIO
 
 import approval_route  # E12-F2-06: the three routes of the product owner's yes, for a gate and a test alike
 import approvals_file
-import approve_amendment  # E11-F11-07: crissp approve amendment
-import approve_tests  # E12-F2-06: crissp approve test
+import approve_routes  # E11-F12-06: crissp approve test, crissp approve amendment and every other route
 import approved_tests  # E12-F2-06: a test's approval that crissp approve could not have written
 import approvers  # F-203: the product owner's yes, signed by a platform the project trusts
 import asked  # F-187: the product owner's yes in their agent's own question
@@ -502,14 +501,14 @@ def approve(root: Path, files: list[str], why: str, yes: Yes = ASK, *, out=sys.s
 
 
 OPTIONS = ("--why", "--by", "--via", "--answer")
-ROUTES = {"test": approve_tests, "amendment": approve_amendment}  # E12-F2-06, E11-F11-07: their own approvals
 
 
 def main(argv: list[str], root: Path | None = None) -> int:
     """crissp approve <file>... --why "..." [--by "Name <email>" --via <platform> --answer <signed answer>]"""
     root = Path(root or os.environ.get("CRISSP_ROOT") or os.getcwd()).resolve()
-    if argv and argv[0] in ROUTES:  # crissp approve test <item> [<criterion>], crissp approve amendment [<id>]
-        return ROUTES[argv[0]].main(argv[1:], root)
+    routed = approve_routes.dispatch(argv, root)  # crissp approve test <item> [<criterion>], amendment [<id>] ...
+    if routed is not None:
+        return routed
     given, files = approval_route.options(argv, OPTIONS)
     why = given.pop("why", "")
     return approve(root, files, why, yes=Yes(platform=given)) if given else approve(root, files, why)
