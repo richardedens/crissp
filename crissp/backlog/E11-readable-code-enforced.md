@@ -615,3 +615,32 @@ Tests      test_template.py and test_repair_agents.py: the files are placed, cur
            ask-before-change steps.
 Standards  QA-FLOW-002, QA-SIM-001, AI-SDLC-001, AI-SDLC-011, SEC-INT-001
 Depends    E11-F10-02 to E11-F10-09, E11-F10-11; Python for the backend: E11-F10-10
+
+### E11-F10-13 · Test-first proven, frontend and backend: a new test fails on the code before it, a change keeps its tests apart [todo] [M]
+Why        Coverage and approvals do not prove a test came first: code written first and a test that passes after it are
+           green everywhere. The agreement says every change starts with a test that fails without it; crissp should
+           check that, not trust it, for TypeScript and Python alike.
+What       lib/test_first.py judges the changes between two commits (the staged ones for the hook, the ones since the
+           last green state for crissp check). Rule 1, red first: every test case the changes add (pytest functions and
+           parametrized cases; vitest and jest test and it blocks) is run against the code as it was before (a temporary
+           worktree of the base commit with only the new test files put in) and must fail there; one that passes there
+           tested nothing new, and is named. Rule 2, a change has a test: changed code that no test reached before the
+           change (covered.tests_for for the frontend, coverage for Python) and that the changes add no failing-first
+           test for is named: pin it first. Rule 3, tests apart from the code: a commit that changes an existing test's
+           expectations (its assertions, expected values or snapshots) together with the code it covers is named, unless
+           the test is new under rule 1 or the product owner approved that test (approvals.json, kind test). The hook
+           runs rules 2 and 3 (fast, from the staged changes); crissp check and the full run run rule 1 too. A pure
+           rename or a move (the move and extract tools) is no change of behaviour: its tests stay as they were and
+           pass.
+Done when  AC-1: a new test that passes on the base commit's code is red in crissp check, naming the test; one that
+           fails there and passes now is green. AC-2: changed code with no test reaching it before and no red-first test
+           is red, naming the function and "pin it first". AC-3: a commit that changes an existing test's expectations
+           together with the code it covers is red in the hook and crissp check, unless the test is new (rule 1) or
+           approved. AC-4: all three hold for Python (pytest) and TypeScript (vitest, jest). AC-5: the base commit's
+           worktree is temporary and removed, and nothing in the project's tree is changed.
+Tests      test_test_first.py: fixture git repositories with a Python package and a TypeScript package; a test written
+           first (green), a test written after the code (red), code changed without a test (red), a test's assertion
+           changed with its code (red), the same with an approval (green), a move with its tests unchanged (green);
+           stand-ins for the test runners plus one real pytest run.
+Standards  TEST-BEH-002, TEST-GATE-001, TEST-ROLE-002, QA-FLOW-002, AI-SDLC-011
+Depends    E11-F10-03, E12-F2-06
