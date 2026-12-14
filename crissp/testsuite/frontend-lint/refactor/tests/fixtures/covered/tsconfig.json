@@ -1,0 +1,5 @@
+{
+  // the tests under tests/ are outside include, as projects often have them: covered finds them by their names
+  "compilerOptions": { "jsx": "react-jsx", "strict": true, "baseUrl": ".", "paths": { "@/*": ["src/*"] } },
+  "include": ["src"]
+}
