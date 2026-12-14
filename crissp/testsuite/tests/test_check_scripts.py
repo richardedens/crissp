@@ -85,6 +85,7 @@ def product(tmp_path: Path) -> Path:
         "approvals_file.py",  # approvals.json, read by gatekeep.py (E12-F2-06)
         "approval_route.py",  # the three routes of the yes (E12-F2-06)
         "approved_tests.py",  # a test's approval (E12-F2-06)
+        "approve_routes.py",  # crissp approve's routes, read by gatekeep.py (E11-F12-06)
         "approve_tests.py",  # crissp approve test (E12-F2-06)
         "approve_amendment.py",  # crissp approve amendment (E11-F11-07)
         "backlog_amend.py",  # the amendments of a PBI, read by approve_amendment.py (E11-F11-07)
