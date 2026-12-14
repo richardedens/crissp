@@ -37,6 +37,19 @@ DECISIONS = """| # | Question | Options | Recommendation |
 """
 
 
+REFACTOR = {t["name"] for t in srv.refactor_tools.tools(srv.refactor_tools.loaded())}  # E11-F10, one module each
+
+
+def built_in(names: list[str]) -> list[str]:
+    """The crissp tool's own tools, without the refactor tools its registry adds as they are built (E11-F10)."""
+    return [n for n in names if n not in REFACTOR]
+
+
+def test_the_refactor_tools_the_registry_loads_are_offered_and_answered():
+    assert srv.refactor_tools is not None
+    assert not REFACTOR - {t["name"] for t in srv.TOOLS} and not REFACTOR - set(srv.HANDLERS)
+
+
 def _repo(tmp_path: Path, version: str = "0.1.0\n", cert: str | None = None) -> Path:
     b = tmp_path / "crissp" / "backlog"
     (b / "done").mkdir(parents=True)
@@ -140,7 +153,8 @@ def test_it_speaks_mcp(tmp_path):
     assert init["result"]["protocolVersion"] == "2025-03-26" and init["result"]["serverInfo"]["name"] == "crissp"
     assert srv.handle(root, {"id": 2, "method": "initialize"})["result"]["protocolVersion"] == srv.PROTOCOL
     assert srv.handle(root, {"method": "notifications/initialized"}) is None
-    assert [t["name"] for t in srv.handle(root, {"id": 3, "method": "tools/list"})["result"]["tools"]] == [
+    listed = [t["name"] for t in srv.handle(root, {"id": 3, "method": "tools/list"})["result"]["tools"]]
+    assert built_in(listed) == [
         "brief",
         "stage",
         "backlog",
@@ -156,6 +170,7 @@ def test_it_speaks_mcp(tmp_path):
         "images",
         "standards",
     ]
+    assert listed[len(built_in(listed)) :] == sorted(REFACTOR, key=listed.index)  # E11-F10: after the built-in ones
     call = srv.handle(
         root, {"id": 4, "method": "tools/call", "params": {"name": "backlog", "arguments": {"id": "D-04"}}}
     )
@@ -907,7 +922,7 @@ def test_run_status_and_dashboard_answer_over_mcp(tmp_path, monkeypatch):
     assert call("run", {"what": "check-plan"})["content"][0]["text"].endswith("plan")
     assert call("status")["content"][0]["text"].startswith("Lock: free")
     assert call("dashboard")["isError"]  # no crissp/test.sh here
-    assert [t["name"] for t in srv.TOOLS][-5:] == ["run", "status", "dashboard", "images", "standards"]
+    assert built_in([t["name"] for t in srv.TOOLS])[-5:] == ["run", "status", "dashboard", "images", "standards"]
 
 
 def test_an_installed_project_runs_the_engines_own_scripts(tmp_path, monkeypatch):

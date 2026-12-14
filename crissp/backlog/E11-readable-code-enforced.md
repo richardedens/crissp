@@ -408,7 +408,7 @@ Why        An agent refactoring a complex, barely tested frontend works blind: i
            what the statements share, a codemod that moves code with its imports, and the proof of one step. TypeScript
            and React first (the products' frontends), Python after.
 
-### E11-F10-01 · The refactor tools' seam: one registry, a module per tool, the pinned TypeScript compiler [todo] [S]
+### E11-F10-01 · The refactor tools' seam: one registry, a module per tool, the pinned TypeScript compiler [doing] [S]
 Why        Seven tools built side by side must not edit the same files. One registry and one way to reach the TypeScript
            compiler let each tool be its own module, built and tested apart.
 What       lib/refactor_tools.py lists the tools by name and loads lib/refactor_<name>.py when it is there (each module:

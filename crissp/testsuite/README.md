@@ -288,6 +288,18 @@ blocking); this step measures every language and holds the totals. It also write
 (`lib/quality_map.py`: the distribution, every function over a limit with all its scores, every file's size and worst
 score) and adds the run to the page's trend (`results/quality-history.jsonl`).
 
+## Refactor tools (lib/refactor_tools.py, lib/refactor_node.py, frontend-lint/refactor/)
+
+What an agent calls while it splits a knot (E11-F10), each a tool of the crissp MCP server and one module of its own:
+`lib/refactor_<name>.py` holds its schema (`TOOLS`) and `answer(root, tool, args)`, and `lib/refactor_tools.py` loads
+the ones that are there, so a new tool changes no other file. A tool's TypeScript side is a script in
+`frontend-lint/refactor/`, run by `lib/refactor_node.py` with the frontend-lint kit's pinned TypeScript (installed into
+crissp's cache, as the frontend lint is): a JSON request on stdin, a JSON answer on stdout, `{"error": why}` for a wrong
+question. `frontend-lint/refactor/ts.mjs` holds what the scripts share: the compiler, a file's functions, components
+and hooks, one found by name. Nothing speaks on stdout but the answer: it is the MCP channel. The scripts' tests
+(`frontend-lint/refactor/tests/*.test.mjs`) run in the lint step with `node --test` and the real compiler
+(`lint/refactor_tests.py`); they are not in the package.
+
 ## DAST (lib/audit.py dast)
 
 `audit dast` (full run only) runs OWASP ZAP (the image pinned by digest in `lib/audit.py`) against the app.

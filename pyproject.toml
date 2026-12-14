@@ -70,6 +70,7 @@ exclude = [
   "**/results",
   "crissp/uxsuite/tests",
   "crissp/testsuite/sast/tests",
+  "crissp/testsuite/frontend-lint/refactor/tests",
   "crissp/uxsuite/team.json",
   "crissp/uxsuite/walks",
   "crissp/uxsuite/personas",

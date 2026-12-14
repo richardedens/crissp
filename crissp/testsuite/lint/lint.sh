@@ -9,6 +9,8 @@
 #   (crissp/testsuite/lint-baseline.json) holds what the code had when they came; a new or changed file is clean
 #   4. the limits hold: planted.py plants code one over each limit and lints it with crissp's own configuration and
 #      with the frontend-lint kit a project's frontend gets (installed into crissp's cache)
+#   5. the refactor tools' TypeScript side (E11-F10): refactor_tests.py runs frontend-lint/refactor/tests with node --test
+#      and the kit's pinned TypeScript
 # Without uv or Node.js a step is FAILED with how to get it, never a silent pass.
 #
 #   lint.sh                     lint everything; exit 0 only when all are clean
@@ -72,6 +74,8 @@ if command -v npm >/dev/null 2>&1; then
     echo "== the limits hold (code planted one over each, crissp's own lint and the frontend-lint kit)"
     "${CRISSP_PYTHON:-python3}" "$HERE/planted.py" own || bad "crissp's own lint does not hold the limits"
     "${CRISSP_PYTHON:-python3}" "$HERE/planted.py" frontend || bad "the frontend-lint kit does not hold the limits"
+    echo "== the refactor tools' TypeScript side (node --test with the kit's TypeScript)"
+    "${CRISSP_PYTHON:-python3}" "$HERE/refactor_tests.py" || bad "the refactor tools' TypeScript tests"
   else
     bad "ESLint and stylelint are not installed: npm ci in crissp/testsuite/lint (needs Node.js 20 or newer)"
   fi

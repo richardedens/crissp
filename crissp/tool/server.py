@@ -251,19 +251,11 @@ def brief(root: Path) -> str:
 def stage(root: Path, args: dict) -> str:
     """F-130: the six stages, from lib/stages.py: the project's own (a repository that carries the framework), else the
     engine's (an installed crissp)."""
-    path = next(
-        (
-            p
-            for p in (root / "crissp" / "testsuite" / "lib" / "stages.py", ENGINE / "testsuite" / "lib" / "stages.py")
-            if p.is_file()
-        ),
-        None,
-    )
+    places = (root / "crissp" / "testsuite" / "lib" / "stages.py", ENGINE / "testsuite" / "lib" / "stages.py")
+    path = next((p for p in places if p.is_file()), None)
     if path is None:
         raise LookupError("crissp/testsuite/lib/stages.py is missing")
-    spec = importlib.util.spec_from_file_location("crissp_stages_for_the_tool", path)
-    stages = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(stages)
+    stages = module_at(path, "stages")
     this = types.SimpleNamespace(
         items=backlog_files.items,
         open_findings=backlog_files.open_findings,
@@ -555,6 +547,9 @@ HANDLERS = {
     "complexity": lambda root, args: complexity(root, args),
     "standards": lambda root, args: standards(root, args),
 }  # by name at call time, so a test's stand-in for one is the one called
+refactor_tools = engine_module("refactor_tools")  # E11-F10: the refactor tools, one module each (lib/refactor_*.py)
+if refactor_tools:
+    refactor_tools.offer(refactor_tools.loaded(), TOOLS, HANDLERS)
 
 
 def call(root: Path, name: str, args: dict) -> dict:

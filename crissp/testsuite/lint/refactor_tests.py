@@ -1,0 +1,39 @@
+"""The refactor tools' TypeScript side, tested with the real, pinned TypeScript (E11-F10-01): every
+frontend-lint/refactor/tests/*.test.mjs, run by node --test with the frontend-lint kit installed into crissp's cache
+(CRISSP_KIT), as lib/refactor_node.py runs the scripts. lint.sh runs it; a failing test turns the lint step red.
+Dev-only: never in the package.
+
+Exit 0: every test passed; 1: one failed, or Node.js or the kit is missing.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import refactor_node
+
+TESTS = refactor_node.SCRIPTS / "tests"
+
+
+def main(env: dict, run=subprocess.call, which=shutil.which, tests: Path = TESTS) -> int:
+    found = sorted(tests.glob("*.test.mjs"))
+    node = which("node")
+    try:
+        if node is None:
+            raise LookupError(refactor_node.NODE)
+        where = refactor_node.kit(env, refactor_node.Tools(which=which))
+    except LookupError as e:
+        print(f"FAILED: the refactor tools' tests cannot run: {e}")
+        return 1
+    if run([node, "--test", "--test-reporter=dot", *map(str, found)], env=env | {"CRISSP_KIT": str(where)}) != 0:
+        print("FAILED: the refactor tools' TypeScript side (frontend-lint/refactor/tests)")
+        return 1
+    print(f"ok: the refactor tools' TypeScript side, {len(found)} test files with the kit's TypeScript")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover — run by lint.sh; main() is tested
+    sys.exit(main(dict(os.environ)))
