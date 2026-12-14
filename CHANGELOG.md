@@ -4,7 +4,7 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
-- **A passkey for your project (E12-F2-07, D-10).** An agent runs as your OS user, so a file, a key on disk or a
+- **A passkey for your project (E12-F2-07, D-10, D-11).** An agent runs as your OS user, so a file, a key on disk or a
   prompt does not prove that you said yes. A passkey does: your device signs only after your fingerprint, face or PIN.
   `crissp secure` opens the dashboard's Secure page on localhost. There you register a passkey (Touch ID, Windows
   Hello or a security key), with user verification required. Its public key, credential id and your name go into
@@ -12,7 +12,9 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
   the project has an owner, another passkey needs that owner's touch first. crissp checks what the passkey signs in the
   standard library: the page's origin, crissp's challenge, the rp id, the user-verified flag, the counter and the
   signature (ES256 on P-256, or Ed25519). Its P-256 check passes Wycheproof's test vectors. Nothing secret is stored,
-  and the page loads nothing from elsewhere. Approvals that rest on the passkey come next (E12-F2-08).
+  and the page loads nothing from elsewhere. The passkey is opt-in (D-11): without an owner, nothing changes. Next, a
+  registered owner's touch guards the release (E12-F9-09), and a project that wants it can have every approval
+  confirmed with one touch (E12-F2-09).
 - **You approve an item's tests, and only you (E12-F2-06).** `crissp approve test <item> [<criterion>]` shows the
   tests you are asked to approve, the API cases or the journey's words of `tests/api/<item>.json` and
   `tests/ui/<item>*.json` with their hash, before you say yes. Your yes counts only on crissp approve's route: your
