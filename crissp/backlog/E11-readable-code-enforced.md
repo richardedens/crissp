@@ -868,6 +868,44 @@ History    2026-12-14 amended. What was: Design. test_first_run.py: runner_for(r
            environment reaches their worktrees and test runs (staged files lost under the hook), and nothing tests that
            an approval is bound to its path and content.. Yes: akimosoft (terminal)
 
+> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F11-02
+> Why        The build showed three things the criteria miss, and without them the new hook refuses honest code (A-18
+>            holds crissp's own checkout). The test reach follows only import names, while crissp's tests load lib
+>            modules by path (spec_from_file_location), so every change to check.py reads as untested. touch counts
+>            fewer parameters as no simplification (F-237), so bundling five parameters into one typed object is
+>            refused. And crissp's own suites.json names no venv, so red_first would say 'could not be run' for every
+>            new test of crissp itself.
+> Done when  AC-1: a new test that fails at base and at HEAD because a dependency is missing is named `could not be run
+>            at HEAD: <why>`, and the check is red. AC-2: a new test green at HEAD and red at base passes, with no line.
+>            AC-3: a new test green at both is named 'was never red'. AC-4: pytest runs on the test folder's own venv
+>            python (the step's PY or setup.venvs), never sys.executable and never uv run; without a venv the test is
+>            'could not be run', naming setup.venvs. AC-5: vitest and jest run through node_modules/.bin/<runner>, never
+>            npx; without it the test is 'could not be run: npm ci in <dir>'. AC-6: the hook refuses changed code that
+>            no test reaches, and check refuses the AC-1 and AC-3 cases; each refusal is in the refusal format and names
+>            AI-SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the outcome, a run error included, `git
+>            worktree list` and `git status --porcelain` are unchanged. AC-9: hook and check run one table: a stand-in
+>            rule refuses in both; gatekeep is skipped in crissp's own checkout, and every other rule holds there.
+>            AC-10: with GIT_DIR and GIT_INDEX_FILE set as the commit hook sets them, structural and red_first leave
+>            that repository's index, config and HEAD byte-identical, and a staged file stays staged. AC-11: an approval
+>            of another path, or of other content (another sha256), does not excuse a changed test's expectations.
+>            AC-12: a file laid into the base worktree whose path resolves outside it is refused and nothing is written
+>            there. AC-13: a module a test loads by a literal path (importlib's spec_from_file_location or
+>            runpy.run_path with a literal file name) is reached by that test, as an import is; a test that existed
+>            before and that the change leaves alone still reaches what it reaches. AC-14: the touch rule counts fewer
+>            parameters as simpler, as it counts lower complexity, cognitive complexity and fewer lines, and its refusal
+>            says each score as it is now. AC-15: crissp's own check finds a runner for its own tests (its suites.json
+>            names the tools step's venv), so a new crissp test is judged red first, never 'could not be run' for want
+>            of a runner.
+> Tests      test_test_first_parts.py (runner_for per folder, the runners), test_test_first.py (verdict, red_first in
+>            temporary worktrees, the repository left as it was), test_commit_rules.py (the table, engine_too, the
+>            refusal format), test_hook.py and test_check.py (one table, --plan runs no test). Written by a test agent
+>            first, each seen red. test_test_first_parts.py also: a canary repository under the hook's GIT_DIR and
+>            GIT_INDEX_FILE (seen red first), the approval of another path and of other content, an overlay through a
+>            symlinked folder. For AC-13: a fixture test that loads its module by spec_from_file_location reaches it
+>            (seen red first). For AC-14: a function taken from five parameters to one typed object passes touch, and
+>            the refusal message shows today's scores. For AC-15: crissp's suites.json gives runner_for a runner for
+>            crissp/testsuite/tests.
+
 ### E11-F11-03 · The design is in the item before the code, and matches what is built (AI-SDLC-016) [todo] [L]
 Why        "Design before code" is prose today. An agent can write the code first and a design afterwards, or none at
            all. When the shape changes while building, the design is never updated, so it stops describing the code.
