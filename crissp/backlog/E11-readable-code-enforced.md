@@ -796,3 +796,26 @@ Tests      test_crissp_tool.py for review and item (each seen red first); the pa
            config.
 Standards  AI-SDLC-014, AI-SDLC-017, AI-SDLC-018, AI-SDLC-005
 Depends    E11-F11-03, E11-F11-04
+
+### E11-F11-06 · Builder and reviewer check each other, then the product owner approves (D-13) [todo] [L]
+Why        D-13: one reviewer who writes "proven" is again an agent grading its own claim. Two agents hold each other to
+           the criteria and the rules, and the product owner has the last word.
+What       Design: the review is rounds, kept in the item's Review section by the review tool (E11-F11-05). In a round
+           the reviewer refuses (the criterion or rule, the file and line, why) or proves: a "proven" must name the test
+           that proves it, and the tool checks that the test exists and carries `covers: <AC>`. The builder answers each
+           refusal with a fix (a commit) or a reason. The reviewer checks again in the next round. The builder checks
+           the reviewer's work too: a verdict naming a test that does not exist or does not cover the criterion is
+           refused by the tool and sent back. `item` moves to review only when the last round has no open refusal. A
+           refusal still disputed after two rounds goes to the product owner as an open point, never dropped. Then
+           `crissp approve review` shows what waits (items, rounds, open points) and the product owner accepts the batch
+           with one approval, D-11's way. That moves the items to done; agents never do.
+Done when  AC-1: a round records refusals and proofs per criterion and rule. AC-2: a "proven" naming no test, a missing
+           test or one without covers for that criterion is refused by the tool. AC-3: item refuses review while a
+           refusal is open; an answered and rechecked refusal closes. AC-4: after two rounds a disputed refusal is an
+           open point shown to the product owner. AC-5: crissp approve review accepts the batch with one approval and
+           moves exactly those items to done; an agent's own call cannot. AC-6: the same from Mistral Vibe, in a fresh
+           project.
+Tests      test_review.py (rounds, the proof check against real test files with covers lines; each seen red first);
+           test_crissp_tool.py for item; the approve tests for the batch; the package test's fresh project.
+Standards  AI-SDLC-014, AI-SDLC-017, AI-SDLC-018, TEST-TRACE-001, SEC-INT-001
+Depends    D-13, D-11, E11-F11-05
