@@ -4,6 +4,7 @@
 #                              (CRISSP_DASHBOARD_PORT, default 8766); it stays current: a changed backlog, changes.json
 #                              or run result rebuilds it and the page reloads
 # crissp/test.sh --ux          the same server, opened on the UX suite (crissp/ux.sh does this)
+# crissp/test.sh --secure      the same server, opened on the Secure page at localhost: register your passkey (E12-F2-07)
 # Running the tests is crissp/check.sh (what changed) or crissp/check-all.sh (everything): this script only shows what they proved.
 set -euo pipefail
 ENGINE="$(cd "$(dirname "$0")" && pwd)"  # the framework: this repository's crissp/, or an installed crissp's engine
@@ -11,15 +12,18 @@ export CRISSP_ROOT="${CRISSP_ROOT:-$(dirname "$ENGINE")}"  # the project: crissp
 SUITE="$ENGINE/testsuite"
 ASKED=${CRISSP_DASHBOARD_PORT:-8766}
 case "${1:-}" in
-  --dashboard) PAGE=dashboard ;;
-  --ux) PAGE=ux ;;
-  *) sed -n '2,6p' "$0" | sed 's/^# //' >&2; exit 2 ;;
+  --dashboard) PAGE=dashboard/ ;;
+  --ux) PAGE=ux/ ;;
+  --secure) PAGE=secure ;;
+  *) sed -n '2,7p' "$0" | sed 's/^# //' >&2; exit 2 ;;
 esac
 "${CRISSP_PYTHON:-python3}" -I "$SUITE/lib/measure.py" >/dev/null
 "${CRISSP_PYTHON:-python3}" -I "$SUITE/lib/collect.py"
 # which port: this project's dashboard is reused, another project's is left alone (the next port), F-09 (lib/place.py)
 read -r PORT STATE NOTE <<<"$("${CRISSP_PYTHON:-python3}" -I "$SUITE/lib/place.py" "$ASKED")"
-URL="http://127.0.0.1:$PORT/$PAGE/"
+HOST=127.0.0.1
+[ "$PAGE" = secure ] && HOST=localhost  # WebAuthn's rp id: a passkey takes no IP address
+URL="http://$HOST:$PORT/$PAGE"
 open_url() {
   [ "${CRISSP_NO_BROWSER:-}" = 1 ] && return 0  # the tests: never a real browser
   if command -v open >/dev/null; then open "$URL"; else xdg-open "$URL" >/dev/null 2>&1; fi

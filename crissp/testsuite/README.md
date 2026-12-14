@@ -354,6 +354,17 @@ sentence: they copy `claude "crissp: help me with Plan"`, `vibe "…"` or the se
 crissp tool `stage` gives that session the stage's instructions. Discover can start the UX team's rounds there (as the
 UX page does); nothing on the page starts a check, tags, pushes or publishes. The page asks every five seconds.
 
+**/secure** (`dashboard/secure.html`, its routes `POST /secure/begin` and `/secure/register` from `lib/secure.py`,
+E12-F2-07): `crissp secure` opens it at `http://localhost:<port>` (WebAuthn's rp id: a passkey takes no IP address) to
+register the product owner's passkey for the project, with user verification required. `lib/passkey.py` verifies what
+the browser hands back in the standard library (the CBOR subset of `lib/cbor.py`, ECDSA P-256 of `lib/p256.py`,
+Ed25519 of `lib/signed.py`): the clientDataJSON's type, origin and challenge, the authenticatorData's rp id hash,
+user-present and user-verified flags and counter, and the signature. The public key, the credential id and the person
+go into `crissp/testsuite/approvers.json` as an owner (`lib/owners.py`). Only the page's own origin is answered, and a
+challenge holds once and for five minutes. When approvers.json as committed has an owner, a new passkey needs that
+owner's touch first. approvers.json is a gate either way: it holds once approved (the first owner at a terminal) and
+committed. Nothing secret is kept.
+
 **/activity** (`dashboard/activity.html`, its data `/dashboard/activity.json` from `lib/activity.py`): what this
 repository's Claude Code sessions do now, read from their transcripts (the ones written in the last half hour): per
 session its title, the last prompt, the orchestrator's latest step and since when (busy while it wrote in the last two

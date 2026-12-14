@@ -34,6 +34,8 @@ def ran(monkeypatch, tmp_path):
         (["deploy", "--cluster"], "deploy.sh", ["--cluster"]),
         (["ux", "--shoot", "first-visit"], "ux.sh", ["--shoot", "first-visit"]),
         (["ux", "--propose", "first-visit", "the cart first"], "ux.sh", ["--propose", "first-visit", "the cart first"]),
+        (["dashboard"], "test.sh", ["--dashboard"]),
+        (["secure"], "test.sh", ["--secure"]),  # E12-F2-07: the passkey's page
     ],
 )
 def test_a_guards_options_pass_through(ran, argv, script, passed, tmp_path):
@@ -328,6 +330,21 @@ def test_init_leaves_a_suites_json_it_cannot_read_as_it_is(tmp_path, monkeypatch
     monkeypatch.chdir(project)
     assert cli.main(["init", "--yes"], env={"VIBE_HOME": str(tmp_path / "no-home")}) == 0
     assert suites.read_text() == text
+
+
+def test_mcp_runs_the_engines_server_isolated_for_the_project(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda cmd, cwd, env, check: (
+            calls.append((cmd, str(cwd), env["CRISSP_ROOT"])) or type("Done", (), {"returncode": 0})()
+        ),
+    )
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["mcp"], env={}) == 0
+    here = str(tmp_path.resolve())
+    assert calls == [([sys.executable, "-I", str(cli.ENGINE / "tool" / "server.py")], here, here)]
 
 
 def test_lint_baseline_writes_every_frontend_s_lint_baseline_with_no_paths(monkeypatch, tmp_path):

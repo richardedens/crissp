@@ -436,7 +436,7 @@ def test_a_signed_baseline_makes_the_template_gates_the_first_commits_own(tmp_pa
     assert gatekeep.check(root, gatekeep.staged(root))[:3] == [
         "app/backend/main.py changed, new suppression: # " + "no" + "qa",
         "app/backend/pyproject.toml changed (ruff, pytest and coverage settings)",
-        "crissp/testsuite/approvers.json changed (who may approve from another platform)",
+        "crissp/testsuite/approvers.json changed (who may approve: the owners' passkeys, the platforms' keys)",
     ]
     # and a baseline cannot come again once the project has a commit
     assert gatekeep.baseline(root, baseline_of(root), gatekeep.gate_files(root), TRUST, out=out) == 2

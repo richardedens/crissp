@@ -18,6 +18,8 @@
     crissp check-all          the full run (crissp/check-all.sh)
     crissp deploy [...]       behind the release gate (crissp/deploy.sh: --plan, --cluster, --cluster-plan)
     crissp dashboard          the Tests dashboard and the UX suite on one local server (crissp/test.sh --dashboard)
+    crissp secure             register your passkey for this project on the dashboard's Secure page, on localhost
+                              (crissp/test.sh --secure; E12-F2-07): its public key goes into approvers.json
     crissp ux [...]           the UX suite (crissp/ux.sh: --list, --status, --shoot, --map, --discover, --round, --propose)
     crissp repair [--yes]     say what this project has out of place (old steps on src/, a UX suite walking a dev
                               server, files in crissp/uxsuite/); --yes puts it in place, never deleting or committing
@@ -400,6 +402,16 @@ def run_script(root: Path, name: str, argv: list[str], env: dict) -> int:
     ).returncode
 
 
+PLAIN = (  # the commands without options of their own
+    ("dashboard", "the Tests dashboard and the UX suite on 127.0.0.1"),
+    ("secure", "register your passkey for this project (the dashboard's Secure page)"),
+    ("hook", "the lint steps, as git runs them before every commit (.githooks/pre-commit)"),
+    ("mcp", "the crissp MCP server on stdin/stdout"),
+    ("guard", "the agents' pre-tool hook: refuses writes into what crissp owns (F-175)"),
+    ("version", "which crissp runs, the project's pin, the newest on PyPI, other crissps on PATH"),
+)
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="crissp", description="C.R.I.S.S.P. for the project in this folder.")
     p.add_argument("--version", action="store_true", help="print the crissp that runs (crissp version: more)")
@@ -433,22 +445,19 @@ def parser() -> argparse.ArgumentParser:
         ("ux", "the UX suite (--list, --status, --shoot, --map, --discover, --round, --propose)"),
     ):
         sub.add_parser(name, help=help_, add_help=False)  # its options belong to the guard: passed on untouched
-    sub.add_parser("dashboard", help="the Tests dashboard and the UX suite on 127.0.0.1")
-    sub.add_parser("hook", help="the lint steps, as git runs them before every commit (.githooks/pre-commit)")
+    for name, help_ in PLAIN:
+        sub.add_parser(name, help=help_)
     lint = sub.add_parser("lint", help="the frontend lint's baseline: --baseline writes it again for every frontend")
     lint.add_argument("--baseline", action="store_true", required=True, help="write it from what the lint finds now")
     r = sub.add_parser("repair", help="what this project has out of place; --yes puts it in place")
     r.add_argument("--yes", action="store_true", help="put it in place (never deletes, never commits)")
-    sub.add_parser("mcp", help="the crissp MCP server on stdin/stdout")
     sub.add_parser(
         "approve", help="the product owner approves a change to a gate: <file>... --why (F-176)", add_help=False
     )
     sub.add_parser(
         "tripwire", help="the product owner closes the tripwire hits they have seen: --seen (E6-F7-02)", add_help=False
     )
-    sub.add_parser("guard", help="the agents' pre-tool hook: refuses writes into what crissp owns (F-175)")
     sub.add_parser("practices", help="the agents' practices hooks: --claude|--vibe <event> (E11-F4-03)", add_help=False)
-    sub.add_parser("version", help="which crissp runs, the project's pin, the newest on PyPI, other crissps on PATH")
     return p
 
 
@@ -503,33 +512,27 @@ def main(argv: list[str] | None = None, env: dict | None = None) -> int:
     if args.command in ("guard", "approve", "practices", "tripwire", "version"):
         return quiet(args.command, root, passed, env)
     say_versions(root, env)
-    if args.command == "dashboard":
-        return run_script(root, "test.sh", ["--dashboard"], env)
-    if args.command == "repair":
-        return subprocess.run(
-            [sys.executable, str(ENGINE / "testsuite" / "lib" / "repair.py"), *(["--yes"] if args.yes else [])],
-            cwd=root,
-            env=engine_env(root, env),
-            check=False,
-        ).returncode
-    if args.command == "lint":
-        return subprocess.run(
-            [sys.executable, str(ENGINE / "testsuite" / "lib" / "lint_start.py"), "--redo"],
-            cwd=root,
-            env=engine_env(root, env),
-            check=False,
-        ).returncode
-    if args.command == "hook":
-        return subprocess.run(
-            [sys.executable, str(ENGINE / "testsuite" / "lib" / "hook.py")],
-            cwd=root,
-            env=engine_env(root, env),
-            check=False,
-        ).returncode
-    if args.command == "mcp":
-        return subprocess.run(
-            [sys.executable, "-I", str(ENGINE / "tool" / "server.py")], cwd=root, env=engine_env(root, env), check=False
-        ).returncode
+    return dispatch(root, args, passed, env)
+
+
+def engine_command(args: argparse.Namespace) -> list[str] | None:
+    """What the engine's Python runs for this command (after the interpreter), or None when it is a script's."""
+    lib = ENGINE / "testsuite" / "lib"
+    return {
+        "repair": [str(lib / "repair.py"), *(["--yes"] if getattr(args, "yes", False) else [])],
+        "lint": [str(lib / "lint_start.py"), "--redo"],
+        "hook": [str(lib / "hook.py")],
+        "mcp": ["-I", str(ENGINE / "tool" / "server.py")],
+    }.get(args.command)
+
+
+def dispatch(root: Path, args: argparse.Namespace, passed: list[str], env: dict) -> int:
+    """The commands that print the versions first: a dashboard page, the engine's Python, or a guard's script."""
+    if args.command in ("dashboard", "secure"):
+        return run_script(root, "test.sh", [f"--{args.command}"], env)
+    command = engine_command(args)
+    if command:
+        return subprocess.run([sys.executable, *command], cwd=root, env=engine_env(root, env), check=False).returncode
     return run_script(root, SCRIPTS[args.command], passed, env)
 
 

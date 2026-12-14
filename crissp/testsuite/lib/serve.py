@@ -23,6 +23,9 @@ What it serves, only on 127.0.0.1:
 - /architecture the Architecture page (dashboard/architecture.html, E11-F7-04): the parts, their layers and how they
                 call each other, drawn from the code and the tests; its data is /dashboard/architecture.json
                 (lib/architecture_page.py state(): the map of the HEAD commit, lib/arch_cache.py).
+- /secure       the page crissp secure opens (dashboard/secure.html, E12-F2-07): it registers the project's passkey,
+                at http://localhost:<port> (WebAuthn's rp id); its POST /secure/begin and /secure/register, only from
+                that origin, are lib/secure.py's.
 - /results/     the project's run output: the dashboard's data (results/data.js, lib/collect.py), the Claude session
                 pages (results/sessions/) and what the dashboard links to (screenshots).
 - /look/        the shared look (crissp/look: the tokens, the font, the theme, the water).
@@ -46,11 +49,19 @@ import activity
 import architecture_page
 import complexity_page
 import project
+import secure
 import stages
 import workers
 
 ENGINE = Path(__file__).resolve().parent
-PAGES = ("/workers", "/activity", "/stages", "/complexity", "/architecture")  # /<page> → /dashboard/<page>.html
+PAGES = (
+    "/workers",
+    "/activity",
+    "/stages",
+    "/complexity",
+    "/architecture",
+    "/secure",
+)  # /<page> → /dashboard/<page>.html
 DATA = {"workers": workers, "activity": activity, "stages": stages}  # /dashboard/<page>.json: its module's state()
 DATA |= {"complexity": complexity_page, "architecture": architecture_page}
 SUITE = ENGINE.parent  # the engine's own files: the dashboard page (dashboard/), the look is crissp/look beside it
@@ -76,6 +87,7 @@ class Live:
 
     def __init__(self, root: Path, rebuild) -> None:
         self.root, self.rebuild = root, rebuild
+        self.secure = secure.Secure(root)  # crissp secure's routes: the challenges they gave live as long as the server
         self.data = project.results(root) / "data.js"
         self.lock = threading.Lock()
         self.seen: float | None = None  # the newest of what it shows when the data was last rebuilt here (F-32)
@@ -178,7 +190,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if path == "/ux" or path.startswith("/ux/"):
             self._ux("POST")
             return
+        if path in secure.ROUTES:
+            self._secure(path)
+            return
         self._json(404, {"error": "not found"})
+
+    def _secure(self, path: str) -> None:
+        """crissp secure's routes, for its own page only (its origin on localhost): a passkey is registered here."""
+        origin = f"http://{secure.RP_ID}:{self.server.server_address[1]}"
+        size = int(self.headers.get("Content-Length") or 0)
+        if self.headers.get("Origin") != origin:
+            self._json(403, {"error": f"Only crissp's own page ({origin}) may ask this."})
+            return
+        if size > secure.MAX_BODY:
+            self._json(413, {"error": "The request is too large."})
+            return
+        try:
+            body = json.loads(self.rfile.read(size) or b"{}")
+        except ValueError:
+            self._json(400, {"error": "The request is no JSON."})
+            return
+        self._json(*self.live.secure.answer(path, body, origin))
 
     def _ux(self, method: str) -> None:
         if not self.ux:

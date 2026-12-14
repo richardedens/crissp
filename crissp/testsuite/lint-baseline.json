@@ -2,6 +2,165 @@
  "$comment": "The lint ratchet (lib/lint_ratchet.py): per lint folder, per file its sha256 and its findings per rule. Findings only go down: a changed or new file is clean. Written by frontend_lint.py --baseline, shrunk by green runs.",
  "folders": {
   ".": {
+   "files": {
+    "crissp/look/look.css": {
+     "sha256": "8e4be7c00977ecbd6f5eec6bbe8fb51608c63e0d0ca2df5b229fce10d8403828",
+     "rules": {
+      "selector-max-id": 1,
+      "selector-max-specificity": 1
+     }
+    },
+    "crissp/testsuite/dashboard/activity-session.js": {
+     "sha256": "fe40bd17e7861a07c25cfc5cccd6db02b0182c7e3ffb02ae15e3a078a2c75475",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/testsuite/dashboard/activity.js": {
+     "sha256": "5daf36414a7e99b4b5f56426cb252f605be238dc8bf308269f6e964745b37225",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/testsuite/dashboard/arch-page.js": {
+     "sha256": "9ed569cd346d1b784b4b5f7fb65a76d1748320e970160bc761de490dc5ebb7ef",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/testsuite/dashboard/stages.js": {
+     "sha256": "81850ed956f0cb340d277585a1d87c03e5eb8b6bfac6412d3c62b898ffb5dd1b",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/testsuite/dashboard/tests-capabilities.js": {
+     "sha256": "7936f144023674c20636c8513bfee0ec77edef3ed4bb033473bc9e4c5a36ec35",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/testsuite/dashboard/tests-journeys.js": {
+     "sha256": "fc48e6e1396419153a5ac9f913dacbf19ceb4097e9916c1c93f80e27db8a1d69",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/testsuite/dashboard/tests-tests.js": {
+     "sha256": "270ca093cdfb9591aa2c6c6b3534aec10767ac0844d7e1df7ec933ca04faaa6e",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/testsuite/dashboard/tests-tiles.js": {
+     "sha256": "9b14be4d8ed9f7a74b768f0d8355929b2160215f55b9321c5ea8fca3fe838f72",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/testsuite/dashboard/tests-verdict.js": {
+     "sha256": "2da83adffe5719d26a788dd5bca5480cc902e4a5b5367edc9d29f473261ae5f3",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/testsuite/dashboard/workers-step.js": {
+     "sha256": "5953c36dbccb8c9783efec13ff42fe16edff88a8002e9e0ab11951f8ae6dffbe",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/uxsuite/web/ux-review-view.js": {
+     "sha256": "68e32b750c885b4f8c3cb60cf59d60cbbfb38433fdef8613bd12f3abee7d998b",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/uxsuite/web/ux-review.js": {
+     "sha256": "6e795ac2c96db91d173ab329c78537e1cee7b0fb1e175543b2d003365b87ade2",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/uxsuite/web/ux-team.js": {
+     "sha256": "a55ce982fabdee8890e31646b47c28cc1c47a19eacf71c72ab731d433cb27d94",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/uxsuite/web/ux-viewer.js": {
+     "sha256": "191879fc5a9ebfe264cb3a4c03d33011c25ac53485e1c453ca03bbfbbb0a5937",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    },
+    "crissp/uxsuite/web/ux.js": {
+     "sha256": "243355ad97eeeb8ab7ccb1756f51dd22379eed9ebcc0cd67f75fe6b8e54f1b72",
+     "rules": {
+      "max-lines-per-function": 1
+     }
+    }
+   },
+   "rules": [
+    "max-depth",
+    "max-lines",
+    "max-nested-callbacks",
+    "max-nesting-depth",
+    "max-statements",
+    "no-else-return",
+    "no-nested-ternary",
+    "react/jsx-max-depth",
+    "react/no-multi-comp",
+    "selector-max-compound-selectors",
+    "selector-max-id",
+    "selector-max-specificity"
+   ],
+   "limits": {
+    "functions": {
+     "branches": 12,
+     "ccn": 10,
+     "cognitive": 10,
+     "component_lines": 150,
+     "css_compound": 4,
+     "css_nesting": 3,
+     "css_specificity": 4,
+     "file_lines": 400,
+     "hooks": 5,
+     "jsx_depth": 5,
+     "locals": 15,
+     "nested_callbacks": 3,
+     "nesting": 3,
+     "nloc": 50,
+     "params": 4,
+     "positional": 4,
+     "props": 8,
+     "public_methods": 20,
+     "returns": 6,
+     "statements": 50
+    },
+    "files": {
+     "branches": 12,
+     "ccn": 10,
+     "cognitive": 10,
+     "component_lines": 150,
+     "css_compound": 4,
+     "css_nesting": 3,
+     "css_specificity": 4,
+     "file_lines": 400,
+     "hooks": 5,
+     "jsx_depth": 5,
+     "locals": 15,
+     "nested_callbacks": 3,
+     "nesting": 3,
+     "nloc": 50,
+     "params": 4,
+     "positional": 4,
+     "props": 8,
+     "public_methods": 20,
+     "returns": 6,
+     "statements": 50
+    }
+   },
    "functions": {
     "crissp/testsuite/lib/activity.py::_agent": {
      "PLR0913": 1
@@ -291,168 +450,6 @@
     "src/crissp/cli.py::init": {
      "PLR0913": 1,
      "PLR0917": 1
-    },
-    "src/crissp/cli.py::main": {
-     "PLR0911": 1
-    }
-   },
-   "files": {
-    "crissp/look/look.css": {
-     "sha256": "8e4be7c00977ecbd6f5eec6bbe8fb51608c63e0d0ca2df5b229fce10d8403828",
-     "rules": {
-      "selector-max-id": 1,
-      "selector-max-specificity": 1
-     }
-    },
-    "crissp/testsuite/dashboard/activity-session.js": {
-     "sha256": "fe40bd17e7861a07c25cfc5cccd6db02b0182c7e3ffb02ae15e3a078a2c75475",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/testsuite/dashboard/activity.js": {
-     "sha256": "5daf36414a7e99b4b5f56426cb252f605be238dc8bf308269f6e964745b37225",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/testsuite/dashboard/arch-page.js": {
-     "sha256": "9ed569cd346d1b784b4b5f7fb65a76d1748320e970160bc761de490dc5ebb7ef",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/testsuite/dashboard/stages.js": {
-     "sha256": "81850ed956f0cb340d277585a1d87c03e5eb8b6bfac6412d3c62b898ffb5dd1b",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/testsuite/dashboard/tests-capabilities.js": {
-     "sha256": "7936f144023674c20636c8513bfee0ec77edef3ed4bb033473bc9e4c5a36ec35",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/testsuite/dashboard/tests-journeys.js": {
-     "sha256": "fc48e6e1396419153a5ac9f913dacbf19ceb4097e9916c1c93f80e27db8a1d69",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/testsuite/dashboard/tests-tests.js": {
-     "sha256": "270ca093cdfb9591aa2c6c6b3534aec10767ac0844d7e1df7ec933ca04faaa6e",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/testsuite/dashboard/tests-tiles.js": {
-     "sha256": "9b14be4d8ed9f7a74b768f0d8355929b2160215f55b9321c5ea8fca3fe838f72",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/testsuite/dashboard/tests-verdict.js": {
-     "sha256": "2da83adffe5719d26a788dd5bca5480cc902e4a5b5367edc9d29f473261ae5f3",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/testsuite/dashboard/workers-step.js": {
-     "sha256": "5953c36dbccb8c9783efec13ff42fe16edff88a8002e9e0ab11951f8ae6dffbe",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/uxsuite/web/ux-review-view.js": {
-     "sha256": "68e32b750c885b4f8c3cb60cf59d60cbbfb38433fdef8613bd12f3abee7d998b",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/uxsuite/web/ux-review.js": {
-     "sha256": "6e795ac2c96db91d173ab329c78537e1cee7b0fb1e175543b2d003365b87ade2",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/uxsuite/web/ux-team.js": {
-     "sha256": "a55ce982fabdee8890e31646b47c28cc1c47a19eacf71c72ab731d433cb27d94",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/uxsuite/web/ux-viewer.js": {
-     "sha256": "191879fc5a9ebfe264cb3a4c03d33011c25ac53485e1c453ca03bbfbbb0a5937",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    },
-    "crissp/uxsuite/web/ux.js": {
-     "sha256": "243355ad97eeeb8ab7ccb1756f51dd22379eed9ebcc0cd67f75fe6b8e54f1b72",
-     "rules": {
-      "max-lines-per-function": 1
-     }
-    }
-   },
-   "rules": [
-    "max-depth",
-    "max-lines",
-    "max-nested-callbacks",
-    "max-nesting-depth",
-    "max-statements",
-    "no-else-return",
-    "no-nested-ternary",
-    "react/jsx-max-depth",
-    "react/no-multi-comp",
-    "selector-max-compound-selectors",
-    "selector-max-id",
-    "selector-max-specificity"
-   ],
-   "limits": {
-    "functions": {
-     "branches": 12,
-     "ccn": 10,
-     "cognitive": 10,
-     "component_lines": 150,
-     "css_compound": 4,
-     "css_nesting": 3,
-     "css_specificity": 4,
-     "file_lines": 400,
-     "hooks": 5,
-     "jsx_depth": 5,
-     "locals": 15,
-     "nested_callbacks": 3,
-     "nesting": 3,
-     "nloc": 50,
-     "params": 4,
-     "positional": 4,
-     "props": 8,
-     "public_methods": 20,
-     "returns": 6,
-     "statements": 50
-    },
-    "files": {
-     "branches": 12,
-     "ccn": 10,
-     "cognitive": 10,
-     "component_lines": 150,
-     "css_compound": 4,
-     "css_nesting": 3,
-     "css_specificity": 4,
-     "file_lines": 400,
-     "hooks": 5,
-     "jsx_depth": 5,
-     "locals": 15,
-     "nested_callbacks": 3,
-     "nesting": 3,
-     "nloc": 50,
-     "params": 4,
-     "positional": 4,
-     "props": 8,
-     "public_methods": 20,
-     "returns": 6,
-     "statements": 50
     }
    }
   }

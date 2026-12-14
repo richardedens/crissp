@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Secure</title>
+  <script src="../../look/look.js"></script>
+  <link rel="stylesheet" href="../../look/look.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">C</span><div><h1>Secure</h1><p id="stamp">A passkey for this project</p></div></div>
+    <nav class="sections" aria-label="Sections" data-current="secure"></nav>
+    <button id="theme" class="ghost" title="Light / dark" aria-label="Light or dark">◐</button>
+  </header>
+  <main id="view" class="grid">
+    <section class="card">
+      <h2>Register your passkey</h2>
+      <p>An approval in crissp will rest on your passkey: Touch ID, Windows Hello or a security key. Your device signs
+        only after your fingerprint, face or PIN, so an agent running as you cannot approve in your name.</p>
+      <p class="muted">Only the passkey's public key goes into <code>crissp/testsuite/approvers.json</code>; nothing
+        secret leaves your device. When the project has an owner already, that owner's passkey is asked first.</p>
+      <p><button id="register">Register a passkey</button></p>
+      <p id="said" class="muted" role="status"></p>
+    </section>
+  </main>
+  <script src="secure-webauthn.js"></script>
+  <script src="secure.js"></script>
+  <script src="../../look/water.js"></script>
+</body>
+</html>

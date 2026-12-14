@@ -84,7 +84,7 @@ GATES = (
     ("crissp/testsuite/accepted-risks.json", "the CVE audit (accepted risks)"),
     ("crissp/testsuite/lint-exceptions.json", "the lint (its exceptions)"),
     ("crissp/testsuite/suites.json", "every step crissp runs"),
-    (APPROVERS, "who may approve from another platform"),
+    (APPROVERS, "who may approve: the owners' passkeys, the platforms' keys"),
     ("crissp/testsuite/tripwire-seen.json", "the tripwire's hits the product owner closed"),
     ("crissp/testsuite/zap/*", "the scan of the running app (ZAP rules)"),
     (".github/workflows/*", "the CI"),

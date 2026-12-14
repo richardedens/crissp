@@ -4777,6 +4777,49 @@
     "test_asked.py::test_any_question_crissp_asks_is_heard_the_same_way",
     "test_guards.py::test_the_other_tricks_are_read_per_command"
    ]
+  },
+  {
+   "id": "E12-F2-07",
+   "title": "crissp secure: a passkey for the project, and its signature verified with the standard library",
+   "problem": "D-10, F-215: an agent runs as the product owner's OS user, so a file, a generated key or a passphrase prompt does not prove a person's yes. Nothing in crissp could register a passkey or verify what it signs, and the engine may use the standard library only.",
+   "fix": "lib/cbor.py reads and writes the CBOR subset WebAuthn uses (shortest-form definite lengths, no tags or floats, 16 levels) and refuses the rest. lib/p256.py verifies ECDSA P-256 SHA-256 (an uncompressed key on the curve, strict DER, r and s in range). lib/passkey.py checks a registration and an assertion: clientDataJSON type, origin, exactly crissp's challenge, never cross-origin; authenticatorData rp id hash, user present and user verified; the signature (ES256 or EdDSA) and a counter that goes up; each refusal names why. lib/owners.py keeps the owners' public keys in approvers.json beside the platforms' keys. lib/secure.py answers the Secure page (dashboard/secure.html, served by lib/serve.py only to its own origin on localhost): one-use challenges for five minutes, an owner's touch checked against approvers.json as committed before a second owner, and the new owner written. crissp secure opens it (crissp/test.sh --secure).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/cbor.py",
+     "symbol": "def loads("
+    },
+    {
+     "file": "crissp/testsuite/lib/p256.py",
+     "symbol": "def verify("
+    },
+    {
+     "file": "crissp/testsuite/lib/passkey.py",
+     "symbol": "def verify("
+    },
+    {
+     "file": "crissp/testsuite/lib/owners.py",
+     "symbol": "def with_owner("
+    },
+    {
+     "file": "crissp/testsuite/lib/secure.py",
+     "symbol": "def register("
+    },
+    {
+     "file": "crissp/testsuite/lib/serve.py",
+     "symbol": "def _secure("
+    },
+    {
+     "file": "src/crissp/cli.py",
+     "symbol": "\"secure\""
+    }
+   ],
+   "tests": [
+    "test_cbor.py",
+    "test_p256.py",
+    "test_passkey.py",
+    "test_secure.py",
+    "test_cli.py::test_a_guards_options_pass_through"
+   ]
   }
  ],
  "gaps": [
