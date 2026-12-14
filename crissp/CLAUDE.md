@@ -176,9 +176,19 @@ the agent that wrote it included. E11 makes the tools hold this; until they do, 
   (`crissp/testsuite/lib/gate.py --accept "reason"` only for honest reasons, stated in the commit).
 - One commit per finding or PBI: `F-xx: <what>` or `E2-F1-01: <what>`, with what was wrong or missing, how it was
   done, the proof. Fixes are recorded in `crissp/testsuite/changes.json` (problem, fix, sources, tests).
-- Parallel work: agents in their own git worktrees, grouped by part (testsuite, uxsuite, deploy, package), each running
-  its part's tests before reporting. Claude reviews, merges, runs the checks, updates the backlog and release notes.
-  Agents never edit `crissp/backlog/`.
+- **The roles are apart** (D-15, D-13; TEST-ROLE-001..003, AI-SDLC-002). Per item:
+  1. The product owner approves the criteria (a changed criterion through `amend`, applied only with their yes).
+  2. A test agent, in its own worktree, writes the tests from the criteria and shows each one red. It never writes the
+     code.
+  3. A build agent, in another worktree, writes the code until the tests are green. It never edits the tests: a test
+     it thinks is wrong goes back to the test agent.
+  4. A reviewer agent checks both against the criteria and the named rules, and refuses what is wrong. The builder
+     answers every refusal.
+  5. The main session (Claude) only coordinates: it briefs the agents, merges, runs `crissp/check.sh`, and updates the
+     backlog and the release notes. It does not build on `main`.
+  6. The product owner approves the result.
+
+  Agents never edit `crissp/backlog/`. Parallel work is grouped by part (testsuite, uxsuite, deploy, package).
 
 ## Documentation
 

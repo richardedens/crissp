@@ -819,3 +819,32 @@ Tests      test_review.py (rounds, the proof check against real test files with 
            test_crissp_tool.py for item; the approve tests for the batch; the package test's fresh project.
 Standards  AI-SDLC-014, AI-SDLC-017, AI-SDLC-018, TEST-TRACE-001, SEC-INT-001
 Depends    D-13, D-11, E11-F11-05
+
+### E11-F11-07 · A PBI is amended only with the product owner's yes (amend, crissp approve amendment) [todo] [M]
+Why        AI-SDLC-016 says to change the design first when the shape changes, and TEST-ROLE-003 says the product owner
+           approves the criteria. Today nothing can amend a PBI: the item tool only writes new ones and moves them. So a
+           redesign lives in a finding while the PBI keeps describing what was not built (F-223, F-224).
+What       Design. (1) lib/backlog_amend.py, pure apart from one write: parse(pbi_text) -> list[Amendment] (the waiting
+           proposals); propose(root, Proposal) -> str (Proposal: the id, the fields to change: title, design/what,
+           done_when, tests, standards, size, and why) writes the proposal below the PBI, leaves its text as it is, and
+           answers with the command for the product owner; applied(pbi_text, Amendment, Said) -> str puts the new fields
+           in and keeps the old ones in the PBI's history line, with why, who said yes and how. (2) The crissp tool
+           `amend` calls propose; it is in Vibe's tool list too. (3) lib/approve_amendment.py: `crissp approve amendment
+           [<id>]`, like approve_tests: shows each field now and proposed, asks on crissp approve's route
+           (lib/approval_route.py: the agent's own question, a terminal, a trusted signature), and writes applied only
+           after the yes. Without an id, every waiting amendment is in one question (D-11). (4) backlog_files.move
+           refuses review while an amendment waits. The tests are written first by a test agent from these criteria
+           (D-15).
+Done when  AC-1: amend writes a proposal (fields, why, date) below the PBI and leaves the PBI's text unchanged; it
+           refuses an unknown id, a field a PBI does not have, an empty why, and a PBI that is done. AC-2: crissp
+           approve amendment <id> shows each field now and proposed, and changes nothing without the product owner's yes
+           on approve's route. AC-3: after the yes, the fields are the proposed ones, and the old text, why, who and via
+           are in the PBI's history. AC-4: without an id, every waiting amendment is shown and applied with one yes.
+           AC-5: item refuses review while an amendment waits, and names the command. AC-6: no tool an agent calls
+           applies an amendment: only approve's route writes it. AC-7: amend is offered to Mistral Vibe as it is to
+           Claude.
+Tests      test_backlog_amend.py (parse, propose, applied: pure, on fixture epic files); test_approve_amendment.py (a
+           stand-in Yes on each route, no yes, one yes for many, like test_approve_tests.py); test_crissp_tool.py (the
+           amend tool, item refusing review); the Vibe config test. Written by a test agent first, each seen red.
+Standards  AI-SDLC-016, TEST-ROLE-003, GOV-ROLE-002, SEC-INT-001
+Depends    D-11, D-15, F-223, F-224
