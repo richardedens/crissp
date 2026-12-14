@@ -588,3 +588,30 @@ Tests      test_refactor_explain.py: fixture facts per kind (an untested tangled
            description and the card checked.
 Standards  QA-FLOW-002, QA-SIM-001, AI-SDLC-001, FE-CMP-003
 Depends    E11-F10-02 to E11-F10-07
+
+### E11-F10-12 · Two built-in refactor helpers, frontend and backend: you ask once, they run the loop and stop only for your choice [todo] [M]
+Why        The developer should not have to drive nine tool calls. They say what to make simpler ("the orders screen",
+           "the pricing service"); a helper that knows its side runs the tools, explains in plain English, asks which
+           way, and does the chosen step until it is green.
+What       crissp init and repair give every project two skills, /refactor-frontend and /refactor-backend (Claude Code:
+           .claude/skills; Vibe: .agents/skills, the same text), and one Claude Code subagent, crissp-refactorer
+           (.claude/agents), all crissp's own files (guards.py, repair). A skill runs in the main session, so it can
+           talk with the developer: given a screen, a component, a folder or nothing (the worst parts of its side, from
+           score and the complexity page), it calls explain, tells the developer in plain English what is going on and
+           the options, asks which (the agent's own question tool), then hands each chosen step to crissp-refactorer:
+           covered and pin first, then split, extract or move, check_refactor after each step, a commit per step with
+           the score, and reports back in plain words what changed and what is next. The frontend helper knows component
+           → hook → store → API client and the frontend standard (FE-CMP, FE-STATE); the backend helper knows route →
+           service → domain → repository and works on Python once E11-F10-10 is there (until then it says what it can
+           do: score and covered through the quality step). Neither pushes, nor changes a test's expectation to get
+           green, nor raises a limit.
+Done when  AC-1: crissp init and repair place both skills and the subagent, and the guard holds them as crissp's. AC-2:
+           each skill explains first and asks before any change; each step it hands over ends green in check_refactor
+           and is committed with its score. AC-3: the frontend helper refuses Python files and the backend helper
+           TypeScript, each pointing to the other. AC-4: neither changes a test's expectation, a limit or a baseline to
+           get green, nor pushes.
+Tests      test_template.py and test_repair_agents.py: the files are placed, current, guarded, and name every refactor
+           tool; test_guards.py: an agent's edit of them is refused; the skills' text checked for the explain-first and
+           ask-before-change steps.
+Standards  QA-FLOW-002, QA-SIM-001, AI-SDLC-001, AI-SDLC-011, SEC-INT-001
+Depends    E11-F10-02 to E11-F10-09, E11-F10-11; Python for the backend: E11-F10-10
