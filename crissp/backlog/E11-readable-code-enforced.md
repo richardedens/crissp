@@ -92,7 +92,7 @@ Tests      test_lint_ratchet (limit rules outside and inside clean parts, rules 
            once, never again), the package test (a seeded legacy product upgrades green)
 Depends    E11-F1-02, E11-F1-03, E11-F2-02, F-207
 
-### E11-F1-07 · Test files are held to the 400-line file limit too (D-23)                [todo] [S]
+### E11-F1-07 · Test files are held to the 400-line file limit too (D-23)                [doing] [S]
 Why        quality.py leaves every test file out (EXCLUDE: */tests/*, test_*.py, *.test.*, …), so a test file can grow
            without limit. crissp's own test_crissp_tool.py has 991 code lines and eleven test files are over 400. A test
            file nobody can read is as unmaintainable as code. The product owner decided on 2026-12-14 that test files
