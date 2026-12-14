@@ -38,8 +38,6 @@
   "crissp/testsuite/lib/pin.py::others": 11,
   "crissp/testsuite/lib/pin.py::strays": 11,
   "crissp/testsuite/lib/quality.py::duplication": 12,
-  "crissp/testsuite/lib/quality.py::files": 14,
-  "crissp/testsuite/lib/quality.py::main": 14,
   "crissp/testsuite/lib/release.py::_faults": 11,
   "crissp/testsuite/lib/repair.py::fix_missing": 13,
   "crissp/testsuite/lib/repair.py::fix_suites": 11,
@@ -109,7 +107,6 @@
   "crissp/testsuite/lib/pin.py::order": 11,
   "crissp/testsuite/lib/pin.py::others": 11,
   "crissp/testsuite/lib/pin.py::strays": 11,
-  "crissp/testsuite/lib/quality.py::main": 11,
   "crissp/testsuite/lib/repair.py::main": 14,
   "crissp/testsuite/lib/run.py::main": 15,
   "crissp/testsuite/lib/serve.py::Handler.do_GET": 11,
@@ -141,10 +138,20 @@
   "crissp/testsuite/lib/collect.py": 482,
   "crissp/testsuite/lib/guards.py": 435,
   "crissp/testsuite/lib/measure.py": 472,
-  "crissp/testsuite/lib/quality.py": 402,
   "crissp/testsuite/lib/repair.py": 488,
   "crissp/testsuite/lib/sessionview.py": 473,
+  "crissp/testsuite/package_tests/test_cli.py": 448,
+  "crissp/testsuite/tests/test_audit.py": 723,
+  "crissp/testsuite/tests/test_check_scripts.py": 426,
+  "crissp/testsuite/tests/test_collect.py": 576,
+  "crissp/testsuite/tests/test_crissp_tool.py": 991,
+  "crissp/testsuite/tests/test_gatekeep.py": 548,
+  "crissp/testsuite/tests/test_guards.py": 588,
+  "crissp/testsuite/tests/test_repair.py": 779,
+  "crissp/testsuite/tests/test_run.py": 406,
+  "crissp/testsuite/tests/test_stages.py": 414,
   "crissp/tool/server.py": 493,
+  "crissp/uxsuite/tests/page_kit.py": 441,
   "src/crissp/cli.py": 444
  },
  "duplicated_lines": 0,
@@ -168,6 +175,7 @@
   "props": 8,
   "public_methods": 20,
   "returns": 6,
-  "statements": 50
+  "statements": 50,
+  "test_file_lines": 400
  }
 }
