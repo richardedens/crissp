@@ -4977,7 +4977,7 @@
    "id": "E11-F11-02",
    "title": "Red first, proven, with no false pass (AI-SDLC-014)",
    "problem": "red_first counted a new test as red first when it failed at the base. When the runner's Python or node lacked the project's dependencies, every new test failed at the base on import and passed the check: a check that passed wrongly. The hook and check also each had their own rules and their own way of saying a refusal.",
-   "fix": "test_first_run.runner_for picks the test folder's own runner (the step's PY or the setup.venvs venv; node_modules/.bin), never sys.executable, uv run or npx. red_first runs HEAD and the base each in a temporary worktree with git's environment kept out, refuses a file that would be laid outside the base's worktree, and test_first_judge.verdict names 'was never red' and 'could not be run' (an xfail, a missing dependency or a missing runner is never a pass). lib/commit_rules.py is the one table of the commit's rules (gatekeep, touch, structural; refuse or review) that the hook and check both run, and refusal() writes every refusal as <rule>: <where>: <what is wrong>. <what to do>. A module a test loads by a literal path is reached as an import is; touch counts parameters. crissp's own suites.json names the tools step's venv so its own new tests have a runner.",
+   "fix": "test_first_run.runner_for picks the test folder's own runner (the step's PY or the setup.venvs venv; node_modules/.bin), never sys.executable, uv run or npx. red_first runs HEAD and the base each in a temporary worktree with git's environment kept out, refuses a file that would be laid outside the base's worktree, and test_first_judge.verdict names 'was never red' and 'could not be run' (an xfail, a missing dependency or a missing runner is never a pass). lib/commit_rules.py is the one table of the commit's rules (gatekeep, touch, structural; refuse or review) that the hook and check both run, and refusal() writes every refusal as <rule>: <where>: <what is wrong>. <what to do>. A module a test loads by a literal path is reached as an import is; touch counts parameters. crissp's own suites.json names the tools step's venv so its own new tests have a runner. AC-16 (F-241): lib/test_first_commits.py judges the tests-apart rule per commit (git rev-list --no-merges, each commit against its parent), while the other rules stay on the range.",
    "sources": [
     {
      "file": "crissp/testsuite/lib/test_first_run.py",
@@ -4994,6 +4994,10 @@
     {
      "file": "crissp/testsuite/lib/commit_rules.py",
      "symbol": "def since("
+    },
+    {
+     "file": "crissp/testsuite/lib/test_first_commits.py",
+     "symbol": "def structural("
     }
    ],
    "tests": [
@@ -5006,7 +5010,10 @@
     "test_test_first_params.py::test_a_value_a_parametrize_list_gains_is_judged_never_taken_as_there_before",
     "test_test_first_params.py::test_an_xfail_at_head_is_never_a_pass",
     "test_commit_rules.py::test_one_stand_in_rule_refuses_both_staged_and_since",
-    "test_test_first_kept.py::test_a_module_a_test_loads_by_a_literal_path_is_reached_as_an_import_is"
+    "test_test_first_kept.py::test_a_module_a_test_loads_by_a_literal_path_is_reached_as_an_import_is",
+    "test_test_first_apart.py::test_a_test_changed_in_its_own_commit_then_its_code_in_the_next_is_apart",
+    "test_test_first_apart.py::test_a_commit_with_both_in_the_middle_of_the_range_is_refused",
+    "test_test_first_apart.py::test_a_branch_that_kept_its_test_apart_passes_when_merged"
    ]
   }
  ],

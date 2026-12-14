@@ -12,6 +12,9 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
   red first. The commit hook and `crissp check` now run one table of rules and write every refusal the same way:
   `<rule>: <where>: <what is wrong>. <what to do>.` The touch rule counts fewer parameters as simpler too, and says
   the scores as they are now. Nothing of this touches your repository's index or worktrees, and `--plan` runs no test.
+  A test whose expectations changed is judged per commit: changed in a commit of its own, apart from the code it
+  reaches, it passes, even when a later commit changes that code; a branch merged with a merge commit is judged by its
+  own commits, so a branch that kept them apart passes and a squash of both is refused.
 - **A new PBI is written for the workflow (E11-F12-02).** The crissp tool's `item` now asks for numbered criteria
   (`AC-1: … AC-2: …`) and a coder (`backend`, `frontend` or `both`), and refuses a new PBI without them, with an
   example, writing nothing. A written PBI carries `Coder` and `Stage todo`. The complexity proposal and the UX
