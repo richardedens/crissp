@@ -81,6 +81,7 @@ NOW = {"web/src/Orders.tsx": [_unit("Orders", kind="component")], "web/src/New.t
 
 
 def test_the_changed_scripts_are_checked_and_the_rest_left_out(repo):
+    """covers: E11-F10-08/AC-2"""
     node = Node(NOW, {"web/src/Orders.tsx": [_unit("Orders", kind="component")]})
     said = check(repo, node)
     assert [f["file"] for f in node.requests[0]["files"]] == ["web/src/New.ts", "web/src/Orders.tsx"]
@@ -92,6 +93,7 @@ def test_the_changed_scripts_are_checked_and_the_rest_left_out(repo):
 
 
 def test_what_went_up_what_is_over_and_a_gamed_split(repo):
+    """covers: E11-F10-08/AC-2, AC-3"""
     node = Node(
         {
             "web/src/Orders.tsx": [
@@ -116,6 +118,7 @@ def test_what_went_up_what_is_over_and_a_gamed_split(repo):
 
 
 def test_the_lint_findings_are_named(repo):
+    """covers: E11-F10-08/AC-2"""
     node = Node(NOW)
     node._file = lambda asked, name: {
         "file": asked["file"],
@@ -129,6 +132,7 @@ def test_the_lint_findings_are_named(repo):
 
 
 def test_the_covering_tests_run_with_the_projects_runner_and_their_failures_are_named(repo):
+    """covers: E11-F10-08/AC-1"""
     _bin(repo / "web", "vitest")
     found = {
         "web/src/Orders.tsx": [
@@ -164,6 +168,7 @@ def test_the_covering_tests_run_with_the_projects_runner_and_their_failures_are_
 
 
 def test_jest_from_the_dependencies_and_a_run_that_passes(repo):
+    """covers: E11-F10-08/AC-1"""
     (repo / "web" / "package.json").write_text(json.dumps({"dependencies": {"jest": "29.0.0"}}))
     _bin(repo, "jest")  # hoisted: the project's own node_modules
     found = {"web/src/New.ts": [{"test": "web/src/New.test.ts", "kind": "import", "via": []}]}
@@ -189,6 +194,7 @@ def test_jest_from_the_dependencies_and_a_run_that_passes(repo):
     ],
 )
 def test_tests_that_cannot_run_say_why(repo, setup, run, said):
+    """covers: E11-F10-08/AC-1"""
     if setup == "no runner":
         (repo / "web" / "package.json").write_text("{}")
     if setup == "binary":
@@ -200,12 +206,14 @@ def test_tests_that_cannot_run_say_why(repo, setup, run, said):
 
 
 def test_no_test_covers_them(repo):
+    """covers: E11-F10-08/AC-1"""
     said = check(repo, Node(NOW), files=["web/src/New.ts"], found={})
     assert "tests: none cover these files: pin them first (the pin tool)" in said.splitlines()
     assert said.splitlines()[-1] == "not done: no test covers them"
 
 
 def test_a_wrong_file_is_a_wrong_question(repo):
+    """covers: E11-F10-08 (no criterion: the question is checked)"""
     with pytest.raises(ValueError, match="Python comes with E11-F10-10"):
         check(repo, Node(NOW), files=["app.py"])
     with pytest.raises(ValueError, match="files must be a list of paths"):
@@ -213,12 +221,14 @@ def test_a_wrong_file_is_a_wrong_question(repo):
 
 
 def test_nothing_changed(repo):
+    """covers: E11-F10-08/AC-2"""
     _git(repo, "add", "-A")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "now")
     assert check(repo, Node({})) == "check_refactor: no TypeScript or JavaScript file changed since HEAD"
 
 
 def test_before_the_first_commit_every_file_is_new(tmp_path):
+    """covers: E11-F10-08/AC-2"""
     _git(tmp_path, "init", "-q")
     (tmp_path / "a.ts").write_text("x\n")
     _git(tmp_path, "add", "a.ts")
@@ -227,11 +237,13 @@ def test_before_the_first_commit_every_file_is_new(tmp_path):
 
 
 def test_outside_git_the_files_must_be_named(tmp_path):
+    """covers: E11-F10-08/AC-2"""
     with pytest.raises(LookupError, match="needs a git repository"):
         refactor_check.changed(tmp_path)
 
 
 def test_it_writes_nothing(repo):
+    """covers: E11-F10-08/AC-4"""
     _bin(repo / "web", "vitest")
     before = subprocess.run(
         ["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True, check=False
@@ -245,11 +257,13 @@ def test_it_writes_nothing(repo):
 
 
 def test_the_real_covered_is_the_registrys(monkeypatch):
+    """covers: E11-F10-08/AC-1"""
     monkeypatch.setattr(refactor_check.refactor_tools, "loaded", lambda: {"covered": "the module"})
     assert refactor_check.REAL.covered() == "the module"
 
 
 def test_the_tool_says_when_to_call_it():
+    """covers: E11-F10-08 (no criterion: the Why, an agent calls it after each step)"""
     (tool,) = refactor_check.TOOLS
     assert tool["name"] == "check_refactor"
     assert "after each step of a refactor" in tool["description"]
