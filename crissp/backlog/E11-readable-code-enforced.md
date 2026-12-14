@@ -914,23 +914,23 @@ History    2026-12-14 amended. Done when was: AC-1: a new test that fails at bas
 >            'could not be run', naming setup.venvs. AC-5: vitest and jest run through node_modules/.bin/<runner>, never
 >            npx; without it the test is 'could not be run: npm ci in <dir>'. AC-6: the hook refuses changed code that
 >            no test reaches, and check refuses the AC-1 and AC-3 cases; each refusal is in the refusal format and names
->            AI- SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the outcome, a run error included,
->            `git worktree list` and `git status --porcelain` are unchanged. AC-9: hook and check run one table: a
->            stand-in rule refuses in both; gatekeep is skipped in crissp's own checkout, and every other rule holds
->            there. AC-10: with GIT_DIR and GIT_INDEX_FILE set as the commit hook sets them, structural and red_first
->            leave that repository's index, config and HEAD byte-identical, and a staged file stays staged. AC-11: an
->            approval of another path, or of other content (another sha256), does not excuse a changed test's
->            expectations. AC-12: a file laid into the base worktree whose path resolves outside it is refused and
->            nothing is written there. AC-13: a module a test loads by a literal path (importlib's
->            spec_from_file_location or runpy.run_path with a literal file name) is reached by that test, as an import
->            is; a test that existed before and that the change leaves alone still reaches what it reaches. AC-14: the
->            touch rule counts fewer parameters as simpler, as it counts lower complexity, cognitive complexity and
->            fewer lines, and its refusal says each score as it is now. AC-15: crissp's own check finds a runner for its
->            own tests (its suites.json names the tools step's venv), so a new crissp test is judged red first, never
->            'could not be run' for want of a runner. AC-16: check judges tests apart from the code per commit since the
->            last green one: a test changed in a commit of its own, with none of the code it reaches, is apart and
->            passes, even when a later commit of the range changes that code; a test changed in the same commit as the
->            code it reaches is still refused, in the refusal format; the hook, which judges one commit, is unchanged.
+>            AI-SDLC-014. AC-7: crissp check --plan runs no test. AC-8: whatever the outcome, a run error included, `git
+>            worktree list` and `git status --porcelain` are unchanged. AC-9: hook and check run one table: a stand-in
+>            rule refuses in both; gatekeep is skipped in crissp's own checkout, and every other rule holds there.
+>            AC-10: with GIT_DIR and GIT_INDEX_FILE set as the commit hook sets them, structural and red_first leave
+>            that repository's index, config and HEAD byte-identical, and a staged file stays staged. AC-11: an approval
+>            of another path, or of other content (another sha256), does not excuse a changed test's expectations.
+>            AC-12: a file laid into the base worktree whose path resolves outside it is refused and nothing is written
+>            there. AC-13: a module a test loads by a literal path (importlib's spec_from_file_location or
+>            runpy.run_path with a literal file name) is reached by that test, as an import is; a test that existed
+>            before and that the change leaves alone still reaches what it reaches. AC-14: the touch rule counts fewer
+>            parameters as simpler, as it counts lower complexity, cognitive complexity and fewer lines, and its refusal
+>            says each score as it is now. AC-15: crissp's own check finds a runner for its own tests (its suites.json
+>            names the tools step's venv), so a new crissp test is judged red first, never 'could not be run' for want
+>            of a runner. AC-16: check judges tests apart from the code per commit since the last green one: a test
+>            changed in a commit of its own, with none of the code it reaches, is apart and passes, even when a later
+>            commit of the range changes that code; a test changed in the same commit as the code it reaches is still
+>            refused, in the refusal format; the hook, which judges one commit, is unchanged.
 > Tests      test_test_first_parts.py (runner_for per folder, the runners), test_test_first.py (verdict, red_first in
 >            temporary worktrees, the repository left as it was), test_commit_rules.py (the table, engine_too, the
 >            refusal format), test_hook.py and test_check.py (one table, --plan runs no test). Written by a test agent
