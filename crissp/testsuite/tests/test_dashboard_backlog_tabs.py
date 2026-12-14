@@ -160,10 +160,11 @@ def test_decisions_lists_the_open_ones_first_then_the_decided_ones_each_with_its
 
 @pytest.mark.parametrize("address", ["#board?q=E1-F1-01", "#backlog?q=E1-F1-01", "#backlog/board?q=E1-F1-01"])
 def test_a_link_with_a_search_opens_the_board_searched(render, address):
-    """covers: E3-F4-01/AC-2. The Complexity page links a PBI as /dashboard/#board?q=<PBI> (cx-table.js): the board
-    opens with that search in #bq, and the lanes hold that PBI alone (the stand-in's input holds what the browser put
-    there from the markup)."""
+    """covers: E3-F4-01/AC-1, AC-2. The Complexity page links a PBI as /dashboard/#board?q=<PBI> (cx-table.js): the
+    Backlog tab opens on its Board sub-tab, chosen, with that search in #bq, and the lanes hold that PBI alone (the
+    stand-in's input holds what the browser put there from the markup)."""
     view = render(data(), address, values={"#bq": "E1-F1-01"})
+    assert chosen(view["#view"]) == ["Board"]
     assert re.search(r'id="bq"[^>]*value="E1-F1-01"', view["#view"])
     assert "E1-F1-01" in view["#lanes"] and "E1-F1-02" not in view["#lanes"]
 
