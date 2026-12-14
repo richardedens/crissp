@@ -428,7 +428,7 @@ Tests      test_refactor_tools.py (registry, the server offering it, a stand-in 
 Standards  QA-FLOW-002, QA-SIM-001, AI-SDLC-001
 Depends    —
 
-### E11-F10-02 · score: one function's or component's numbers now and at HEAD, in a second [todo] [S]
+### E11-F10-02 · score: one function's or component's numbers now and at HEAD, in a second [doing] [S]
 Why        An agent hears a function is too complex only at commit, then guesses. A score it can ask for after every
            edit makes the refactor a tight loop.
 What       score(file, function?) answers for one function or component (or every one in the file, worst first):
@@ -443,7 +443,7 @@ Tests      test_refactor_score.py with a stand-in ESLint report; frontend-lint/r
 Standards  QA-SIM-001, FE-CMP-001
 Depends    E11-F10-01
 
-### E11-F10-03 · covered: the tests that run this code, or none                          [todo] [S]
+### E11-F10-03 · covered: the tests that run this code, or none                          [doing] [S]
 Why        Touched means simpler, pinned by a test first. An agent cannot see which tests reach a component, so it
            refactors code no test holds.
 What       covered(file, function?) answers which tests reach it: the test files that import it, directly or through
@@ -460,7 +460,7 @@ Tests      test_refactor_covered.py (a stand-in import graph and coverage report
 Standards  TEST-GATE-001, TEST-BEH-002, QA-FLOW-002
 Depends    E11-F10-01
 
-### E11-F10-04 · uses: every caller, with the props or arguments it passes               [todo] [M]
+### E11-F10-04 · uses: every caller, with the props or arguments it passes               [doing] [M]
 Why        A split that misses a caller breaks the build; agents grep and miss some (a re-export, a renamed import, a
            lazy import).
 What       uses(file, name) answers, through the TypeScript compiler over the project: every place the component, hook
@@ -475,7 +475,7 @@ Tests      test_refactor_uses.py (a stand-in answer); frontend-lint/refactor/tes
 Standards  FE-CMP-002, FE-CMP-003, QA-SIM-001
 Depends    E11-F10-01
 
-### E11-F10-05 · pin: a characterization test for untested code, from how it is really used [todo] [M]
+### E11-F10-05 · pin: a characterization test for untested code, from how it is really used [doing] [M]
 Why        On untested code, writing the pinning test is the slowest step of a refactor, and the one agents skip.
 What       pin(file, name) proposes a test that holds what the code does now, without writing it: for a React component,
            a Testing Library test that renders it with the props its real callers pass (uses), queries by role, label
@@ -491,7 +491,7 @@ Tests      test_refactor_pin.py (stand-in facts); frontend-lint/refactor/tests/p
 Standards  TEST-BEH-001, TEST-BEH-002, TEST-BEH-004, TEST-BEH-005, QA-FLOW-002
 Depends    E11-F10-01, E11-F10-04
 
-### E11-F10-06 · split: where a component or function divides along what its statements share [todo] [M]
+### E11-F10-06 · split: where a component or function divides along what its statements share [doing] [M]
 Why        Agents split by line count (part1, part2) and the hook refuses it. A proposal grouped by the state, props and
            values the statements share names the real responsibilities.
 What       split(file, name) answers a split proposal, without writing it: the component's or function's statements
@@ -509,7 +509,7 @@ Tests      test_refactor_split.py (stand-in facts); frontend-lint/refactor/tests
 Standards  QA-SIM-001, FE-CMP-001, FE-CMP-003, FE-STATE-001, FE-STATE-002
 Depends    E11-F10-01
 
-### E11-F10-07 · move: move a file, or extract code into one, with every import rewritten [todo] [M]
+### E11-F10-07 · move: move a file, or extract code into one, with every import rewritten [doing] [M]
 Why        Moving and extracting code across files is where agents break imports. The TypeScript language service does
            it mechanically.
 What       move(file, to) moves a file and rewrites every import of it (the language service's edits for a file rename);
@@ -527,7 +527,7 @@ Tests      test_refactor_move.py (stand-in edits; the write guard); frontend-lin
 Standards  FE-CMP-004, QA-SIM-001, SEC-INT-001
 Depends    E11-F10-01
 
-### E11-F10-08 · check_refactor: one step proven in seconds, the tests that cover it and the limits [todo] [S]
+### E11-F10-08 · check_refactor: one step proven in seconds, the tests that cover it and the limits [doing] [S]
 Why        A full run per refactor step is too slow, so agents batch steps and lose track of which one broke what.
 What       check_refactor(files) runs, for the files changed in the working tree (or those named): the frontend's tests
            that cover them (covered), the kit's lint on those files, and their score against HEAD (score); it says what
