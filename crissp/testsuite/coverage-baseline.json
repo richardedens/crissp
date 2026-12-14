@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "daf6eb86117aeded3838e0de0d30ec1c0f1b14c6",
+ "commit": "179127a4bfc168ff4dbb21178e88c830a6cb24a8",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -490,6 +490,10 @@
      "line": 100.0
     },
     "crissp/tool/backlog_files.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/tool/pbi_format.py": {
      "branch": 100.0,
      "line": 100.0
     },
