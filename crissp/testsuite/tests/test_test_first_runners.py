@@ -4,6 +4,7 @@ uv run or npx. Without one, why not: setup.venvs for pytest, npm ci in its folde
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -82,3 +83,24 @@ def test_without_node_modules_there_is_no_runner_npm_ci_in_its_folder(root):
     """covers: E11-F11-02/AC-5 (never npx in its place)"""
     found = runner(root, "app/site/a.test.ts")
     assert isinstance(found, str) and "npm ci in app/site" in found, found
+
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+def _pythons(root: Path, conf: dict) -> None:
+    """A python at every place crissp's own configuration names one: each setup.venvs .venv, each step's PY."""
+    named = [f"{d.strip('/')}/.venv/bin/python" for d in conf["setup"]["venvs"]]
+    named += [f"{s['dir']}/{m.group(1)}" for s in conf["steps"] if (m := re.match(r"\s*PY=(\S+)", s.get("run", "")))]
+    for rel in named:
+        script(root / rel, "exit 0\n")
+
+
+def test_crissps_own_check_finds_a_runner_for_its_own_tests(tmp_path):
+    """covers: E11-F11-02/AC-15 (crissp's real suites.json: a new test of the tools step is judged red first, never
+    'could not be run' for want of a runner)"""
+    conf = project.load(REPO)
+    _pythons(tmp_path, conf)
+    found = run.runner_for(tmp_path, "crissp/testsuite/tests/test_new.py", conf["setup"], conf["steps"])
+    assert not isinstance(found, str), found
+    assert found.kind == "pytest" and Path(found.argv[0]).is_relative_to(tmp_path), found
