@@ -4893,6 +4893,25 @@
     "test_gatekeep.py::test_gatekeep_ends_below_its_file_limit_by_qualitys_own_count",
     "test_gatekeep.py::test_crissp_approve_amendment_keeps_its_output_and_return_codes"
    ]
+  },
+  {
+   "id": "E12-F2-10",
+   "title": "The agents' guard holds every route of crissp approve, now and the next one (F-232)",
+   "problem": "The agents' guard refused an agent's own run of the approval tools by a list of names (gatekeep, asked.py, approve_tests, approval_route). It missed approve_amendment (E11-F11-07) and approve_routes (E11-F12-06), so an agent could reach the amendment's and, through approve_routes, the test's approval without the guard refusing it. The product owner's yes was still asked underneath.",
+   "fix": "guards.APPROVE matches the approval modules by the shape of their name (approve_<route>, approval_route), plus gatekeep and asked.py, still one literal pattern on its one line; guards.py did not grow. A test reads approve_routes.ROUTES, so a new route the guard misses is red. Prose about approving still passes, and so does crissp approve run through the crissp command.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/guards.py",
+     "symbol": "APPROVE = re.compile("
+    }
+   ],
+   "tests": [
+    "test_guards_routes.py::test_each_route_modules_command_is_refused_as_approves",
+    "test_guards_routes.py::test_every_route_in_routes_and_approve_routes_itself_is_refused",
+    "test_guards_routes.py::test_a_new_route_in_routes_is_refused_without_a_change_to_the_guard",
+    "test_guards_routes.py::test_crissp_approve_and_prose_about_approving_still_pass",
+    "test_guards_routes.py::test_guards_py_does_not_grow"
+   ]
   }
  ],
  "gaps": [

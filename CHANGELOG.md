@@ -4,6 +4,11 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
+- **The agents' guard knows every way to approve (E12-F2-10).** An agent's own run of `crissp approve`'s modules is
+  refused by the shape of their name (`approve_<route>`), so `approve_amendment` and a route added later are held
+  too, not only the ones listed by name. Your own `crissp approve` and text that only talks about approving pass as
+  before. Note: an agent's command that runs a product file named `approve_<something>` is refused too, for now
+  (F-234).
 - **An approved PBI changes only with your yes (E11-F11-07).** An agent that finds a PBI's criteria wrong no longer
   edits them. The crissp tool's new `amend` proposes the change and why, below the PBI; `crissp approve amendment
   [<id>]` shows you each field now and proposed and applies it only after your yes, on crissp approve's route (your
