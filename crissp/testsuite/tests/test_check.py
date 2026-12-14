@@ -96,3 +96,39 @@ def test_the_plan_runs_no_test(green, check):
     ran = []
     check.changed(root, True, run=lambda argv, **k: ran.append(argv) or ok(argv), out=io.StringIO(), err=io.StringIO())
     assert check.ran == [] and ran == []
+
+
+NOTE = "STAND-IN-02: app/backend/shop/orders.py::total: a note to review. Look at it."
+
+
+def _table(monkeypatch, *rules):
+    """The one table stood in by these (kind, line) rules."""
+    commit_rules = importlib.import_module("commit_rules")
+    table = tuple(
+        commit_rules.Rule(name=f"stand-in {kind}", check=lambda *a, line=line, **k: [line], engine_too=True, kind=kind)
+        for kind, line in rules
+    )
+    monkeypatch.setattr(commit_rules, "STAGED", table)
+
+
+def test_say_loosened_shows_a_review_rules_note_after_the_refusals_and_never_as_a_refusal(green, check, monkeypatch):
+    """covers: E11-F11-02 (Verdict(refused, notes): a review rule's line is a note check shows, not a refusal)"""
+    _table(monkeypatch, ("review", NOTE), ("refuse", STAND_IN))
+    root, since = green
+    out = io.StringIO()
+    refused = check.say_loosened(root, since, out)
+    said = out.getvalue()
+    assert refused == [STAND_IN]
+    assert f"  · {NOTE}" in said and f"  ✗ {NOTE}" not in said
+    assert said.index(STAND_IN) < said.index(NOTE)
+
+
+def test_a_note_alone_leaves_the_check_green(green, check, monkeypatch):
+    """covers: E11-F11-02 (a review rule's note is shown, and stops neither --plan nor the run)"""
+    _table(monkeypatch, ("review", NOTE))
+    monkeypatch.setattr(test_first, "red_first", lambda *a, **k: [])
+    root, _ = green
+    for plan_only in (True, False):
+        out = io.StringIO()
+        code = check.changed(root, plan_only, run=ok, out=out, err=io.StringIO())
+        assert code == 0 and f"  · {NOTE}" in out.getvalue(), (plan_only, out.getvalue())
