@@ -391,3 +391,15 @@ def test_the_guard_refuses_a_long_test_file_taken_in_at_another_stricter_limit()
     assert baseline_moves.quality(before, taken)
     sneaked = {**taken, "long_files": {"app/backend/tests/test_new.py": 450}}
     assert not baseline_moves.quality(before, sneaked)
+
+
+def test_the_guard_refuses_a_record_that_drops_or_raises_the_test_files():
+    """covers: E11-F1-07/AC-3 — the take-in happens once: when the record names the test files, an after that drops
+    test_file_lines, raises it, or drops it and adds a long test file is a loosened gate (lib/baseline_moves.py)."""
+    before = {"complex": {}, "cognitive": {}, "long_files": {}, "duplicated_lines": 0, "limits": RECORDED}
+    dropped = {k: v for k, v in RECORDED.items() if k != "test_file_lines"}
+    assert baseline_moves.quality(before, before)  # unchanged: no loosening
+    assert not baseline_moves.quality(before, {**before, "limits": dropped})
+    assert not baseline_moves.quality(before, {**before, "limits": RECORDED | {"test_file_lines": 900}})
+    sneaked = {**before, "limits": dropped, "long_files": {"app/backend/tests/test_new.py": 900}}
+    assert not baseline_moves.quality(before, sneaked)
