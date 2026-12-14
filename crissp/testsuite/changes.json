@@ -4939,6 +4939,39 @@
     "test_quality_test_files.py::test_a_test_file_under_an_excluded_glob_still_counts_and_is_taken_in",
     "test_quality_test_files.py::test_complexity_and_duplication_still_leave_test_files_out"
    ]
+  },
+  {
+   "id": "E11-F12-02",
+   "title": "A new PBI is made for the workflow: numbered criteria and a coder (item creation)",
+   "problem": "The item tool wrote a PBI from loose text: criteria in one line without numbers, no coder named, and the field layout, heading regex and indent were copied in backlog_files, backlog_amend, rewrite and the UX suite. A PBI could not be tested criterion by criterion or handed to the right coder.",
+   "fix": "crissp/tool/pbi_format.py (pure, standard library only) is the one PBI format: the body labels and layout, the heading regex, the coders, what amend may change, criteria() (AC-n read back in order, [] when not numbered, never raises) and checked() (the refusals of a new PBI). item, the complexity proposal and the UX proposal's approval all write through it, so every writer refuses criteria that are not AC-1, AC-2, ... and a coder other than backend, frontend or both, and writes nothing then. A written PBI carries Coder and Stage todo. backlog_amend lost its copies and builds amend's schema from the format; item's complexity went from 13 to at most 6.",
+   "sources": [
+    {
+     "file": "crissp/tool/pbi_format.py",
+     "symbol": "def criteria("
+    },
+    {
+     "file": "crissp/tool/pbi_format.py",
+     "symbol": "def checked("
+    },
+    {
+     "file": "crissp/tool/pbi_format.py",
+     "symbol": "def block("
+    },
+    {
+     "file": "crissp/tool/backlog_files.py",
+     "symbol": "def item("
+    }
+   ],
+   "tests": [
+    "test_crissp_tool_item.py::test_a_new_pbi_without_numbered_criteria_is_refused_shows_how_and_writes_nothing",
+    "test_crissp_tool_item.py::test_a_new_pbi_without_one_of_the_three_coders_is_refused_names_them_and_writes_nothing",
+    "test_crissp_tool_item.py::test_a_written_pbi_carries_its_coder_and_stage_todo_in_body_order",
+    "test_crissp_tool_item.py::test_the_old_fixture_epic_is_read_moved_shown_and_amended_as_before",
+    "test_crissp_tool_item.py::test_amend_proposes_a_coder_and_refuses_any_other_value",
+    "test_pbi_format.py::test_criteria_never_raise",
+    "test_pbi_format.py::test_a_rule_id_and_a_long_path_at_the_wrap_point_come_back_whole"
+   ]
   }
  ],
  "gaps": [

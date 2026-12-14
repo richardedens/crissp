@@ -4,6 +4,11 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
+- **A new PBI is written for the workflow (E11-F12-02).** The crissp tool's `item` now asks for numbered criteria
+  (`AC-1: … AC-2: …`) and a coder (`backend`, `frontend` or `both`), and refuses a new PBI without them, with an
+  example, writing nothing. A written PBI carries `Coder` and `Stage todo`. The complexity proposal and the UX
+  suite's approved proposals write PBIs the same way, and `amend` can propose another coder. PBIs written before keep
+  working: they are read, moved, shown and amended as before.
 - **Test files are held to 400 lines too (E11-F1-07, D-23, D-24).** A test file nobody can read is as hard to keep
   as code. The quality step now measures every test file's length (not its complexity or duplication), also under
   folders `suites.json`'s `exclude` names. Your first run after the upgrade takes in today's long test files as they
