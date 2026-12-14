@@ -176,8 +176,8 @@ DATA_LOSS = re.compile(
     r"\bdocker(?:-compose|\s+compose)\b[^|;&]*\bdown\b[^|;&]*\s(?:-v|--volumes)\b|\bdocker\s+(?:rmi|image\s+rm|"
     r"volume\s+(?:rm|prune)|system\s+prune|image\s+prune)\b"
 )
-# the gatekeeper by hand (crissp approve, for a gate or a test: E12-F2-06): its yes could be the agent's own
-APPROVE = re.compile(r"\bgatekeep\b|\basked\.py\b|\bapprove_tests\b|\bapproval_route\b")
+# crissp approve's routes by hand (approve_<route> by its name's shape, E12-F2-10): its yes could be the agent's own
+APPROVE = re.compile(r"\bgatekeep\b|\basked\.py\b|\bapprov(?:e_[a-z]+|al_route)\b")
 ANSWERS = re.compile(
     r"\byes\s*(?:[\"']?\w*[\"']?\s*)?\||\|\s*yes\b|(?:echo|printf)\s+[\"']?(?:y|yes|approve)\b[^|]*\||"
     r"\bcrissp\S*\s+(?:repair|init)\b[^\n;&|]*--yes\b"
