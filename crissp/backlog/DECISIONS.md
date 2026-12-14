@@ -33,3 +33,4 @@
 | ~~D-21~~ | a) No exemption: every PBI in doing when E11-F11-03 lands gets a Design through amend, approved in one batch. | 2026-12-14 |
 | ~~D-22~~ | a) `.githooks/*` is crissp's own in a product; the release notes of the version that brings the commit-msg hook (E11-F11-03) say so, and how to call a product's own hook from crissp's pre-commit. | 2026-12-14 |
 | ~~D-23~~ | a) Test files are held to the 400-line file limit too, in crissp and in every product it brings in. The quality ratchet holds the test files over the limit today, so nothing turns red at once. Those files only shrink, and a new test file, or one that grows past its baseline, is red. | 2026-12-14 |
+| ~~D-24~~ | a) Every test file counts. suites.json's exclude does not keep test files out of the 400-line limit. The product owner said "just continue" to the recommendation (2026-12-14). The part ratings may move once test files are measured, and that is accepted. | 2026-12-14 |
