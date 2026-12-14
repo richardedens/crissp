@@ -2,7 +2,7 @@
 
 What changed in C.R.I.S.S.P., newest first. One entry per version (the version is in `VERSION`).
 
-## 0.2.9 — not released yet
+## 0.3.0 — not released yet
 
 - **The Backlog tab uses the whole width and has tabs (E3-F4-01).** The dashboard's Backlog tab now spans the
   window, so the board's five columns get the room, and it has four tabs under its counts: Board (the epics and
@@ -87,7 +87,7 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
   `crissp/testsuite/approvals.json` as a kind-test entry with the item, criterion, file, hash, route and time. An
   agent's own write of that file is refused. A test approval that crissp approve could not have written makes the
   commit hook and `crissp check` red: a wrong hash, a missing field, or an unsigned unknown route.
-- **Upgrading to stricter limits stays green (E12-F1-06).** 0.2.9's limits are stricter (complexity 10, 50 lines,
+- **Upgrading to stricter limits stays green (E12-F1-06).** 0.3.0's limits are stricter (complexity 10, 50 lines,
   4 parameters, nesting 3, files 400), and a product's old functions over them would have turned its lint and quality
   step red on code nobody touched. Now every baseline records the limits it was taken at. `uvx crissp@latest repair
   --yes` and the first full run take in what is over the stricter limits, once and as it is, and narrow
