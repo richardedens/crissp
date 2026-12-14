@@ -3,6 +3,7 @@ adds a suppression comment, stops until the product owner approves that very con
 at a terminal); a baseline may always get stricter. Cases from a real Vibe run: an S101 ignore for the tests, a .venv
 coverage omit, 45 accepted risks."""
 
+import ast
 import base64
 import datetime
 import io
@@ -16,7 +17,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 import approvals_file
+import approve_amendment
+import approve_tests
 import gatekeep
+import limits
+import quality
 import signed
 
 
@@ -560,3 +565,89 @@ def test_a_deadline_may_come_down_or_forward_but_never_go_up_or_later(tmp_path):
     assert gatekeep.check(tmp_path, [(suites, json.dumps(first).encode(), after)]) == []
     odd = json.dumps({**first, "complexity": "strict"}).encode()
     assert gatekeep.check(tmp_path, [(suites, odd, after)])  # a complexity that is no object judges nothing
+
+
+GATEKEEP = Path(gatekeep.__file__)
+
+
+def test_gatekeep_keeps_no_route_table_and_no_routes_import():
+    """covers: E11-F12-06/AC-3: the routes are lib/approve_routes.py's, read from gatekeep.py's source"""
+    tree = ast.parse(GATEKEEP.read_text())
+    imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+    imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    assigned = {
+        target.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign | ast.AnnAssign)
+        for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        if isinstance(target, ast.Name)
+    }
+    assert not imported & {"approve_tests", "approve_amendment"}
+    assert "ROUTES" not in assigned
+
+
+def test_gatekeep_ends_below_its_file_limit_by_qualitys_own_count():
+    """covers: E11-F12-06/AC-3: quality's code lines (comments and blank lines left out), below crissp's limit"""
+    limit = limits.CRISSP["file_lines"].hard
+    lines = len(quality._lines(GATEKEEP.parent, GATEKEEP.name))
+    assert lines < limit, f"gatekeep.py has {lines} code lines; its limit is {limit}"
+
+
+def crissp_approve(root: Path, *argv: str) -> tuple[int, str]:
+    """crissp approve through its public entry (gatekeep.main), in its own process: its return code and its output."""
+    lib = str(GATEKEEP.parent)
+    code = f"import sys; sys.path.insert(0, {lib!r}); import gatekeep; "
+    code += "sys.exit(gatekeep.main(sys.argv[2:], sys.argv[1]))"
+    done = subprocess.run([sys.executable, "-c", code, str(root), *argv], capture_output=True, text=True, check=False)
+    return done.returncode, done.stdout
+
+
+def test_crissp_approve_test_keeps_its_output_and_return_codes(tmp_path):
+    """covers: E11-F12-06/AC-1: the real route through the public entry, a usage error (2) and no tests (1)"""
+    usage = (2, approve_tests.USAGE + "\n")
+    assert crissp_approve(tmp_path, "test") == usage
+    assert crissp_approve(tmp_path, "test", "--by", "Pat") == usage
+    assert crissp_approve(tmp_path, "test", "E2-F1-01") == (
+        1,
+        "No tests of E2-F1-01  (tests/api/E2-F1-01.json, tests/ui/E2-F1-01[-<screen>].json).\n",
+    )
+
+
+def test_crissp_approve_amendment_keeps_its_output_and_return_codes(tmp_path):
+    """covers: E11-F12-06/AC-1: the real route through the public entry, a usage error (2), nothing waiting (1)"""
+    assert crissp_approve(tmp_path, "amendment", "--by", "Pat") == (2, approve_amendment.USAGE + "\n")
+    assert crissp_approve(tmp_path, "amendment") == (
+        1,
+        "No amendment of any PBI waits (the crissp tool's amend proposes one).\n",
+    )
+    assert crissp_approve(tmp_path, "amendment", "E2-F1-01") == (1, "E2-F1-01 is not an open PBI of the backlog\n")
+
+
+def test_crissp_approve_routes_get_the_rest_of_argv_and_the_resolved_root(tmp_path, monkeypatch):
+    """covers: E11-F12-06/AC-1: each route's main, given the words after its name and the project's root"""
+    seen = []
+
+    def route(name):
+        def main(argv, root=None):
+            seen.append((name, argv, root))
+            return len(seen)
+
+        return main
+
+    monkeypatch.setattr(approve_tests, "main", route("test"))
+    monkeypatch.setattr(approve_amendment, "main", route("amendment"))
+    monkeypatch.setenv("CRISSP_ROOT", str(tmp_path))
+    assert gatekeep.main(["test", "E2-F1-01", "AC-1"]) == 1
+    assert gatekeep.main(["amendment", "E2-F1-01"], tmp_path) == 2
+    assert seen == [("test", ["E2-F1-01", "AC-1"], tmp_path.resolve()), ("amendment", ["E2-F1-01"], tmp_path.resolve())]
+
+
+def test_crissp_approve_a_gates_file_with_why_is_unchanged(tmp_path, monkeypatch):
+    """covers: E11-F12-06/AC-4: a gate's change still goes to gatekeep's own approval, with its usage and refusals"""
+    root = repo(tmp_path)
+    assert crissp_approve(root, "--why", "ruff 0.17") == (2, gatekeep.USAGE + "\n")
+    assert crissp_approve(root, "/etc/passwd", "--why", "ruff 0.17") == (2, "/etc/passwd is not in this project\n")
+    calls = []
+    monkeypatch.setattr(gatekeep, "approve", lambda r, files, why: calls.append((r, files, why)) or 0)
+    assert gatekeep.main(["pyproject.toml", "--why", "ruff 0.17"], root) == 0
+    assert calls == [(root.resolve(), ["pyproject.toml"], "ruff 0.17")]
