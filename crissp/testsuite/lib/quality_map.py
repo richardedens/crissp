@@ -5,7 +5,8 @@ ratchet's numbers, so the page shows the same scores as the step:
     candidates     [{file, function, line, end, ccn, cognitive, nloc, nesting, params, over}]: every function over one of
                    crissp's limits (lib/limits.py), the worst first; over names the limits it is over. cognitive and
                    nesting are measured in Python only (lib/cognitive.py, lib/nesting.py), null elsewhere
-    sizes          [{file, lines, worst}]: every file's code lines and its worst cyclomatic complexity, the largest first
+    sizes          [{file, lines, worst}]: every file's code lines and its worst cyclomatic complexity, the largest first;
+                   the test files too (E11-F1-07, D-23), measured for their length only
     held           {limit: its hard value}: the limits the candidates were held to
 
 lizard (the quality step's) gives the cyclomatic complexity, the length and the parameters of every function; a Python
@@ -87,7 +88,7 @@ def report(root: Path, functions: dict, code_lines: dict, held: dict) -> dict:
     """The Complexity page's part of results/quality.json."""
     return {
         "distribution": distribution(functions),
-        "candidates": candidates(functions, python_scores(root, code_lines), held),
+        "candidates": candidates(functions, python_scores(root, {f["file"] for f in functions.values()}), held),
         "sizes": sizes(code_lines, functions),
         "held": {k: held[k].hard for k in LIMITED},
     }

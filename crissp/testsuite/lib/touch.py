@@ -18,7 +18,6 @@ Standard library only (lizard runs through uv, as the quality step runs it).
 """
 
 import csv
-import fnmatch
 import sys
 import tempfile
 from pathlib import Path
@@ -29,6 +28,7 @@ import cognitive
 import gaming
 import project
 import quality
+import quality_files
 
 MEASURES = {  # what the hook judges per function: its name in limits.py → how a person reads it
     "ccn": "cyclomatic complexity",
@@ -165,9 +165,7 @@ def gamed(name: str, before: dict, now: dict, side: tuple[str, str | None, str])
 
 def judged(rel: str, conf: dict) -> bool:
     """A file the quality step measures: code, under its paths, no test and nothing vendored."""
-    skip = quality.EXCLUDE + tuple(conf.get("exclude", []))
-    inside = any(rel == p or rel.startswith(p.rstrip("/") + "/") for p in quality._paths(conf))
-    return inside and Path(rel).suffix in quality.CODE and not any(fnmatch.fnmatch("/" + rel, g) for g in skip)
+    return quality_files.under(rel, conf) and quality_files.code_files([rel], conf) == [rel]
 
 
 def _sides(changes, conf: dict) -> dict[str, tuple[str, str | None, str]]:

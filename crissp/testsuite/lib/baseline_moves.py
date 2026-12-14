@@ -4,11 +4,13 @@ A baseline only gets stricter: "down" (findings, complexity: no number up, none 
 gone), "grows" (the clean parts: every part still clean). A new accepted reason is never stricter. Once, when a
 baseline's recorded limits came down to crissp's stricter ones (lib/baseline_limits.py), it takes in what is over them
 as it is: the quality ratchet what was within the old limit (it could not hold it before), a lint folder's part the
-limit rules' findings; and the clean parts may narrow. A recorded limit that went up or was dropped is never stricter.
+limit rules' findings; and the clean parts may narrow. Once, when the quality ratchet's record first names the test
+files (E11-F1-07), it takes in the long ones as they are. A recorded limit that went up or was dropped is never stricter.
 Standard library only.
 """
 
-from baseline_limits import LINT_PARTS, QUALITY_KINDS, limit_rule, raised, recorded, tightened
+from baseline_limits import LINT_PARTS, QUALITY_KINDS, TEST_FILES, limit_rule, raised, recorded, tightened
+from quality_files import is_test
 
 
 def numbers(data, path: str = "") -> dict[str, float]:
@@ -58,6 +60,25 @@ def _within(entries, held, limit: int) -> dict:
     return {k: v for k, v in entries.items() if k in held or not isinstance(v, int) or v > limit}
 
 
+def _untested(entries: dict, held, was: dict) -> dict:
+    """The long files without the test files a take-in may add: new ones, when the record before did not name them."""
+    if TEST_FILES in was:
+        return entries
+    held = held if isinstance(held, dict) else {}
+    return {k: v for k, v in entries.items() if k in held or not is_test(k)}
+
+
+def _without_take_in(before: dict, rest: dict, was: dict) -> dict:
+    """The quality baseline after the change, without what a take-in at stricter limits may add."""
+    out = dict(rest)
+    for kind, limit in QUALITY_KINDS.items():
+        if isinstance(out.get(kind), dict):
+            out[kind] = _within(out[kind], before.get(kind), was[limit])
+    if isinstance(out.get("long_files"), dict):
+        out["long_files"] = _untested(out["long_files"], before.get("long_files"), was)
+    return out
+
+
 def quality(before: dict, after: dict) -> bool:
     """The quality ratchet's baseline: down, or the take-in at stricter limits."""
     records = _records(before.get("limits"), after.get("limits"))
@@ -66,9 +87,7 @@ def quality(before: dict, after: dict) -> bool:
     was, now = records
     rest = {k: v for k, v in after.items() if k != "limits"}
     if tightened(now, was):
-        for kind, limit in QUALITY_KINDS.items():
-            if isinstance(rest.get(kind), dict):
-                rest[kind] = _within(rest[kind], before.get(kind), was[limit])
+        rest = _without_take_in(before, rest, was)
     return down({k: v for k, v in before.items() if k != "limits"}, rest)
 
 

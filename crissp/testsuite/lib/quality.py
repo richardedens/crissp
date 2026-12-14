@@ -5,12 +5,15 @@
     python3 crissp/testsuite/lib/quality.py --accept "why"    take the numbers as they are as the new baseline, with why
 
 What it measures (suites.json `audit.quality`: paths, default ["app"]; exclude, globs on top of tests and vendored code;
-duplicate_lines, default 10; the complexity limit is crissp's, lib/limits.py, or the project's stricter one):
+duplicate_lines, default 10; the complexity limit is crissp's, lib/limits.py, or the project's stricter one; which files,
+lib/quality_files.py):
 - Complexity: the cyclomatic complexity of every function, by the pinned lizard (run through uv, as Semgrep is; it
   reads Python, JavaScript, TypeScript, Go, Java, C#, C/C++, Ruby, PHP, Rust, Swift, Scala, Lua and more). A function
   above the limit is complex.
 - Duplication: the same `duplicate_lines` lines or more in two places, in one file or two, whatever their indent.
   Blank lines, comments and lines of only brackets do not count, so a run of closing braces is never a copy.
+- Length: the code lines of every file, the test files too (E11-F1-07, D-23: held to the same file limit; suites.json's
+  exclude does not keep a test file out, D-24). A test file is measured for its length only.
 
 Deadlines (E11-F6-02, suites.json complexity.steps, lib/limits.py): past a step's date, a function still above its
 ceiling (its cyclomatic or cognitive complexity) is red, named, whatever the baseline holds.
@@ -20,7 +23,8 @@ new, or a complex function that got more complex, or more duplicated lines than 
 does not block: the baseline holds what was there. A green run lowers the baseline where the code got better, so the
 numbers only go down. The first run sets it. It records the limits it holds at (E12-F1-06): when crissp's are stricter,
 the first run takes in what is over them and was within the recorded ones, once, as it is (lib/quality_clean.py), and
-narrows the clean parts.
+narrows the clean parts. The first run whose baseline's record does not name the test files yet takes in the long ones,
+once, as they are; from then on they only shrink.
 
 Writes results/quality.json (for the dashboard's Code quality tile and the Complexity page, lib/quality_map.py), adds
 the run to the page's trend (results/quality-history.jsonl, lib/quality_trend.py) and prints what it found.
@@ -28,7 +32,6 @@ the run to the page's trend (results/quality-history.jsonl, lib/quality_trend.py
 
 import csv
 import datetime
-import fnmatch
 import hashlib
 import json
 import re
@@ -36,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import baseline_limits  # E12-F1-06: the limits a baseline was taken at
@@ -46,52 +50,13 @@ import project
 import quality_map
 import quality_trend
 from quality_clean import TAKEN, keep_clean, taken_in  # E11-F2-02, E12-F1-06
+from quality_files import code_files, test_files, tracked  # E11-F1-07: what is measured
+from quality_files import files as files  # re-exported: the code the step measures
+from quality_files import paths as _paths
 
 LIZARD = "lizard==1.26.1"  # complexity per function, many languages (MIT); pinned, run through uv
 COMPLEXITY = limits.CRISSP["ccn"].hard  # crissp's limit for one function (lib/limits.py)
 DUPLICATE_LINES = 10  # Sonar's smallest copy
-CODE = {
-    ".py",
-    ".js",
-    ".jsx",
-    ".mjs",
-    ".cjs",
-    ".ts",
-    ".tsx",
-    ".vue",
-    ".svelte",
-    ".go",
-    ".java",
-    ".kt",
-    ".cs",
-    ".rb",
-    ".php",
-    ".rs",
-    ".c",
-    ".h",
-    ".cc",
-    ".cpp",
-    ".hpp",
-    ".swift",
-    ".scala",
-    ".lua",
-}
-EXCLUDE = (
-    "*/tests/*",
-    "*/test/*",
-    "*/__tests__/*",
-    "*/test_*.py",
-    "*_test.py",
-    "*_test.go",
-    "*.test.*",
-    "*.spec.*",
-    "*/node_modules/*",
-    "*/dist/*",
-    "*/build/*",
-    "*/vendor/*",
-    "*/migrations/*",
-    "*.min.js",
-)
 COMMENT = ("#", "//", "/*", "*", "<!--", "--")
 MEANINGFUL = re.compile(r"[A-Za-z0-9_]")
 FORGIVEN = re.compile(r"#\s*lizard\s+forgive", re.IGNORECASE)  # E11-F3-01: lizard leaves such a function uncounted
@@ -109,30 +74,8 @@ def runner(argv: list[str], cwd: Path) -> tuple[int, str, str]:
     return done.returncode, done.stdout, done.stderr
 
 
-def _paths(conf: dict) -> list[str]:
-    return conf.get("paths") or ["app"]
-
-
 def absent(root: Path, conf: dict) -> list[str]:
     return [p for p in _paths(conf) if not (root / p).exists()]
-
-
-def files(root: Path, conf: dict) -> list[str]:
-    """The code to measure: tracked files (every file without git) under the paths, without tests and vendored code."""
-    here = [p for p in _paths(conf) if (root / p).exists()]
-    if not here:
-        return []
-    if (root / ".git").exists():
-        out = subprocess.run(
-            ["git", "ls-files", "-z", "--", *here], cwd=root, capture_output=True, text=True, check=False
-        ).stdout
-        found = [f for f in out.split("\0") if f]
-    else:
-        found = [str(f.relative_to(root)) for p in here for f in (root / p).rglob("*") if f.is_file()]
-    skip = EXCLUDE + tuple(conf.get("exclude", []))
-    return sorted(
-        f for f in set(found) if Path(f).suffix in CODE and not any(fnmatch.fnmatch("/" + f, g) for g in skip)
-    )
 
 
 def complexity(root: Path, code: list[str], run) -> dict:
@@ -237,10 +180,9 @@ def hard_to_read(root: Path, code: list[str], limit: int) -> tuple[dict, list[st
     return found, problems
 
 
-def long_files(root: Path, code: list[str], limit: int) -> dict:
+def long_files(sizes: dict[str, int], limit: int) -> dict:
     """file → its code lines (blank lines, comments and lines of only brackets left out), above the limit."""
-    counted = {f: len(_lines(root, f)) for f in code}
-    return {f: {"file": f, "lines": n} for f, n in counted.items() if n > limit}
+    return {f: {"file": f, "lines": n} for f, n in sizes.items() if n > limit}
 
 
 # What the ratchet holds per function or file: (the score in a measured entry, its limit, what it measures, new, grown)
@@ -360,22 +302,35 @@ def render(report: dict) -> str:
     )
 
 
-def _measure(root: Path, conf: dict, held: dict, run) -> tuple[list[str], dict, dict, list[str]]:
-    """The code, every function's complexity (by run: lizard), what is above the limits and the copies, and what could
-    not be measured."""
-    code, problems = files(root, conf), []
+class Measurement(NamedTuple):
+    """One run's measurement: the code, every function's complexity, what is above the limits, the copies and every
+    file's code lines (measured), and what could not be measured."""
+
+    code: list[str]
+    functions: dict
+    measured: dict
+    problems: list[str]
+
+
+def _measure(root: Path, conf: dict, held: dict, run) -> Measurement:
+    """The code's complexity (by run: lizard), cognitive complexity and copies; the length of the code and the test
+    files (E11-F1-07, D-23: a test file is measured for its length only)."""
+    found = tracked(root, conf)
+    code, problems = code_files(found, conf), []
     try:
         functions = complexity(root, code, run)
     except QualityError as e:
         functions, problems = {}, [str(e)]
     unreadable, not_python = hard_to_read(root, code, held["cognitive"].hard)
+    sizes = {f: len(_lines(root, f)) for f in [*code, *test_files(found, conf)]}
     measured = {
         "complex": {k: v for k, v in functions.items() if v["ccn"] > held["ccn"].hard},
         "cognitive": unreadable,
-        "long_files": long_files(root, code, held["file_lines"].hard),
+        "long_files": long_files(sizes, held["file_lines"].hard),
         "duplication": duplication(root, code, conf.get("duplicate_lines", DUPLICATE_LINES)),
+        "sizes": sizes,
     }
-    return code, functions, measured, problems + not_python + forgiven(root, code) + canaries(run)
+    return Measurement(code, functions, measured, problems + not_python + forgiven(root, code) + canaries(run))
 
 
 def scores_of(functions: dict, measured: dict) -> dict[str, int]:
@@ -412,7 +367,7 @@ def _said(baseline: dict | None, keep: dict, new: list[str]) -> str:
 def _judged(measured: dict, baseline: dict | None, held: dict) -> tuple[list[str], dict | None, str]:
     """The regressions, the baseline to keep (with the limits it holds at) and what happened to it, in words; at
     stricter limits than the baseline's, what was within its own is taken in first (E12-F1-06)."""
-    hard = baseline_limits.hard_of(held)
+    hard = baseline_limits.quality_record(held)
     taken = taken_in(baseline, _now(measured), hard)
     regressions, keep = judge(measured, taken, held)
     if regressions:
@@ -427,7 +382,7 @@ def _ratchet(path: Path, measured: dict, held: dict, reason: str | None) -> tupl
     if reason:
         keep = {
             **accepted(measured, reason, datetime.date.today().isoformat()),
-            "limits": baseline_limits.hard_of(held),
+            "limits": baseline_limits.quality_record(held),
         }
         regressions, said = [], f"accepted ({reason})"
     else:
@@ -438,45 +393,72 @@ def _ratchet(path: Path, measured: dict, held: dict, reason: str | None) -> tupl
     return regressions, said
 
 
-def _report(root: Path, conf: dict, code: list[str], functions: dict, *, measured: dict, held: dict) -> dict:
+def _worst_first(measured: dict) -> dict:
+    """The functions over the limits and the long files, the worst first."""
+    return {
+        "complex": sorted(measured["complex"].values(), key=lambda c: (-c["ccn"], c["file"], c["function"])),
+        "cognitive": sorted(measured["cognitive"].values(), key=lambda c: (-c["cognitive"], c["file"], c["function"])),
+        "long_files": sorted(measured["long_files"].values(), key=lambda f: (-f["lines"], f["file"])),
+    }
+
+
+def _report(root: Path, conf: dict, run: Measurement, held: dict) -> dict:
     """What was measured, for results/quality.json: the worst first."""
+    functions, measured = run.functions, run.measured
     return {
         "date": datetime.date.today().isoformat(),
         "paths": _paths(conf),
         "absent": absent(root, conf),
-        "files": len(code),
+        "files": len(run.code),
         "functions": len(functions),
         "threshold": held["ccn"].hard,
-        "complex": sorted(measured["complex"].values(), key=lambda c: (-c["ccn"], c["file"], c["function"])),
+        **_worst_first(measured),
         "functions_over": len(measured["complex"]),
-        "cognitive": sorted(measured["cognitive"].values(), key=lambda c: (-c["cognitive"], c["file"], c["function"])),
-        "long_files": sorted(measured["long_files"].values(), key=lambda f: (-f["lines"], f["file"])),
         "limits": {name: held[name].hard for name in ("ccn", "cognitive", "file_lines")},
         "max_ccn": max((v["ccn"] for v in functions.values()), default=0),
         "duplication": measured["duplication"],
-        **quality_map.report(root, functions, {f: len(_lines(root, f)) for f in code}, held),  # E11-F5-01
+        **quality_map.report(root, functions, measured["sizes"], held),  # E11-F5-01
     }
 
 
+def _call(argv: list[str]) -> tuple[bool, str | None]:
+    """Whether the step was called right, and the reason given with --accept."""
+    if len(argv) == 1:
+        return True, None
+    reason = argv[2].strip() if len(argv) == 3 and argv[1] == "--accept" else ""
+    return bool(reason), reason or None
+
+
+def _settings(loaded: dict) -> tuple[dict, dict]:
+    """suites.json's quality section, and the limits that hold (E11-F1-01: crissp's, or the project's stricter ones)."""
+    return (loaded["audit"] or {}).get("quality") or {}, loaded["complexity"]["limits"]
+
+
 def main(argv: list[str], root: Path | None = None) -> int:
-    ok_call = len(argv) == 1 or (len(argv) == 3 and argv[1] == "--accept" and argv[2].strip())
+    ok_call, reason = _call(argv)
     if not ok_call:
         print(__doc__, file=sys.stderr)
         return 2
-    reason = argv[2].strip() if len(argv) == 3 else None
     root = root or project.root()
     try:
         loaded = project.load(root)
     except project.ConfigError as e:
         print(f"quality: {e}", file=sys.stderr)
         return 2
-    conf = (loaded["audit"] or {}).get("quality") or {}
-    held = loaded["complexity"]["limits"]  # E11-F1-01: crissp's, or the project's stricter ones
-    code, functions, measured, problems = _measure(root, conf, held, runner)
+    report = _checked(root, loaded, reason)
+    _write(root, report)
+    return 0 if report["ok"] else 1
+
+
+def _checked(root: Path, loaded: dict, reason: str | None) -> dict:
+    """One run of the step: measured, held against the baseline and the clean parts and by the deadlines; the report."""
+    conf, held = _settings(loaded)
+    run = _measure(root, conf, held, runner)
+    code, functions, measured, problems = run
     regressions, said, clean = ([], "held", []) if problems else _held_back(root, code, measured, held, reason=reason)
     late = overdue(loaded["complexity"]["steps"], datetime.date.today().isoformat(), scores_of(functions, measured))
-    report = {
-        **_report(root, conf, code, functions, measured=measured, held=held),
+    return {
+        **_report(root, conf, run, held),
         "regressions": regressions,
         "problems": problems,
         "overdue": late,
@@ -484,8 +466,6 @@ def main(argv: list[str], root: Path | None = None) -> int:
         "clean": clean,
         "ok": not (regressions or problems or late),
     }
-    _write(root, report)
-    return 0 if report["ok"] else 1
 
 
 def _held_back(root: Path, code: list[str], measured: dict, held: dict, *, reason: str | None):
@@ -498,11 +478,9 @@ def _held_back(root: Path, code: list[str], measured: dict, held: dict, *, reaso
 def scores(root: Path, run=None) -> dict:
     """What results/quality.json holds, measured now without the ratchet and without writing (E11-F6-01: for the crissp
     tool complexity when the quality step has not run yet); run stands in for lizard."""
-    loaded = project.load(root)
-    conf = (loaded["audit"] or {}).get("quality") or {}
-    held = loaded["complexity"]["limits"]
-    code, functions, measured, problems = _measure(root, conf, held, run or runner)
-    return {**_report(root, conf, code, functions, measured=measured, held=held), "problems": problems}
+    conf, held = _settings(project.load(root))
+    measurement = _measure(root, conf, held, run or runner)
+    return {**_report(root, conf, measurement, held), "problems": measurement.problems}
 
 
 def _write(root: Path, report: dict) -> None:
