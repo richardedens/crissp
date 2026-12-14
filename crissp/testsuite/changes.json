@@ -5015,6 +5015,34 @@
     "test_test_first_apart.py::test_a_commit_with_both_in_the_middle_of_the_range_is_refused",
     "test_test_first_apart.py::test_a_branch_that_kept_its_test_apart_passes_when_merged"
    ]
+  },
+  {
+   "id": "E3-F4-01",
+   "title": "The Backlog tab uses the whole width and has tabs: board, findings, decisions, moves",
+   "problem": "The Backlog tab stacked its counts, recent moves, open decisions and findings above the board in one long scroll, capped at 1320 pixels, so the board's five columns were narrow and the findings were found only by scrolling past everything; decided decisions were not shown at all.",
+   "fix": "tests-backlog.js draws the counts and four sub-tabs (buttons with aria-selected) and only the chosen one's content; tests-backlog-notes.js draws Findings (open first, a search over id, where seen, what and where it goes) and Decisions (open, then decided); tests-kit.js address() reads #backlog/<sub>?q= and keeps #board working; main[data-tab=backlog] drops the look's cap on that tab only; collect.py gives the board the decided decisions. Every text goes through esc() or md().",
+   "sources": [
+    {
+     "file": "crissp/testsuite/dashboard/tests-backlog.js",
+     "symbol": "draw"
+    },
+    {
+     "file": "crissp/testsuite/dashboard/tests-backlog-notes.js",
+     "symbol": "drawFindings"
+    },
+    {
+     "file": "crissp/testsuite/lib/collect.py",
+     "symbol": "def _backlog("
+    }
+   ],
+   "tests": [
+    "test_dashboard_backlog_tabs.py::test_the_backlog_tab_shows_four_sub_tabs_under_its_counts_board_by_default",
+    "test_dashboard_backlog_tabs.py::test_findings_lists_every_finding_open_first_with_where_seen_what_and_where_it_goes",
+    "test_dashboard_backlog_tabs.py::test_the_findings_search_from_the_address_is_escaped",
+    "test_dashboard_backlog_tabs.py::test_a_link_with_a_search_opens_the_board_searched",
+    "test_dashboard_backlog_tabs.py::test_only_the_backlog_tab_drops_the_shared_cap_and_keeps_the_padding",
+    "test_dashboard_backlog_tabs.py::test_collect_gives_the_board_the_decided_decisions"
+   ]
   }
  ],
  "gaps": [

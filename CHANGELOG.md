@@ -4,6 +4,11 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
+- **The Backlog tab uses the whole width and has tabs (E3-F4-01).** The dashboard's Backlog tab now spans the
+  window, so the board's five columns get the room, and it has four tabs under its counts: Board (the epics and
+  their PBIs, as before), Findings (every finding, open first, with a search), Decisions (open first, then the
+  decided ones) and Moves (how the backlog moved). The chosen tab is in the address (`#backlog/findings`), so a
+  reload or a link opens it; the old `#board` links still open the board, with their search.
 - **A new test must really have been red first, and a check never passes wrongly (E11-F11-02).** `crissp check`
   runs each new test at the commit it builds on and at the change, each in a temporary worktree, on the test folder's
   own runner: the step's Python or the folder's `setup.venvs` venv for pytest, `node_modules/.bin` for vitest and jest
