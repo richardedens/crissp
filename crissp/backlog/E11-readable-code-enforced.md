@@ -747,6 +747,70 @@ History    2026-12-14 amended. Title was: Refactor traces: every refactor tool c
            (F-225): the trace has to show where the refactor tools give wrong or useless answers and where agents leave
            the loop, without keeping any answer text or code.. Yes: akimosoft (terminal)
 
+### E11-F10-16 · extract into an existing file leaves out what the target already declares (F-220) [todo] [S]
+Why        F-220: extract into an existing file also carries the source's import of a name the target itself declares,
+           and TypeScript then refuses it ("Import declaration conflicts with local declaration"); moving a group of
+           helpers into one file one by one fails and leaves circular imports. E11-F10-07 waits for this before the
+           product owner accepts it.
+What       Design. crissp/testsuite/frontend-lint/refactor/extract-edits.mjs: the imports carried into the target drop
+           every name the target declares itself and every import of the target file itself; the source keeps importing
+           what it still uses from the target. Pure over the parsed files; the write path (type-checks no worse than
+           before) is unchanged.
+Done when  AC-1: extracting a function into a file that already declares a type the function uses writes no import of
+           that name into the target, and the result type-checks no worse than before. AC-2: extracting three helpers
+           one by one into the same file succeeds each time and leaves no import of a file by itself and no import cycle
+           between the two files. AC-3: the dry run shows exactly the edits the write makes.
+Tests      test_refactor_move.py (or a new file named for the subject) on the vitest demo's fixtures: the
+           type-already-declared case, three helpers in a row, the dry run against the write. Written by a test agent
+           first, each seen red.
+Standards  TEST-ROLE-001, TEST-ROLE-002, TEST-ROLE-003, AI-SDLC-014, AI-SDLC-016
+Depends    E11-F10-07, F-220
+Coder      frontend
+Stage      todo
+
+### E11-F10-17 · split measures as score does, names parts by what they do, and says "stays one" (F-221) [todo] [M]
+Why        F-221: on the vitest demo's OrdersScreen, split named two different parts CompactView, its numbers for the
+           same unit differed from score's (complexity 41 and cognitive 96 against 24 and 35), and for a 4-line hook it
+           proposed a part that gains nothing; no split fixture is over the limits. E11-F10-06 waits for this before the
+           product owner accepts it.
+What       Design. split-score.mjs measures every unit and proposed part through scores.mjs, score's one measure (no
+           second count). split-propose.mjs names a part from what it does (its JSX's role, its handler's verb, its
+           hook's state), and two parts never share a name; it answers "stays one" with why when no part would leave the
+           unit within the limits or lower its score. A fixture over the limits (a component at complexity 11 or more)
+           is split by the tests.
+Done when  AC-1: for the same unit, split's numbers equal score's (complexity, cognitive complexity, lines, parameters).
+           AC-2: two proposed parts never share a name, and each name comes from what the part does. AC-3: for a unit
+           where no split gains anything (a short hook), split answers "stays one" with why and proposes no part. AC-4:
+           on a fixture component over the limits, split proposes parts whose estimated scores are each within the
+           limits.
+Tests      test_refactor_split.py: score and split on the same units, the names on OrdersScreen's two branches, a short
+           hook staying one, a new over-limit fixture. Written by a test agent first, each seen red.
+Standards  TEST-ROLE-001, TEST-ROLE-002, TEST-ROLE-003, AI-SDLC-014, AI-SDLC-016
+Depends    E11-F10-06, E11-F10-02, F-221
+Coder      frontend
+Stage      todo
+
+### E11-F10-18 · uses reads a self-closing component's props right and names the barrel a use came through (F-222) [todo] [S]
+Why        F-222: uses reads a sibling element's children as the component's own when the component is self-closing (the
+           source of pin's bad children prop), and the `export *` barrel a use came through is not among the importers;
+           two old tests (covered's AC-4, pin's AC-5) could never fail, and their real counterparts were written on the
+           reviewers' branches but are not on main. E11-F10-04 waits for this before the product owner accepts it.
+What       Design. uses-passes.mjs reads children only between a component's own opening and closing tags; a
+           self-closing element has none. uses-via.mjs lists each barrel a use came through, `export *` included, in the
+           order it was followed. The two tests that could never fail get real counterparts (the reviewers' versions, by
+           the test agent).
+Done when  AC-1: for `<Row />` followed by a sibling with children, uses gives Row no children prop. AC-2: a use that
+           came through an `export *` barrel lists that barrel among its importers. AC-3: covered's AC-4 test fails when
+           covered answers wrong (not compared with the module's own constant), and pin's AC-5 "writes nothing" runs
+           with real node and fails when pin writes a file.
+Tests      test_refactor_uses (or a new file named for the subject): the self-closing sibling, the export-star barrel;
+           covered.test.mjs and the pin test rewritten so each can fail, each seen red against a broken copy. Written by
+           a test agent first.
+Standards  TEST-ROLE-001, TEST-ROLE-002, TEST-ROLE-003, AI-SDLC-014, AI-SDLC-016
+Depends    E11-F10-04, E11-F10-05, F-222
+Coder      frontend
+Stage      todo
+
 ## E11-F11 · No rushing, enforced: the design, red first and no dodges held by code (D-12) [todo]
 Why        An agent under pressure cuts the design, skips the red test or reshapes code just to get past a rule, and
            then reports it done. Prose does not stop that, and Mistral Vibe would do worse than Claude. AI-SDLC-016,
