@@ -92,6 +92,31 @@ Tests      test_lint_ratchet (limit rules outside and inside clean parts, rules 
            once, never again), the package test (a seeded legacy product upgrades green)
 Depends    E11-F1-02, E11-F1-03, E11-F2-02, F-207
 
+### E11-F1-07 · Test files are held to the 400-line file limit too (D-23)                [todo] [S]
+Why        quality.py leaves every test file out (EXCLUDE: */tests/*, test_*.py, *.test.*, …), so a test file can grow
+           without limit. crissp's own test_crissp_tool.py has 991 code lines and eleven test files are over 400. A test
+           file nobody can read is as unmaintainable as code. The product owner decided on 2026-12-14 that test files
+           are held to the same 400 lines (D-23).
+What       Design: quality.py measures test files for long_files only. Complexity and duplication keep their EXCLUDE as
+           today, which D-23 does not change. One pure function, test_files(found, conf), picks the test files by
+           today's test globs, excluding vendored code (node_modules, dist, build). long_files is then measured over the
+           code files plus the test files. The ratchet in quality-baseline.json takes in today's test files that are
+           over the limit, as it is, on the first run (as baseline_moves does for a stricter limit, E12-F1-06). From
+           then on such a file only shrinks: a new test file over 400, or one that grows past its baseline, is red with
+           "too long" or "grew longer". It holds in crissp and in every product, through the same quality step. The
+           Complexity page and complexity tool show test files among the long files.
+Done when  AC-1: a new test file of 401 code lines makes the quality step red, naming the file and "too long". AC-2: a
+           test file in the baseline that grows by one line is red with "grew longer"; one that shrinks lowers its
+           baseline. AC-3: the first run after the upgrade takes in today's over-limit test files as they are, so
+           nothing is red at once, and the same holds in a product brought in with crissp init. AC-4: complexity and
+           duplication still leave test files out. AC-5: vendored code (node_modules, dist, build) is never measured.
+           AC-6: the Complexity page lists a long test file like any long file.
+Tests      test_quality.py: a fixture project with a new long test file (red), a held one that grows (red) and shrinks
+           (lower baseline), the first run taking them in, complexity and duplication unchanged for tests, node_modules
+           skipped; the Complexity page test with a long test file. Written by a test agent first, each seen red.
+Standards  QA-FLOW-002, AI-SDLC-017, TEST-ROLE-*, 09
+Depends    D-23, F-233, E12-F1-06
+
 ## E11-F2 · The per-function commit hook                                                 [review]
 Why        Legacy code can neither block a one-line fix nor grow: new functions meet the limits, touched legacy
            functions leave simpler, a clean part stays clean
