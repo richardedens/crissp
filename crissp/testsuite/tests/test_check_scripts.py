@@ -86,6 +86,8 @@ def product(tmp_path: Path) -> Path:
         "approval_route.py",  # the three routes of the yes (E12-F2-06)
         "approved_tests.py",  # a test's approval (E12-F2-06)
         "approve_tests.py",  # crissp approve test (E12-F2-06)
+        "approve_amendment.py",  # crissp approve amendment (E11-F11-07)
+        "backlog_amend.py",  # the amendments of a PBI, read by approve_amendment.py (E11-F11-07)
         "guards.py",
         "guard_policy.py",  # the one Python and the image policy, read by guards.py (E11-F8-02)
         "guard_writes.py",  # what a simple shell command writes, read by guards.py (E11-F8-02)
