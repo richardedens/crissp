@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "179127a4bfc168ff4dbb21178e88c830a6cb24a8",
+ "commit": "47102ec6a834cff2d547a603d0fb64ff782010e5",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -169,6 +169,10 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/commit_rules.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/complexity_page.py": {
      "branch": 100.0,
      "line": 100.0
@@ -194,6 +198,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/gatekeep.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/git_env.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -341,6 +349,10 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/refusals.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/release.py": {
      "branch": 100.0,
      "line": 100.0
@@ -426,6 +438,14 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/test_first_cases.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/test_first_commits.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/test_first_judge.py": {
      "branch": 100.0,
      "line": 100.0
     },
