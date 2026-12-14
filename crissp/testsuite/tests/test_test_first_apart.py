@@ -151,8 +151,8 @@ def _branch(root: Path, made: list[dict[str, str]]) -> str:
 
 
 def test_a_side_branch_commit_with_both_is_refused_once_through_its_merge(tmp_path, check):
-    """covers: E11-F11-02/AC-16 (a merge is judged against its first parent; the side branch's commits are not walked
-    again, so the line is said once)"""
+    """covers: E11-F11-02/AC-16 (the side branch's own commit is walked and refused; the merge commit is not judged,
+    so the line is said once)"""
     root = tmp_path / "project"
     shop(root)
     base = _branch(root, [{TEST: NEW_TEST, CODE: NEW_CODE}])
@@ -160,13 +160,14 @@ def test_a_side_branch_commit_with_both_is_refused_once_through_its_merge(tmp_pa
     assert apart_lines(said) == [TOGETHER], said
 
 
-def test_a_merge_that_brings_a_test_and_its_code_in_together_is_refused(tmp_path, check):
-    """covers: E11-F11-02/AC-16 (along the first parents, the merge commit is the one that changed both)"""
+def test_a_branch_that_kept_its_test_apart_passes_when_merged(tmp_path, check):
+    """covers: E11-F11-02/AC-16 (the product owner's decision: the branch's own commits are walked, each against its
+    parent, and a merge commit itself is not judged; a --no-ff merge of a test commit then a code commit passes)"""
     root = tmp_path / "project"
     shop(root)
     base = _branch(root, [{TEST: NEW_TEST}, {CODE: NEW_CODE}])
     said = check.say_loosened(root, base, io.StringIO())
-    assert apart_lines(said) == [TOGETHER], said
+    assert apart_lines(said) == [], said
 
 
 def _repository(root: Path) -> dict[str, bytes]:
