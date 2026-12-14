@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "4444e87de2d32b5cf92609ff0a7f00d0dacc3ee3",
+ "commit": "d45d64cf31a91f9ae0aa726a371f1bab9e9ff2ef",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -22,6 +22,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/approve_amendment.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/approve_routes.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -410,6 +414,26 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/standards.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/test_first.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/test_first_cases.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/test_first_run.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/test_first_tree.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/test_first_units.py": {
      "branch": 100.0,
      "line": 100.0
     },
