@@ -443,7 +443,7 @@ Tests      test_refactor_score.py with a stand-in ESLint report; frontend-lint/r
 Standards  QA-SIM-001, FE-CMP-001
 Depends    E11-F10-01
 
-### E11-F10-03 · covered: the tests that run this code, or none                          [doing] [S]
+### E11-F10-03 · covered: the tests that run this code, or none                          [review] [S]
 Why        Touched means simpler, pinned by a test first. An agent cannot see which tests reach a component, so it
            refactors code no test holds.
 What       covered(file, function?) answers which tests reach it: the test files that import it, directly or through
@@ -460,7 +460,7 @@ Tests      test_refactor_covered.py (a stand-in import graph and coverage report
 Standards  TEST-GATE-001, TEST-BEH-002, QA-FLOW-002
 Depends    E11-F10-01
 
-### E11-F10-04 · uses: every caller, with the props or arguments it passes               [doing] [M]
+### E11-F10-04 · uses: every caller, with the props or arguments it passes               [review] [M]
 Why        A split that misses a caller breaks the build; agents grep and miss some (a re-export, a renamed import, a
            lazy import).
 What       uses(file, name) answers, through the TypeScript compiler over the project: every place the component, hook
@@ -491,7 +491,7 @@ Tests      test_refactor_pin.py (stand-in facts); frontend-lint/refactor/tests/p
 Standards  TEST-BEH-001, TEST-BEH-002, TEST-BEH-004, TEST-BEH-005, QA-FLOW-002
 Depends    E11-F10-01, E11-F10-04
 
-### E11-F10-06 · split: where a component or function divides along what its statements share [doing] [M]
+### E11-F10-06 · split: where a component or function divides along what its statements share [review] [M]
 Why        Agents split by line count (part1, part2) and the hook refuses it. A proposal grouped by the state, props and
            values the statements share names the real responsibilities.
 What       split(file, name) answers a split proposal, without writing it: the component's or function's statements
@@ -509,7 +509,7 @@ Tests      test_refactor_split.py (stand-in facts); frontend-lint/refactor/tests
 Standards  QA-SIM-001, FE-CMP-001, FE-CMP-003, FE-STATE-001, FE-STATE-002
 Depends    E11-F10-01
 
-### E11-F10-07 · move: move a file, or extract code into one, with every import rewritten [doing] [M]
+### E11-F10-07 · move: move a file, or extract code into one, with every import rewritten [review] [M]
 Why        Moving and extracting code across files is where agents break imports. The TypeScript language service does
            it mechanically.
 What       move(file, to) moves a file and rewrites every import of it (the language service's edits for a file rename);

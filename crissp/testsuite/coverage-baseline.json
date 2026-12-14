@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "9975920ad616757117127578faf04eaa7a807d80",
+ "commit": "38a60a65064881f98b93817e7bc8fa9945bbe570",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -289,11 +289,27 @@
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/refactor_covered.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/refactor_move.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/refactor_node.py": {
      "branch": 100.0,
      "line": 100.0
     },
+    "crissp/testsuite/lib/refactor_split.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
     "crissp/testsuite/lib/refactor_tools.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/refactor_uses.py": {
      "branch": 100.0,
      "line": 100.0
     },
