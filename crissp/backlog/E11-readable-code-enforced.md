@@ -757,7 +757,7 @@ History    2026-12-14 amended. Title was: The hook and the checks run without gi
            escape the lint, because during `git commit <paths>` the commit's view is only in GIT_INDEX_FILE. The product
            owner approved the redesign that was built (7e4dcb0).. Yes: akimosoft (terminal)
 
-### E11-F11-02 · Red first, proven, with no false pass (AI-SDLC-014; the rest of E11-F10-13) [todo] [M]
+### E11-F11-02 · Red first, proven, with no false pass (AI-SDLC-014; the rest of E11-F10-13) [doing] [M]
 Why        E11-F10-13's red_first counts a new test as red first when it fails at the base. If the runner's Python or
            node lacks the project's dependencies, every new test fails at the base on import and passes the check. A
            check that passes wrongly is worse than none.
@@ -1096,7 +1096,7 @@ History    2026-12-14 amended. What was: Design: the stages are architect, teste
            2026-12-14): this PBI also owns the one chain of holds, which closes the bypass the UX suite's writers had
            (F-227), and the History frame every hand-off uses.. Yes: akimosoft (terminal)
 
-### E11-F12-02 · A new PBI is made for the workflow (item creation)                      [todo] [S]
+### E11-F12-02 · A new PBI is made for the workflow (item creation)                      [doing] [S]
 Why        A PBI written loosely ("works well", one line of criteria, no coder named) cannot be tested from its criteria
            or handed to the right coder. The orchestrator's PBI is the Architect's and the Tester's whole input.
 What       Design. crissp/tool/pbi_format.py (pure, standard library only) is the one PBI format: BODY (Why, What,
