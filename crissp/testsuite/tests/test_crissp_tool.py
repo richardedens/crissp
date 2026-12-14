@@ -163,6 +163,7 @@ def test_it_speaks_mcp(tmp_path):
         "epic",
         "feature",
         "item",
+        "amend",
         "complexity",
         "run",
         "status",
@@ -1146,3 +1147,68 @@ def test_without_the_engines_standards_module_the_tool_says_so(tmp_path, monkeyp
     monkeypatch.setattr(srv, "standards_lib", None)
     said = srv.call(_repo(tmp_path), "standards", {"refs": "MT-DB-001"})
     assert said["isError"] and "lib/standards.py is missing" in said["content"][0]["text"]
+
+
+SHOP = Path(__file__).resolve().parent / "fixtures" / "E2-shop-amend.md"  # E11-F11-07: a fixture epic to amend
+WAS, PROPOSED = "AC-1: the list shows every order.", "AC-1: the list shows the last ten orders."
+
+
+def _shop(tmp_path: Path) -> Path:
+    root = _repo(tmp_path)
+    (root / "crissp/backlog/E2-shop.md").write_bytes(SHOP.read_bytes())
+    return root
+
+
+def _amend(root: Path, **args) -> dict:
+    return srv.handle(root, {"id": 1, "method": "tools/call", "params": {"name": "amend", "arguments": args}})["result"]
+
+
+def test_amend_proposes_and_answers_with_the_command_for_the_product_owner(tmp_path):
+    """covers: E11-F11-07/AC-1"""
+    root = _shop(tmp_path)
+    said = _amend(root, id="E2-F1-01", done_when=PROPOSED, why="ten is enough")
+    assert "isError" not in said and "crissp approve amendment E2-F1-01" in said["content"][0]["text"]
+    pbi = srv.backlog(root, {"id": "E2-F1-01"})
+    assert f"Done when  {WAS}" in pbi and PROPOSED in " ".join(pbi.split())  # the PBI as it was, the proposal below
+    assert _amend(root, id="E2-F1-99", title="x", why="w")["isError"]
+    assert _amend(root, id="E2-F1-01", title="x", why="")["isError"]
+
+
+def test_the_amend_tool_takes_the_fields_a_pbi_has_and_why():
+    """covers: E11-F11-07/AC-1"""
+    offered = [t for t in srv.TOOLS if t["name"] == "amend"]
+    assert len(offered) == 1
+    tool = offered[0]
+    schema = tool["inputSchema"]
+    assert set(schema["properties"]) == {"id", "why", "title", "what", "done_when", "tests", "standards", "size"}
+    assert set(schema["required"]) == {"id", "why"} and schema["additionalProperties"] is False
+    assert "crissp approve amendment" in tool["description"]
+
+
+def test_no_tool_call_applies_an_amendment(tmp_path):
+    """covers: E11-F11-07/AC-6"""
+    root = _shop(tmp_path)
+    assert "isError" not in _amend(root, id="E2-F1-01", done_when=PROPOSED, why="ten is enough")
+    for args in ({"approve": True}, {"yes": "approve"}, {"said": "Owner"}, {"apply": True}):
+        _amend(root, id="E2-F1-01", done_when=PROPOSED, why="ten is enough", **args)
+    assert srv.call(root, "item", {"id": "E2-F1-01", "status": "review", "approve": True}).get("isError")
+    pbi = srv.backlog(root, {"id": "E2-F1-01"})
+    assert f"Done when  {WAS}" in pbi and "[doing]" in pbi.splitlines()[1]
+
+
+def test_item_refuses_review_while_an_amendment_waits_and_names_the_command(tmp_path, monkeypatch):
+    """covers: E11-F11-07/AC-5"""
+    root = _shop(tmp_path)
+    assert "isError" not in _amend(root, id="E2-F1-01", done_when=PROPOSED, why="ten is enough")
+    said = srv.call(root, "item", {"id": "E2-F1-01", "status": "review"})
+    assert said.get("isError") and "crissp approve amendment E2-F1-01" in said["content"][0]["text"]
+    assert "[doing]" in srv.backlog(root, {"id": "E2-F1-01"}).splitlines()[1]
+    assert srv.item(root, {"id": "E2-F1-02", "status": "review"}).startswith("E2-F1-02 [todo] → [review]")
+    sys.path.insert(0, str(SERVER.parents[1] / "testsuite" / "lib"))
+    import approval_route
+    import approve_amendment
+
+    monkeypatch.setattr(approve_amendment.asked, "heard", lambda *a, **k: None)
+    yes = approval_route.Yes(ask=lambda q: True)
+    assert approve_amendment.approve(root, ["E2-F1-01"], yes, out=io.StringIO()) == 0
+    assert srv.item(root, {"id": "E2-F1-01", "status": "review"}).startswith("E2-F1-01 [doing] → [review]")

@@ -166,3 +166,26 @@ def test_uvs_cache_never_lands_on_the_configs_path(tmp_path):
     text = vibe.config(tmp_path, "uvx", ["crissp==0.2.3", "mcp"], cached)
     assert "archive-v0" not in text and vibe.pinned(text, tmp_path)
     assert not vibe.pinned(text.replace('PATH = "', 'PATH = "/u/.cache/uv/archive-v0/a/bin' + os.pathsep), tmp_path)
+
+
+def tools_like_claude_code() -> dict:
+    """The tools Claude Code gets: the server .mcp.json names, started from the repository's root."""
+    import json
+    import subprocess
+
+    server = json.loads((REPO / ".mcp.json").read_text())["mcpServers"]["crissp"]
+    command = sys.executable if server["command"] == "python3" else server["command"]
+    ask = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
+    done = subprocess.run(
+        [command, *server["args"]], cwd=REPO, input=json.dumps(ask) + "\n", capture_output=True, text=True, check=False
+    )
+    return {t["name"]: t for t in json.loads(done.stdout.splitlines()[0])["result"]["tools"]}
+
+
+def test_amend_is_offered_to_vibe_as_it_is_to_claude(tmp_path):
+    """covers: E11-F11-07/AC-7"""
+    text = vibe.config(REPO, sys.executable, ["-I", str(SERVER)], path="/usr/bin:/bin")
+    answers = start_like_vibe(text, tmp_path)
+    vibes = {t["name"]: t for a in answers if a.get("id") == 2 for t in a["result"]["tools"]}
+    claudes = tools_like_claude_code()
+    assert "amend" in claudes and vibes.get("amend") == claudes["amend"]
