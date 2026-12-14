@@ -1,6 +1,7 @@
 """The product owner's verdicts (ux_verdicts) and what they set going: an approved design becomes one PBI in the
 backlog, written by the crissp tool in the backlog's own format (ux_backlog); a redo is the next design's focus."""
 
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -95,8 +96,9 @@ def test_the_epic_can_be_named_and_a_big_design_is_large(done):
             "size": "S",
             "why": "w",
             "what": "w",
-            "done_when": "w",
+            "done_when": "AC-1: w",
             "tests": "w",
+            "coder": "frontend",
             "standards": "—",
         },
     )
@@ -163,3 +165,37 @@ def test_an_approval_without_a_remark_says_nothing_extra(done):
     conf = ux_config.load(done)
     ux_verdicts.after(done, conf, ux_verdicts.record(done, conf, {"id": "first-visit#v1", "verdict": "approve"}))
     assert "remark" not in (done.root / "crissp" / "backlog" / "E1-ux-approved-designs.md").read_text()
+
+
+def _pbi_format(crissp):
+    """The one PBI format beside the loaded crissp tool (crissp/tool/pbi_format.py, E11-F12-02)."""
+    spec = importlib.util.spec_from_file_location("pbi_format_for_ux", Path(crissp.__file__).parent / "pbi_format.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_an_approved_design_s_pbi_has_numbered_criteria_and_a_frontend_coder(done):
+    """covers: E11-F12-02/AC-7"""
+    conf = ux_config.load(done)
+    ux_verdicts.after(done, conf, ux_verdicts.record(done, conf, {"id": "first-visit#v1", "verdict": "approve"}))
+    crissp = ux_backlog.tool(done)
+    lines = crissp.backlog(done.root, {"id": "E1-F1-01"}).splitlines()[1:]
+    assert "Coder      frontend" in lines and "Stage      todo" in lines
+    fmt = _pbi_format(crissp)
+    done_when = fmt.value(lines, "Done when")
+    assert done_when.startswith("AC-1: ") and fmt.unnumbered(done_when) is None
+    assert "mockup.html" in done_when and "PRINCIPLES.md" in done_when  # what it said, numbered
+
+
+def test_the_writer_the_ux_suite_calls_refuses_a_pbi_without_numbered_criteria_or_a_coder(done):
+    """covers: E11-F12-02/AC-7"""
+    crissp = ux_backlog.tool(done)
+    crissp.epic(done.root, {"title": "Shop", "why": "the shop"})
+    crissp.feature(done.root, {"epic": "E1", "title": "Checkout", "why": "pay"})
+    pbi = {"feature": "E1-F1", "title": "Pay", "size": "S", "why": "w", "what": "w", "tests": "w", "standards": "—"}
+    with pytest.raises(ValueError, match="AC-1: … AC-2: …"):
+        crissp.item(done.root, pbi | {"done_when": "the screens match the mockup", "coder": "frontend"})
+    with pytest.raises(ValueError, match="frontend"):
+        crissp.item(done.root, pbi | {"done_when": "AC-1: the screens match the mockup."})
+    assert not [i for i in crissp.items(done.root) if i["id"].startswith("E1-F1-")]  # nothing written

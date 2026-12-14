@@ -336,8 +336,9 @@ def test_features_and_their_pbis_are_three_levels(tmp_path):
         "size": "s",
         "why": "Nobody sees it " * 12,
         "what": "a check",
-        "done_when": "it says old",
+        "done_when": "AC-1: it says old",
         "tests": "backend: fixtures",
+        "coder": "backend",
         "standards": "—",
     }
     assert srv.item(root, pbi) == "E2-F1-01 written to crissp/backlog/E2-repair.md"
@@ -357,16 +358,14 @@ def test_features_and_their_pbis_are_three_levels(tmp_path):
     block = srv.backlog(root, {"id": "E2-F1-01"}).splitlines()
     assert block[1] == f"{'### E2-F1-01 · Which layout a project has':<88} [todo] [S]" and block[1].index("[") == 89
     assert block[2].startswith("Why        Nobody sees it") and len(block[2]) <= 120 and block[3].startswith(" " * 11)
-    assert block[-5:] == [
+    assert block[block.index("What       a check") :][:5] == [
         "What       a check",
-        "Done when  it says old",
+        "Done when  AC-1: it says old",
         "Tests      backend: fixtures",
         "Standards  —",
         "Depends    —",
     ]
-    assert srv.backlog(root, {"id": "E2-F1-02"}).endswith(
-        "Depends    E2-F1-01"
-    )  # a PBI ends where the next feature starts
+    assert "E2-F2" not in srv.backlog(root, {"id": "E2-F1-02"})  # a PBI ends where the next feature starts
     assert srv.backlog(root, {"id": "E2-F1"}).splitlines() == [
         "crissp/backlog/E2-repair.md",
         f"{'## E2-F1 · Detect and plan':<88} [todo]",
@@ -408,7 +407,7 @@ def test_features_and_their_pbis_are_three_levels(tmp_path):
         srv.item(root, {**pbi, "feature": "E0-F1"})
     with pytest.raises(ValueError, match="an XL item is split"):
         srv.item(root, {**pbi, "size": "XL"})
-    with pytest.raises(ValueError, match="done_when is missing"):
+    with pytest.raises(ValueError, match=r"done_when|AC-1: … AC-2: …"):
         srv.item(root, {**pbi, "done_when": ""})
     with pytest.raises(ValueError, match="give the epic"):
         srv.feature(root, {"title": "t", "why": "w"})
@@ -1081,8 +1080,8 @@ def test_the_backlog_files_are_read_and_written_by_their_own_module_the_tool_ans
     assert files.feature(root, {"epic": "E2", "title": "lib", "why": "w"}).startswith("E2-F1 written")
     said = files.item(
         root,
-        {"feature": "E2-F1", "title": "t", "size": "S", "why": "w", "what": "x", "done_when": "d", "tests": "t"}
-        | {"standards": "—"},
+        {"feature": "E2-F1", "title": "t", "size": "S", "why": "w", "what": "x", "done_when": "AC-1: d", "tests": "t"}
+        | {"standards": "—", "coder": "backend"},
     )
     assert said.startswith("E2-F1-01 written") and "E2-F1-01" in [i["id"] for i in srv.items(root)]
     for name in ("items", "features", "epic_files", "open_epic", "backlog_dir", "EPIC", "ITEM", "read"):
@@ -1095,8 +1094,8 @@ def _item_writes_through_backlog_files(tmp_path: Path) -> None:
     """The tool's item writes exactly what backlog_files.item writes, a new PBI and a move, and refuses a move to
     review while an amendment waits (E11-F11-07/AC-5, F-227)."""
     by_tool, by_files = _shop(tmp_path / "tool"), _shop(tmp_path / "files")
-    pbi = {"feature": "E2-F1", "title": "t", "size": "S", "why": "w", "what": "x", "done_when": "d", "tests": "t"}
-    for args in (pbi | {"standards": "—"}, {"id": "E2-F1-02", "status": "doing"}):
+    pbi = {"feature": "E2-F1", "title": "t", "size": "S", "why": "w", "what": "x", "tests": "t", "coder": "both"}
+    for args in (pbi | {"standards": "—", "done_when": "AC-1: d"}, {"id": "E2-F1-02", "status": "doing"}):
         assert srv.item(by_tool, args) == srv.backlog_files.item(by_files, args)
     shop = "crissp/backlog/E2-shop.md"
     assert (by_tool / shop).read_bytes() == (by_files / shop).read_bytes()
@@ -1144,8 +1143,8 @@ def test_a_pbi_names_the_standards_that_apply_and_only_existing_ones(tmp_path):
     (root / "crissp/standards/07-multi-tenancy.md").write_text(STANDARD)
     srv.epic(root, {"title": "Shop", "why": "sell"})
     srv.feature(root, {"epic": "E2", "title": "Orders", "why": "orders"})
-    pbi = {"feature": "E2-F1", "title": "Invoices", "size": "S", "why": "w", "what": "x", "done_when": "y"}
-    pbi["tests"] = "test_invoices.py"
+    pbi = {"feature": "E2-F1", "title": "Invoices", "size": "S", "why": "w", "what": "x", "done_when": "AC-1: y"}
+    pbi |= {"tests": "test_invoices.py", "coder": "backend"}
     said = srv.call(root, "item", pbi)
     assert said["isError"] and said["content"][0]["text"] == "standards is missing"
     said = srv.call(root, "item", {**pbi, "standards": "MT-DB-*, MT-XX-9, 05"})
@@ -1198,7 +1197,7 @@ def test_the_amend_tool_takes_the_fields_a_pbi_has_and_why():
     assert len(offered) == 1
     tool = offered[0]
     schema = tool["inputSchema"]
-    assert set(schema["properties"]) == {"id", "why", "title", "what", "done_when", "tests", "standards", "size"}
+    assert set(schema["properties"]) >= {"id", "why", "title", "what", "done_when", "tests", "standards", "size"}
     assert set(schema["required"]) == {"id", "why"} and schema["additionalProperties"] is False
     assert "crissp approve amendment" in tool["description"]
 

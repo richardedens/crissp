@@ -220,3 +220,56 @@ def test_the_tool_names_the_next_deadline_and_one_that_has_passed(tmp_path):  # 
     assert "Past due: nothing above 60 by 2020-01-01 (suites.json complexity.steps): 1 function still above it" in said
     assert "Next deadline: nothing above 50 by 2099-01-01: 3 functions above it now" in said
     assert rewrite.deadlines([], "2026-12-11", []) == []
+
+
+def pbi_format():
+    """The one PBI format (crissp/tool/pbi_format.py, E11-F12-02), loaded by its path beside the backlog's files."""
+    found = importlib.util.spec_from_file_location("pbi_format_for_rewrite", FILES.parent / "pbi_format.py")
+    module = importlib.util.module_from_spec(found)
+    found.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize(
+    ("file", "coder"),
+    [
+        (SERVICE, "backend"),
+        (CART, "frontend"),
+        ("app/frontend/src/cart.js", "frontend"),
+        ("app/frontend/src/cart.css", "frontend"),
+    ],
+)
+def test_a_proposed_pbi_has_numbered_criteria_and_its_coder_by_the_file(file, coder):
+    """covers: E11-F12-02/AC-7"""
+    knot = rewrite.Knot(file, "price", 10, 63, 80)
+    proposed = rewrite.pbi(knot, rewrite.Map(MAP).place(knot))
+    assert proposed.get("coder") == coder
+    fmt = pbi_format()
+    assert coder in fmt.CODERS
+    assert proposed["done_when"].startswith("AC-1: ") and fmt.unnumbered(proposed["done_when"]) is None
+    assert "red-green on the split" in proposed["done_when"]  # the criteria say what they said, numbered
+
+
+def test_written_pbis_carry_their_numbered_criteria_and_coder(tmp_path):
+    """covers: E11-F12-02/AC-7"""
+    root = project(tmp_path)
+    rewrite.tool(root, {"write": True}, backlog)
+    blocks = {i["title"]: i["block"].splitlines() for i in backlog.items(root)}
+    assert "Coder      backend" in blocks["service.py::price from 80 to under 10"]
+    assert "Coder      frontend" in blocks["Cart.tsx::Cart from 55 to under 10"]
+    fmt = pbi_format()
+    for lines in blocks.values():
+        assert "Stage      todo" in lines and fmt.criteria(fmt.value(lines, "Done when"))
+
+
+def test_a_written_proposal_gets_the_writer_s_refusals(tmp_path, monkeypatch):
+    """covers: E11-F12-02/AC-7"""
+    root = project(tmp_path)
+    loose = rewrite.pbi
+    monkeypatch.setattr(rewrite, "pbi", lambda knot, place: loose(knot, place) | {"done_when": "it works well"})
+    with pytest.raises(ValueError, match="AC-1: … AC-2: …"):
+        rewrite.tool(root, {"write": True}, backlog)
+    monkeypatch.setattr(rewrite, "pbi", lambda knot, place: loose(knot, place) | {"coder": "tester"})
+    with pytest.raises(ValueError, match=r"backend.*frontend.*both|both.*frontend.*backend"):
+        rewrite.tool(root, {"write": True}, backlog)
+    assert written(root) == []  # no PBI written
