@@ -17,6 +17,7 @@ import approved_tests
 import gatekeep
 import test_first
 import test_first_run
+from first_kit import FEE, script, venv
 
 ORDERS = "def total(a):\n    return a + 1\n\n\ndef tax(a):\n    return a * 2\n"
 TEST_ORDERS = "from shop.orders import total\n\n\ndef test_total():\n    assert total(1) == 2\n"
@@ -52,7 +53,12 @@ def repo(tmp_path):
     files(
         root,
         {
-            "crissp/testsuite/suites.json": json.dumps({"audit": {"quality": {"paths": ["app"]}}}),
+            ".gitignore": ".venv/\nnode_modules/\n__pycache__/\n",
+            "crissp/testsuite/suites.json": json.dumps(
+                {"audit": {"quality": {"paths": ["app"]}}, "setup": {"venvs": ["app/backend"]}}
+            ),
+            "app/backend/SIDE": "base",
+            "app/frontend/SIDE": "base",
             "app/backend/pyproject.toml": "",
             "app/backend/shop/__init__.py": "",
             "app/backend/shop/orders.py": ORDERS,
@@ -65,7 +71,15 @@ def repo(tmp_path):
         },
     )
     commit(root)
+    venv(root / "app/backend", tmp_path / "python.log")  # the folder's own runners, untracked as in a project
+    script(root / "app/frontend/node_modules/.bin/vitest", "exit 1\n")
     return root
+
+
+def head(root: Path, made: dict[str, str]) -> str:
+    """The commit after the base: these files, and SIDE saying head (so a stand-in runner knows which side it runs)."""
+    files(root, {**made, "app/backend/SIDE": "head", "app/frontend/SIDE": "head"})
+    return commit(root)
 
 
 def staged(root: Path, made: dict[str, str]) -> list:
@@ -80,7 +94,8 @@ NONE = test_first.Reach(frontend=lambda root, base, rels: set())
 # --- rule 2: a change has a test ---
 
 
-def test_changed_code_no_test_reached_is_named_pin_it_first(repo):  # AC-2, AC-4
+def test_changed_code_no_test_reached_is_named_pin_it_first(repo):
+    """covers: E11-F11-02/AC-6 (rule 2's lines in the refusal format, AI-SDLC-014)"""
     changes = staged(
         repo,
         {
@@ -88,12 +103,12 @@ def test_changed_code_no_test_reached_is_named_pin_it_first(repo):  # AC-2, AC-4
             "app/frontend/src/cart.ts": "export const cart = (a) => a + 1;\n",
         },
     )
+    pin = "Pin it first (a test of what it did, green on the code before, in a commit of its own), then change it."
     assert test_first.structural(repo, changes, reach=NONE) == [
-        "app/backend/shop/stock.py::left changed and no test reached it before: pin it first (a test of what it did, "
-        "green on the code before, in a commit of its own), then change it.",
-        "app/backend/shop/stock.py::right is new and no test reaches it: write its test first, one that fails without it.",
-        "app/frontend/src/cart.ts::cart changed and no test reached it before: pin it first (a test of what it did, "
-        "green on the code before, in a commit of its own), then change it.",
+        f"AI-SDLC-014: app/backend/shop/stock.py::left: changed, and no test reached it before. {pin}",
+        "AI-SDLC-014: app/backend/shop/stock.py::right: is new and no test reaches it. Write its test first, one "
+        "that fails without it.",
+        f"AI-SDLC-014: app/frontend/src/cart.ts::cart: changed, and no test reached it before. {pin}",
     ]
     asked = []
     covered = test_first.Reach(frontend=lambda root, base, rels: asked.append(rels) or {"app/frontend/src/cart.ts"})
@@ -216,39 +231,60 @@ def test_a_snapshot_changed_with_the_code_it_reaches_is_named(repo):
 
 
 class Stand:
-    """Stand-ins for the runners: what each case does on the base's code, and what was asked."""
+    """Stand-ins for the runners: which cases pass on each side (SIDE in the folder says head or base), the case ids
+    a pytest run gives (its node ids, or these), and what was asked."""
 
-    def __init__(self, passing=(), collected=(), fail=None):
-        self.passing, self.collected, self.fail, self.asked = set(passing), set(collected), fail, []
+    def __init__(self, passing=None, ids=(), collected=(), fail=()):
+        self.passing, self.ids, self.collected = passing or {}, list(ids), set(collected)
+        self.fail, self.asked = set(fail), []
 
-    def pytest(self, cwd, nodes):
-        self.asked.append(("pytest", cwd.name, nodes, sorted(p.name for p in (cwd / "tests").iterdir())))
-        if self.fail == "pytest":
+    def side(self, cwd: Path) -> str:
+        return (cwd / "SIDE").read_text().strip()
+
+    def pytest(self, cwd, runner, nodes):
+        self.asked.append(("pytest", self.side(cwd), nodes, sorted(p.name for p in (cwd / "tests").iterdir())))
+        if "pytest" in self.fail:
             raise test_first_run.RunError("pytest broke")
-        out = {f"{n}[{k}]": f"{n}[{k}]" in self.passing for n in nodes for k in (1, 2)}
-        return out | {n: n in self.passing for n in nodes}
+        return {k: k in self.passing.get(self.side(cwd), ()) for k in self.ids or nodes}
 
-    def collect(self, cwd, nodes):
-        if self.fail == "collect":
+    def collect(self, cwd, runner, nodes):
+        if "collect" in self.fail:
             raise test_first_run.RunError("collect broke")
         return self.collected
 
-    def vitest(self, cwd, file, name):
-        self.asked.append(("vitest", cwd.name, file, name, (cwd / "node_modules").is_symlink()))
-        return name in self.passing
+    def vitest(self, cwd, runner, file, name):
+        if "vitest" in self.fail:
+            raise test_first_run.RunError("vitest broke")
+        self.asked.append(("vitest", self.side(cwd), file, name, (cwd / "node_modules").is_symlink()))
+        return name in self.passing.get(self.side(cwd), ())
 
-    def jest(self, cwd, file, name):
-        self.asked.append(("jest", cwd.name, file, name))
+    def jest(self, cwd, runner, file, name):
+        self.asked.append(("jest", cwd.name, file, name, runner.argv[0].endswith("node_modules/.bin/jest")))
         return False
 
     def runners(self):
         return test_first_run.Runners(pytest=self.pytest, collect=self.collect, vitest=self.vitest, jest=self.jest)
 
 
-def test_a_new_test_that_passes_on_the_code_before_is_named(repo):  # AC-1, AC-4
+def never_red(where: str, base: str) -> str:
+    return (
+        f"AI-SDLC-014: {where}: was never red: it passes on the code before ({base}). Make it fail without the change "
+        "(red first), or drop it."
+    )
+
+
+def unrun(where: str, why: str) -> str:
+    return (
+        f"AI-SDLC-014: {where}: could not be run: {why}. Give its folder a runner of its own (its venv, its "
+        "node_modules), then check again."
+    )
+
+
+def test_a_new_test_green_on_both_sides_is_named_and_one_red_at_the_base_passes(repo):
+    """covers: E11-F11-02/AC-3, E11-F11-02/AC-2 (HEAD and base each asked, the project's node_modules linked into
+    both worktrees, the repository left as it was: AC-8)"""
     base = git(repo, "rev-parse", "HEAD").strip()
-    (repo / "app/frontend/node_modules").mkdir()
-    files(
+    head(
         repo,
         {
             "app/backend/tests/test_orders.py": TEST_ORDERS
@@ -257,77 +293,84 @@ def test_a_new_test_that_passes_on_the_code_before_is_named(repo):  # AC-1, AC-4
             "app/frontend/src/cart.test.ts": 'it("is new", () => {});\n',
         },
     )
-    commit(repo)
-    stand = Stand(passing={"tests/test_orders.py::test_tax", "^still\\ adds$"})
+    both = {"tests/test_orders.py::test_tax", "^still\\ adds$"}
+    stand = Stand(passing={"head": both | {"tests/test_orders.py::test_red", "^is\\ new$"}, "base": both})
     said = test_first.red_first(repo, base, stand.runners())
     assert said == [
-        f"app/backend/tests/test_orders.py::test_tax passes on the code before the change ({base}): it tests nothing "
-        "new. Make it fail without the change (red first), or drop it.",
-        f"app/frontend/src/price.test.ts::still adds passes on the code before the change ({base}): it tests nothing "
-        "new. Make it fail without the change (red first), or drop it.",
+        never_red("app/backend/tests/test_orders.py::test_tax", base),
+        never_red("app/frontend/src/price.test.ts::still adds", base),
     ]
-    assert stand.asked[0] == (
-        "pytest",
-        "backend",
-        ["tests/test_orders.py::test_tax", "tests/test_orders.py::test_red"],
-        ["test_orders.py"],
-    )
-    assert stand.asked[1:] == [
-        ("vitest", "frontend", "src/cart.test.ts", "^is\\ new$", True),
-        ("vitest", "frontend", "src/price.test.ts", "^still\\ adds$", True),
+    nodes = ["tests/test_orders.py::test_tax", "tests/test_orders.py::test_red"]
+    assert stand.asked == [
+        ("pytest", "head", nodes, ["test_orders.py"]),
+        ("pytest", "base", nodes, ["test_orders.py"]),  # the new file of the tests laid into the base
+        ("vitest", "head", "src/cart.test.ts", "^is\\ new$", True),
+        ("vitest", "base", "src/cart.test.ts", "^is\\ new$", True),
+        ("vitest", "head", "src/price.test.ts", "^still\\ adds$", True),
+        ("vitest", "base", "src/price.test.ts", "^still\\ adds$", True),
     ]
-    assert git(repo, "worktree", "list", "--porcelain").count("worktree ") == 1  # AC-5
+    assert git(repo, "worktree", "list", "--porcelain").count("worktree ") == 1
     assert git(repo, "status", "--porcelain") == ""
-    assert (repo / "app/frontend/node_modules").is_dir() and not (repo / "app/frontend/node_modules").is_symlink()
+    assert not (repo / "app/frontend/node_modules").is_symlink()
 
 
-def test_new_parametrized_values_are_new_cases(repo):  # AC-1
+def test_new_parametrized_values_are_new_cases(repo):
+    """covers: E11-F11-02/AC-3 (a value there was at the base is no new case), E11-F11-02/AC-1 (a collection that
+    could not be made at the base is named, never a pass)"""
     more = "import pytest\n\n\n@pytest.mark.parametrize('a', [1])\ndef test_a(a):\n    assert a\n"
     files(repo, {"app/backend/tests/test_more.py": more})
     base = commit(repo)
-    files(repo, {"app/backend/tests/test_more.py": more.replace("[1]", "[1, 2]")})
-    commit(repo)
-    both = {"tests/test_more.py::test_a[1]", "tests/test_more.py::test_a[2]"}
-    said = test_first.red_first(repo, base, Stand(passing=both, collected={"tests/test_more.py::test_a[1]"}).runners())
-    assert [line.split(" passes")[0] for line in said] == ["app/backend/tests/test_more.py::test_a[2]"]
-    broke = test_first.red_first(repo, base, Stand(fail="collect").runners())
-    assert broke == [
-        f"app/backend/tests/test_more.py: its new tests could not be run against the code before ({base}): collect broke"
-    ]
+    head(repo, {"app/backend/tests/test_more.py": more.replace("[1]", "[1, 2]")})
+    ids = ["tests/test_more.py::test_a[1]", "tests/test_more.py::test_a[2]"]
+    stand = Stand(passing={"head": set(ids), "base": set(ids)}, ids=ids, collected={ids[0]})
+    said = test_first.red_first(repo, base, stand.runners())
+    assert said == [never_red("app/backend/tests/test_more.py::test_a[2]", base)]
+    broke = test_first.red_first(repo, base, Stand(fail={"collect"}).runners())
+    assert broke == [unrun("app/backend/tests/test_more.py", "collect broke")]
 
 
-def test_a_run_that_cannot_be_made_is_named_never_a_pass(repo):  # AC-1
-    packages = {"app/web/package.json": json.dumps({"devDependencies": {"jest": "29"}}), "app/plain/package.json": "{}"}
-    files(repo, packages | {"app/e2e/package.json": "{}"})
+def test_a_run_that_cannot_be_made_is_named_never_a_pass(repo):
+    """covers: E11-F11-02/AC-1, E11-F11-02/AC-5 (no node_modules/.bin: npm ci in its folder; never npx)"""
+    packages = {
+        "app/web/package.json": json.dumps({"devDependencies": {"jest": "29"}}),
+        "app/ui/package.json": json.dumps({"devDependencies": {"vitest": "2"}}),
+        "app/plain/package.json": "{}",
+        "app/e2e/package.json": "{}",
+    }
+    files(repo, packages)
     base = commit(repo)
-    files(
+    (repo / "app/frontend/node_modules").rename(repo / "app/ui/node_modules")  # the frontend has none now
+    script(repo / "app/web/node_modules/.bin/jest", "exit 0\n")
+    head(
         repo,
         {
             "app/backend/tests/test_orders.py": TEST_ORDERS + "\n\ndef test_tax():\n    assert 1\n",
             "app/frontend/src/price.test.ts": TEST_PRICE + 'it("more", () => {});\n',
             "app/web/a.test.js": 'it("jests", () => {});\n',
+            "app/ui/a.test.ts": 'it("breaks", () => {});\n',
             "app/plain/a.test.js": 'it("runs on nothing", () => {});\n',
             "app/e2e/flow.spec.ts": 'import { test } from "@playwright/test";\ntest("walks", () => {});\n',
         },
     )
-    (repo / "app/web/node_modules").mkdir(parents=True)
-    commit(repo)
-    stand = Stand(fail="pytest")
+    stand = Stand(fail={"pytest", "vitest"})
     said = test_first.red_first(repo, base, stand.runners())
-    why = f"its new tests could not be run against the code before ({base})"
+    npm = "no node_modules/.bin/vitest in app/frontend or a folder above: npm ci in app/frontend"
     assert said == [
-        f"app/backend/tests/test_orders.py: {why}: pytest broke",
-        f"app/frontend/src/price.test.ts: {why}: no node_modules in app/frontend: install the frontend's packages (npm ci) first",
-        f"app/plain/a.test.js: {why}: no vitest or jest in its package.json",
+        unrun("app/backend/tests/test_orders.py", "pytest broke"),
+        unrun("app/frontend/src/price.test.ts::more", npm),
+        unrun("app/plain/a.test.js::runs on nothing", "no vitest or jest in app/plain/package.json"),
+        unrun("app/ui/a.test.ts::breaks", "vitest broke"),
+        "AI-SDLC-014: app/web/a.test.js::jests: could not be run at HEAD: it fails there. Make it run and pass at "
+        "HEAD (its dependencies in its folder's venv or node_modules), then check again.",
     ]
-    assert ("jest", "web", "a.test.js", "^jests$") in stand.asked
+    assert stand.asked.count(("jest", "web", "a.test.js", "^jests$", True)) == 2  # HEAD and base, its own jest
     assert test_first.red_first(repo, "HEAD", stand.runners()) == []  # no change since
 
 
-def test_no_worktree_of_the_base_is_said(repo, monkeypatch):
+def test_no_worktree_is_said(repo, monkeypatch):
+    """covers: E11-F11-02/AC-1 (no worktree: each new test named, never a pass), E11-F11-02/AC-6"""
     base = git(repo, "rev-parse", "HEAD").strip()
-    files(repo, {"app/backend/tests/test_orders.py": TEST_ORDERS + "\n\ndef test_tax():\n    assert 1\n"})
-    commit(repo)
+    head(repo, {"app/backend/tests/test_orders.py": TEST_ORDERS + "\n\ndef test_tax():\n    assert 1\n"})
 
     @contextlib.contextmanager
     def broken(root, commit):
@@ -335,28 +378,24 @@ def test_no_worktree_of_the_base_is_said(repo, monkeypatch):
         yield
 
     monkeypatch.setattr(test_first.trees, "worktree", broken)
-    assert test_first.red_first(repo, base, Stand().runners()) == [
-        f"the new tests could not be run against the code before ({base}): no room"
-    ]
+    assert test_first.red_first(repo, base, Stand().runners()) == [unrun("app/backend/tests/test_orders.py", "no room")]
 
 
-def test_a_real_pytest_run_against_the_base(repo):  # AC-1, AC-5
+def test_a_real_pytest_run_on_the_folders_venv_at_head_and_the_base(repo):
+    """covers: E11-F11-02/AC-2, E11-F11-02/AC-3, E11-F11-02/AC-4 (the venv's python: here one that is this Python),
+    E11-F11-02/AC-8"""
     base = git(repo, "rev-parse", "HEAD").strip()
-    files(
+    head(
         repo,
         {
-            "app/backend/shop/orders.py": ORDERS + "\n\ndef fee():\n    return 5\n",
+            "app/backend/shop/orders.py": ORDERS + FEE,
             "app/backend/tests/test_orders.py": TEST_ORDERS.replace("import total", "import fee, total")
             + "\n\ndef test_fee():\n    assert fee() == 5\n",
             "app/backend/tests/test_old.py": "from shop.orders import total\n\n\ndef test_still():\n    assert total(0) == 1\n",
         },
     )
-    commit(repo)
     said = test_first.red_first(repo, base)
-    assert said == [
-        f"app/backend/tests/test_old.py::test_still passes on the code before the change ({base}): it tests nothing "
-        "new. Make it fail without the change (red first), or drop it."
-    ]  # test_fee fails there: fee is not in the code before
+    assert said == [never_red("app/backend/tests/test_old.py::test_still", base)]  # test_fee: green at HEAD only
     assert git(repo, "worktree", "list", "--porcelain").count("worktree ") == 1
     assert git(repo, "status", "--porcelain") == ""
 

@@ -14,7 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import project
 import test_first_run as run
 
-STEPS = [{"key": "backend", "label": "Backend", "dir": "app/backend", "run": "PY=.venv-ci/bin/python covered"}]
+STEPS = [
+    {"key": "backend", "label": "Backend", "dir": "app/backend", "run": "PY=.venv-ci/bin/python covered"},
+    {"key": "worker", "label": "Worker", "dir": "app/worker", "run": "PY=.venv-gone/bin/python covered"},
+]
 TOOLS = ("uv", "npx", sys.executable)
 
 
@@ -58,7 +61,7 @@ def runs(found, kind: str, program: Path) -> None:
 
 
 def test_pytest_runs_on_the_steps_py_first_else_the_folders_setup_venv(root):
-    """covers: E11-F11-02/AC-4"""
+    """covers: E11-F11-02/AC-4 (the worker's step names a PY that is not there: its setup.venvs python)"""
     runs(runner(root, "app/backend/tests/test_a.py"), "pytest", root / "app/backend/.venv-ci/bin/python")
     runs(runner(root, "app/worker/tests/test_b.py"), "pytest", root / "app/worker/.venv/bin/python")
 

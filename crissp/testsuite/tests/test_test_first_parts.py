@@ -3,11 +3,13 @@ and their expectations (lib/test_first_cases.py), what reaches what and the base
 and the runners (lib/test_first_run.py: one real pytest run, the rest stood in)."""
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from first_kit import calls, venv
 from gitrepo import git
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
@@ -290,7 +292,8 @@ def test_the_folder_a_runner_starts_in(tmp_path):
     assert run.folder(tmp_path, "app/frontend/a.test.ts", ("package.json",)) == tmp_path
 
 
-def test_a_real_pytest_run_and_collection(tmp_path):
+def test_a_real_pytest_run_and_collection_on_the_folders_venv(tmp_path):
+    """covers: E11-F11-02/AC-4 (pytest through the Runner's python: the folder's venv, here one that is this Python)"""
     write(tmp_path / "pyproject.toml", "")
     write(tmp_path / "src/calc.py", "def one():\n    return 1\n")
     write(
@@ -298,51 +301,66 @@ def test_a_real_pytest_run_and_collection(tmp_path):
         "import pytest\nfrom calc import one\n\n\n@pytest.mark.parametrize('a', [1, 2])\ndef test_one(a):\n"
         "    assert one() == a\n\n\ndef test_skip():\n    pytest.skip('x')\n",
     )
+    log = tmp_path / "python.log"
+    python = venv(tmp_path, log)
+    runner = run.Runner("pytest", (str(python), "-m", "pytest"), ".")
     nodes = ["tests/test_calc.py::test_one", "tests/test_calc.py::test_skip"]
-    assert run.collect_pytest(tmp_path, nodes) == {
+    assert run.collect_pytest(tmp_path, runner, nodes) == {
         "tests/test_calc.py::test_one[1]",
         "tests/test_calc.py::test_one[2]",
         nodes[1],
     }
-    assert run.run_pytest(tmp_path, nodes) == {
+    assert run.run_pytest(tmp_path, runner, nodes) == {
         "tests/test_calc.py::test_one[1]": True,
         "tests/test_calc.py::test_one[2]": False,
         nodes[1]: False,
     }
-    assert run.run_pytest(tmp_path, ["tests/test_calc.py::test_none"]) == {}
+    assert run.run_pytest(tmp_path, runner, ["tests/test_calc.py::test_none"]) == {}
     write(tmp_path / "tests/test_broken.py", "from calc import two\n\n\ndef test_two():\n    assert two()\n")
-    assert run.run_pytest(tmp_path, ["tests/test_broken.py::test_two"]) == {}  # not collected on that code: red
+    assert run.run_pytest(tmp_path, runner, ["tests/test_broken.py::test_two"]) == {}  # not collected there
     with pytest.raises(run.RunError, match="pytest could not run"):
-        run.run_pytest(tmp_path, ["tests/test_none.py::test_none"])
+        run.run_pytest(tmp_path, runner, ["tests/test_none.py::test_none"])
+    assert len(calls(log)) == 5 and all(args.startswith("-m pytest") for _, args in calls(log))
+
+
+VITEST_RUNNER = run.Runner("vitest", ("/project/node_modules/.bin/vitest", "run"), "app/frontend")
+JEST_RUNNER = run.Runner("jest", ("/project/node_modules/.bin/jest",), "app/frontend")
 
 
 def test_a_run_that_cannot_be_made_is_said(monkeypatch, tmp_path):
+    """covers: E11-F11-02/AC-5 (through node_modules/.bin, never npx), E11-F11-02/AC-10 (no git variable reaches a
+    run), E11-F11-02/AC-1 (a run that cannot be made is a RunError, never a pass)"""
+
     def slow(*a, **k):
         raise subprocess.TimeoutExpired("x", 1)
 
     monkeypatch.setattr(run.subprocess, "run", slow)
     with pytest.raises(run.RunError, match="took over"):
-        run._run(["npx", "vitest"], tmp_path, 1)
+        run._run([VITEST_RUNNER.argv[0], "a.test.ts"], tmp_path, 1, {})
 
     def absent(*a, **k):
-        raise FileNotFoundError("no npx")
+        raise FileNotFoundError("not there")
 
     monkeypatch.setattr(run.subprocess, "run", absent)
-    with pytest.raises(run.RunError, match="npx could not start"):
-        run.REAL.vitest(tmp_path, "a.test.ts", "^a$")
+    with pytest.raises(run.RunError, match=re.escape("/project/node_modules/.bin/vitest could not start")):
+        run.REAL.vitest(tmp_path, VITEST_RUNNER, "a.test.ts", "^a$")
     seen = []
     monkeypatch.setattr(
-        run,
-        "_run",
-        lambda argv, cwd, timeout, env: seen.append((argv, env["CI"])) or subprocess.CompletedProcess(argv, 1),
+        run.subprocess, "run", lambda argv, **k: seen.append((argv, k["env"])) or subprocess.CompletedProcess(argv, 1)
     )
-    assert run.REAL.jest(tmp_path, "a.test.ts", "^a$") is False
-    assert seen == [(["npx", "--no", "--", "jest", "a.test.ts", "-t", "^a$"], "1")]
-    monkeypatch.setattr(
-        run, "_run", lambda argv, cwd, timeout, env: subprocess.CompletedProcess(argv, 0, "", "No module named pytest")
-    )
+    monkeypatch.setenv("GIT_DIR", "/repo/.git")
+    monkeypatch.setenv("GIT_INDEX_FILE", "/repo/.git/index")
+    assert run.REAL.jest(tmp_path, JEST_RUNNER, "a.test.ts", "^a$") is False
+    assert run.REAL.vitest(tmp_path, VITEST_RUNNER, "a.test.ts", "^a$") is False
+    assert [argv for argv, _ in seen] == [
+        ["/project/node_modules/.bin/jest", "a.test.ts", "-t", "^a$"],
+        ["/project/node_modules/.bin/vitest", "run", "a.test.ts", "-t", "^a$"],
+    ]
+    assert all(env["CI"] == "1" and not [n for n in env if n.startswith("GIT_")] for _, env in seen)
+    said = subprocess.CompletedProcess([], 0, "", "No module named pytest")
+    monkeypatch.setattr(run.subprocess, "run", lambda argv, **k: said)
     with pytest.raises(run.RunError, match="exit 0"):
-        run.collect_pytest(tmp_path, [])
+        run.collect_pytest(tmp_path, run.Runner("pytest", ("/project/.venv/bin/python", "-m", "pytest"), "."), [])
 
 
 def test_the_base_code_comes_first_on_the_path(tmp_path, monkeypatch):
