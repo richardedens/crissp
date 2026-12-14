@@ -26,19 +26,23 @@ uvx crissp@latest init --product "My product"
 
 ## Your AI colleagues
 
-Each colleague has a clear job and clear limits. None of them can declare its own work done, and none of them can
-release.
+Each colleague has a clear job and clear limits. None of them grades its own work, and none of them can release.
 
 | Colleague | What they do | What they never do |
 |---|---|---|
-| **Claude, the lead** (your main Claude Code session) | Reads the agreement first in every session. Keeps the backlog (findings, decisions, epics, features, items), builds test-first, hands parts to agents, reviews and merges their work, runs the checks, writes the release notes and reports to you per item | Pushes, deploys or publishes without your explicit yes; reports green what did not run; moves work to *done* |
-| **Agents** (Claude Code subagents) | Take one part each (a backend, a frontend, a chart) in their own git worktree, name the shape of the work first (the functions, their layer, their tests), write the failing test, make it green, run their part's suite and report | Edit the backlog, the release notes or the version; touch secrets or production |
+| **Claude, the lead** (your main Claude Code session) | Reads the agreement first in every session. Keeps the backlog (findings, decisions, epics, features, items), writes each item with numbered criteria for you to approve, briefs a test agent, a build agent and a reviewer per item, merges what the reviewer accepted, runs the checks, writes the release notes and reports to you per item | Pushes, deploys or publishes without your explicit yes; reports green what did not run; moves work to *done* |
+| **The test agent** (a subagent in its own git worktree) | Writes the tests from the criteria you approved and shows each one failing before any code exists | Writes the code it tests |
+| **The build agent** (a subagent in another worktree) | Names the shape of the work first (the functions, their layer, their tests), then writes the code until the tests are green, within the limits for readable code; a test it thinks is wrong goes back to the test agent | Edits a test to get to green; edits the backlog, the release notes or the version; touches secrets or production |
+| **The reviewer** (a subagent) | Checks the tests and the code against the criteria and the rules the item names, and breaks the code on purpose to see the tests catch it; what it refuses goes back to whoever owns it | Fixes what it reviews |
 | **The UX team** (five personas and a moderator) | Walk the running product on a laptop and a phone: an engineer, someone who rarely uses a computer, a student on a phone, a product owner, and a UX expert who moderates. They review, debate each other, and turn it into advice: *must · should · could* | Decide anything: their advice waits for your verdict |
 | **The designer** | Makes a design on request: a mockup of the screen after the advice, shown **next to the screen as it is now**. One click on *Approve* (with a remark, if you like) makes it a backlog item | Change the product: a design is a proposal |
 | **The crissp tool** (an MCP server) | The team's shared memory and hands: answers Claude with exactly the lines it needs (`brief`, `backlog`), writes the backlog in its own format under the next free number, starts the checks, and turns code that is too complex into rewrite work (`complexity`) | Deploy, or mark work as done |
 
-**And you, the product owner**: you take the decisions (each comes as options with a recommendation), ask for UX
-rounds, accept work, push and deploy. Every change to production asks you y/N.
+**And you, the product owner**: you take the decisions (each comes as options with a recommendation), approve each
+item's criteria and tests, ask for UX rounds, accept work, push and deploy. Every change to production asks you y/N.
+
+These roles are rules of the engineering standard (`crissp/standards`, TEST-ROLE-001 to 003): it lands in every
+project, and an item names the rules that apply to it, which the agent gets when it picks the item up.
 
 ## The guards: proof, not promises
 
@@ -46,6 +50,14 @@ Guards are plain scripts, with no AI in them. They decide what is green.
 
 - **Test first**: every item starts with a test that fails without the change. New code is fully covered, and the
   **coverage gate** only lets coverage go up.
+- **Red first, proven**: `crissp check` runs each new test at the commit the change builds on and at the change, each
+  in a temporary worktree, on the project's own runner (the test folder's venv for pytest, `node_modules/.bin` for
+  vitest and jest). A test that passes on both sides is named *was never red*; one that cannot run is named *could not
+  be run*. Neither counts as proof.
+- **Your criteria and tests stay yours**: a new item has numbered criteria (`AC-1: … AC-2: …`) and names its coder,
+  or the crissp tool refuses it. An agent that finds a criterion wrong proposes an amendment (`amend`), applied only
+  after your yes (`crissp approve amendment`). `crissp approve test <item>` shows an item's tests with their hash
+  before you approve them, and an approval that `crissp approve` did not write turns the check red.
 - **`crissp check`** runs only what a change can affect (the impact plan), then moves the **release certificate** to
   exactly this commit. **`crissp check-all`** is the full run.
 - **The release gate** lets a deploy through only with a green full run at most 7 days old, plus a green check for
@@ -106,7 +118,7 @@ itself, to limits for readable code:
 | Cyclomatic and cognitive complexity of a function | 10 |
 | Length of a function | 50 lines (aim for 40) |
 | Nesting, parameters | 3 deep, 4 parameters (more: one typed object) |
-| A file, a React component | 400 code lines, 150 lines and one job |
+| A file (test files too), a React component | 400 code lines, 150 lines and one job |
 
 - **The lint holds them**: ruff's complexity rules for a backend, ESLint's and stylelint's for a frontend, on top of
   the project's own configuration, with thresholds no configuration can loosen. Each rule proves itself on every run on
@@ -127,6 +139,11 @@ itself, to limits for readable code:
   backlog item per function, the ones users feel most first, each with its target shape and the tests to pin first. It
   writes them only when you say so. Deadlines (`complexity.steps` in `suites.json`: a ceiling by a date) make the old
   knots go, and a deadline may only come sooner or lower.
+- **Tools for changing old code**: for a complex, barely tested TypeScript or React frontend, the crissp tool answers
+  an agent while it works: `covered` (which tests reach a function), `pin` (a characterization test to pin it first),
+  `score`, `uses` (every caller and what it passes), `split` (where it divides by responsibility), `move` and `extract`
+  (every import rewritten, written only when it type-checks no worse) and `check_refactor` (one step proven against
+  HEAD). They use the TypeScript crissp's frontend lint already pins, so a project installs nothing new.
 
 crissp holds itself to the same limits: no function and no file in the engine is over them.
 
@@ -246,6 +263,8 @@ diff first.
 | `crissp hook` | The project's lint steps (`lint` and every `*-lint` step), as git runs them before every commit from `.githooks/pre-commit`; skipping it gets nothing past `crissp check` and CI |
 | `crissp tripwire --seen [--why "..."]` | The product owner closes the tripwire hits they have seen, with the same yes as `crissp approve`: `crissp check` no longer lists them and the Activity page counts them; a hand-written list closes nothing |
 | `crissp approve <file>... --why "..."` | The product owner approves a loosened gate, for exactly its content now: their Approve in the agent's own question (Claude Code, Vibe), typed at a terminal, or given on a platform the project trusts (`--by "Name <email>" --via <platform> --answer <signed answer>`) |
+| `crissp approve test <item> [<criterion>]` | The product owner approves an item's tests as its specification: the API cases or the journey's words of `tests/api/<item>.json` and `tests/ui/<item>*.json`, shown with their hash first, on the same route as `crissp approve` |
+| `crissp approve amendment [<id>]` | Shows each waiting amendment of a PBI (each field now and proposed, and why) and applies it only after the product owner's yes; the old fields stay in the PBI's History |
 | `crissp guard` | The agents' pre-tool hook (Claude Code and Vibe run it; `crissp init` and `repair` put it in place) |
 | `crissp mcp` | The crissp MCP server that Claude Code starts from `.mcp.json` |
 | `crissp version` | Which crissp runs and from where, the version the project pins, the newest on PyPI, and every other `crissp` on PATH (`crissp --version` prints only the running one) |

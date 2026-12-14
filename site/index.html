@@ -65,13 +65,13 @@ Release gate: <span class="ok">green</span> · deploying 3f2a9c1</pre>
   <section id="colleagues" class="block">
     <p class="eyebrow">Your AI colleagues</p>
     <h2>A team with clear jobs, and clear limits.</h2>
-    <p class="intro">None of them can declare its own work done, and none of them can release. That stays with you.</p>
+    <p class="intro">None of them grades its own work, and none of them can release. That stays with you.</p>
     <div class="box">
-      <article class="card"><span class="tag">Lead</span><h3>Claude, your main session</h3><p>Reads the agreement first, keeps the backlog, builds test-first, hands parts to agents, reviews and merges their work, runs the checks, writes the release notes and reports to you per item.</p><p class="never">Never pushes, deploys or publishes without your yes.</p></article>
-      <article class="card"><span class="tag">Builders</span><h3>Agents</h3><p>One part each (a backend, a frontend, a chart) in their own git worktree. They write the failing test first, make it green, run their part's suite and report.</p><p class="never">Never edit the backlog, the release notes or secrets.</p></article>
-      <article class="card"><span class="tag">UX team</span><h3>Five personas and a moderator</h3><p>An engineer, someone who rarely uses a computer, a student on a phone, a product owner and a UX expert walk your running product, debate it and advise: must, should, could.</p><p class="never">Advise only: their advice waits for your verdict.</p></article>
-      <article class="card"><span class="tag">Designer</span><h3>Designs on request</h3><p>A mockup of the screen after the advice, shown next to the screen as it is now. Approve it, with a remark if you like, and it becomes a backlog item.</p><p class="never">A design is a proposal, never a change.</p></article>
-      <article class="card"><span class="tag">MCP</span><h3>The crissp tool</h3><p>The team's shared memory and hands: it answers Claude with exactly the lines it needs, writes the backlog in its own format under the next free number, and starts the checks.</p><p class="never">Never deploys, never marks work done.</p></article>
+      <article class="card"><span class="tag">Lead</span><h3>Claude, your main session</h3><p>Reads the agreement first, keeps the backlog, writes each item with numbered criteria for you to approve, briefs a test agent, a build agent and a reviewer per item, merges what the reviewer accepted, runs the checks, writes the release notes and reports to you.</p><p class="never">Never pushes, deploys or publishes without your yes.</p></article>
+      <article class="card"><span class="tag">Tests</span><h3>The test agent</h3><p>Writes the tests from the criteria you approved, in its own git worktree, and shows each one failing before any code is written.</p><p class="never">Never writes the code it tests.</p></article>
+      <article class="card"><span class="tag">Code</span><h3>The build agent</h3><p>Writes the code until the tests are green, in another worktree, within the limits for readable code. A test it thinks is wrong goes back to the test agent.</p><p class="never">Never edits a test to get to green.</p></article>
+      <article class="card"><span class="tag">Review</span><h3>The reviewer</h3><p>Checks the tests and the code against the criteria and the rules the item names, and breaks the code on purpose to see the tests catch it. What it refuses goes back to whoever owns it.</p><p class="never">Never fixes what it reviews.</p></article>
+      <article class="card"><span class="tag">UX team</span><h3>Five personas, a moderator and a designer</h3><p>An engineer, someone who rarely uses a computer, a student on a phone, a product owner and a UX expert walk your running product, debate it and advise: must, should, could. On request, a mockup of the screen after the advice.</p><p class="never">Advise only: their advice waits for your verdict.</p></article>
       <article class="card you"><span class="tag">You</span><h3>The product owner</h3><p>You take the decisions (each comes with options and a recommendation), ask for UX rounds, accept work, push and deploy. Every change to production asks you y/N.</p><p class="never">The only one who moves work to done.</p></article>
     </div>
   </section>
@@ -128,6 +128,9 @@ Release gate: <span class="ok">green</span> · deploying 3f2a9c1</pre>
       <article class="card"><span class="tag">UX suite</span><h3>People who are not us</h3><p>Fictional users walk your running product on a laptop and a phone, debate it, and a moderator turns it into advice. An approved design becomes a backlog item.</p></article>
       <article class="card"><span class="tag">Deploy</span><h3>Helm and Terraform</h3><p>A chart for a backend, a frontend and PostgreSQL with a nightly backup, behind Traefik: non-root, read-only, with NetworkPolicies. Terraform for the cluster side.</p></article>
       <article class="card"><span class="tag">Template</span><h3>The agreement and the backlog</h3><p>How your product is built, tested, released and run, read first in every Claude session, with a backlog in plain Markdown next to the code.</p></article>
+      <article class="card"><span class="tag">Standard</span><h3>The engineering standard</h3><p>The rulebook every product follows, from architecture and APIs to testing, supply chain and compliance (DORA, NIS2, the AI Act, the CRA, GDPR), each rule with an ID. An item names the rules that apply, and the agent gets exactly those.</p></article>
+      <article class="card"><span class="tag">Refactor</span><h3>Tools for changing old code</h3><p>For a complex, barely tested frontend: which tests reach a function, a characterization test to pin it first, where it splits, and moves and extracts that rewrite every import and type-check before they write.</p></article>
+      <article class="card"><span class="tag">Guard</span><h3>A guard on every agent</h3><p>An agent's own edit of the backlog, the baselines or the approvals is refused before it happens, and the tripwire tells you what got through anyway, read from the agents' own session logs.</p></article>
     </div>
   </section>
 
@@ -135,10 +138,21 @@ Release gate: <span class="ok">green</span> · deploying 3f2a9c1</pre>
     <p class="eyebrow">Readable code, enforced</p>
     <h2>Code an agent can still change next month, held by the tools.</h2>
     <div class="rules">
-      <div class="card rule"><h3>Limits in the lint</h3><p>Complexity 10, 50 lines, nesting 3, four parameters, 400 lines a file: ruff, ESLint and stylelint hold them, and each rule proves itself on a planted knot every run.</p></div>
+      <div class="card rule"><h3>Limits in the lint</h3><p>Complexity 10, 50 lines, nesting 3, four parameters, 400 lines a file, test files too: ruff, ESLint and stylelint hold them, and each rule proves itself on a planted knot every run.</p></div>
       <div class="card rule"><h3>Judged per function</h3><p>A new function meets the limits; an old one a change touches gets simpler. What a project had is held, so upgrading never blocks. A clean part stays clean.</p></div>
       <div class="card rule"><h3>Right the first time</h3><p>Before an agent picks up work it gets the practices: the shape first, small tested units. A function that grew is sent back before you see it.</p></div>
       <div class="card rule"><h3>Debt becomes work</h3><p>The <code>complexity</code> tool turns the old knots into an epic, features and items, the ones users feel first, with deadlines that only come sooner.</p></div>
+    </div>
+  </section>
+
+  <section id="proven" class="block">
+    <p class="eyebrow">Your yes, proven</p>
+    <h2>What you approved stays what you approved, and a test proves the work.</h2>
+    <div class="rules">
+      <div class="card rule"><h3>Numbered criteria</h3><p>A new item has criteria <code>AC-1</code>, <code>AC-2</code>, … and names its coder; the crissp tool refuses one without them. An agent that finds a criterion wrong proposes an amendment, and it is applied only with your yes.</p></div>
+      <div class="card rule"><h3>Red first, proven</h3><p><code>crissp check</code> runs each new test before and after the change, on the project's own runner. A test that never failed, or could not run, is named and never counts as proof.</p></div>
+      <div class="card rule"><h3>You approve the tests</h3><p><code>crissp approve test</code> shows an item's tests, the API cases or the journey's words, with their hash, before you say yes. An approval that <code>crissp approve</code> did not write turns the check red.</p></div>
+      <div class="card rule"><h3>A passkey, if you want one</h3><p>An agent runs as you, so a file or a prompt proves nothing. A passkey does: your device signs only after your fingerprint, face or PIN. Opt-in, checked by crissp itself.</p></div>
     </div>
   </section>
 
