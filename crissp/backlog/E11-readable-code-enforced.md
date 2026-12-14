@@ -475,7 +475,7 @@ Tests      test_refactor_uses.py (a stand-in answer); frontend-lint/refactor/tes
 Standards  FE-CMP-002, FE-CMP-003, QA-SIM-001
 Depends    E11-F10-01
 
-### E11-F10-05 · pin: a characterization test for untested code, from how it is really used [review] [M]
+### E11-F10-05 · pin: a characterization test for untested code, from how it is really used [doing] [M]
 Why        On untested code, writing the pinning test is the slowest step of a refactor, and the one agents skip.
 What       pin(file, name) proposes a test that holds what the code does now, without writing it: for a React component,
            a Testing Library test that renders it with the props its real callers pass (uses), queries by role, label
@@ -527,7 +527,7 @@ Tests      test_refactor_move.py (stand-in edits; the write guard); frontend-lin
 Standards  FE-CMP-004, QA-SIM-001, SEC-INT-001
 Depends    E11-F10-01
 
-### E11-F10-08 · check_refactor: one step proven in seconds, the tests that cover it and the limits [review] [S]
+### E11-F10-08 · check_refactor: one step proven in seconds, the tests that cover it and the limits [doing] [S]
 Why        A full run per refactor step is too slow, so agents batch steps and lose track of which one broke what.
 What       check_refactor(files) runs, for the files changed in the working tree (or those named): the frontend's tests
            that cover them (covered), the kit's lint on those files, and their score against HEAD (score); it says what
