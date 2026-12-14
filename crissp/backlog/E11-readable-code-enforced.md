@@ -848,3 +848,116 @@ Tests      test_backlog_amend.py (parse, propose, applied: pure, on fixture epic
            amend tool, item refusing review); the Vibe config test. Written by a test agent first, each seen red.
 Standards  AI-SDLC-016, TEST-ROLE-003, GOV-ROLE-002, SEC-INT-001
 Depends    D-11, D-15, F-223, F-224
+
+## E11-F12 · The workflow: every PBI through Orchestrator, Architect, Tester, Coder, Reviewer and the human approver (D-16) [todo]
+Why        D-15 keeps the roles apart only through the coordinator's care: it writes the briefs and checks every hand-
+           off itself. A tired or hurried coordinator, or Mistral Vibe, can skip a stage. Here the stage is in the PBI,
+           each hand-off is a check in code, crissp writes each role's brief, and the commit hook holds each role to its
+           paths. A refusal sends the PBI back to the role that has to fix it, and only the human approver ends it.
+
+### E11-F12-01 · A PBI's stage and its hand-offs, kept in the PBI (the workflow tool)    [todo] [M]
+Why        Today a PBI only knows todo, doing, review or done. Which role has it, who handed it over and why it went
+           back are known only to the coordinator's memory.
+What       Design: the stages are architect, tester, coder, reviewer and approver. todo comes before architect, doing
+           covers architect to reviewer, review is approver, and done is the product owner's. (1) lib/workflow.py, pure:
+           Stage, Handoff(from_stage, to_stage, by, why, commit); next_stages(stage) -> tuple[Stage, ...] (the reviewer
+           can go to architect, tester or coder as well as approver; every other stage only forward); history(pbi_text)
+           -> list[Handoff]. (2) The crissp tool `workflow`: with an id, it gives the PBI's stage, its history and what
+           comes next. With id, to and why, it hands over, writing one History line and the Stage field, and refuses a
+           stage that does not follow, naming the ones that do. It refuses approver → done: only crissp approve ends a
+           PBI. item's status follows the stage. (3) Offered to Vibe as to Claude.
+Done when  AC-1: workflow answers a PBI's stage, its hand-offs (from, to, by, why, commit) and its next stages. AC-2: a
+           hand-off to a stage that does not follow is refused and names the ones that do; reviewer → architect, tester
+           or coder is allowed. AC-3: each hand-off is one History line in the PBI, and the status follows the stage
+           (architect…reviewer is doing, approver is review). AC-4: no workflow call moves a PBI to done. AC-5: a PBI
+           already in doing without a Stage reads as architect, and its first hand-off says so. AC-6: offered to Mistral
+           Vibe as to Claude.
+Tests      test_workflow.py (next_stages and history, pure, on fixture epic files); test_crissp_tool.py (the workflow
+           tool, the refusals, the status); the Vibe test. Written first by a test agent, each seen red.
+Standards  AI-SDLC-005, AI-SDLC-014, TEST-ROLE-001, TEST-ROLE-002, GOV-ROLE-002
+Depends    D-16, E11-F11-07
+
+### E11-F12-02 · A new PBI is made for the workflow (item creation)                      [todo] [S]
+Why        A PBI written loosely ("works well", one line of criteria, no coder named) cannot be tested from its criteria
+           or handed to the right coder. The orchestrator's PBI is the Architect's and the Tester's whole input.
+What       Design: item, when it writes a new PBI, refuses one whose done_when is not numbered criteria (AC-1: …, AC-2:
+           …). It also refuses one without `coder` (backend, frontend or both), or whose standards are empty and not
+           "—". It writes Stage: todo and the coder. A pure function criteria(done_when) -> list[Criterion]
+           (lib/workflow.py) reads them back, for the Tester's brief and the coverage check. The tool's input schema
+           gains `coder`.
+Done when  AC-1: item refuses criteria that are not numbered, and says how they should look. AC-2: item refuses a PBI
+           without coder backend, frontend or both. AC-3: a written PBI carries Stage: todo and its coder, and
+           criteria() reads its criteria back in order. AC-4: PBIs written before this keep working: read, moved and
+           shown as before.
+Tests      test_workflow.py (criteria, pure); test_crissp_tool.py (item's refusals and what it writes; the old fixture
+           epic still read). Written first by a test agent, each seen red.
+Standards  TEST-ROLE-003, TEST-TRACE-001, AI-SDLC-016
+Depends    D-16
+
+### E11-F12-03 · crissp writes each role's brief                                         [todo] [M]
+Why        Today the coordinator writes every brief by hand. A brief is only as good as its care: today one sent agents
+           to a test helper that ran the main checkout instead of their worktree. Claude and Vibe should get the same
+           brief for the same role, from crissp.
+What       Design: one template per role (crissp/template/agents/roles/architect.md, tester.md, coder.md, reviewer.md:
+           what the role owns, may touch and never touches, what it hands over, and how it reports). lib/briefs.py
+           (pure): brief(role, pbi, rules) -> str fills in the PBI (why, what, design, criteria), only the standard's
+           rules it names plus AI-SDLC-014..018, the paths the role may write, and how to run its tests in its own
+           worktree. The crissp tool `brief_for` (id, role) answers it, and refuses a role that is not the PBI's stage.
+           The coordinator passes the brief on whole; the agent skill says so. crissp init and repair place the
+           templates, guarded as crissp's own files.
+Done when  AC-1: brief_for answers, per role, the PBI's why, what, design and criteria, only the named rules plus AI-
+           SDLC-014..018, the paths the role may write, and the commands to run in its worktree. AC-2: it refuses a role
+           that is not the PBI's stage. AC-3: the Tester's brief lists every criterion it must cover; the Coder's says
+           it never touches a test and names the tests to make green; the Reviewer's says it refuses or proves per
+           criterion and rule, and names where a refusal sends the PBI. AC-4: a project crissp init brought in has the
+           templates, and the guard refuses an agent's edit of them. AC-5: the same brief reaches Mistral Vibe.
+Tests      test_briefs.py (per role, pure, on a fixture PBI); test_crissp_tool.py (brief_for, its refusal);
+           test_template.py and the package test's fresh project (the templates placed and guarded). Written first by a
+           test agent, each seen red.
+Standards  AI-SDLC-001, AI-SDLC-010, AI-SDLC-015, TEST-ROLE-001, TEST-ROLE-002, SEC-INT-001
+Depends    E11-F12-01, E11-F12-02
+
+### E11-F12-04 · Each role is held to its paths in every commit (the commit hook)        [todo] [L]
+Why        TEST-ROLE-002 says the implementing agent cannot edit test files. Today nothing stops that: only the
+           coordinator's check of each commit.
+What       Design: a commit for a PBI carries two trailers: `Role:` (architect, tester, coder or reviewer) and `PBI:`.
+           The commit-msg hook (lib/role_paths.py, one pure function allowed(role, coder, path) -> bool plus the hook's
+           check) refuses a commit whose role is not the PBI's stage, and a path the role may not write. Tester: tests
+           and fixtures only. Coder: code, never tests, and backend or frontend paths only as the PBI's coder says (from
+           suites.json's parts). Architect and reviewer: no code or test files; they write through the crissp tools. A
+           commit with no PBI that changes code is refused (E11-F11-03 holds the design). The paths come from
+           suites.json, so a product's layout is its own. Honest limit: a trailer can be written falsely by the agent;
+           the hand-off history, the reviewer and the human approver are there for that.
+Done when  AC-1: a tester commit touching code, and a coder commit touching a test or fixture, are refused, naming the
+           path and the rule. AC-2: a coder commit outside its part (a backend coder in app/frontend) is refused. AC-3:
+           a commit whose Role is not the PBI's stage is refused, and names the stage. AC-4: the allowed commits pass,
+           and docs-only and backlog-only commits are not asked. AC-5: a product's own part folders are used, read from
+           suites.json. AC-6: the same refusal for a commit made by Mistral Vibe, in a fresh project.
+Tests      test_role_paths.py (allowed, pure, per role and part); test_hook.py (commit-msg cases on a fixture repo); the
+           package test's fresh project. Written first by a test agent, each seen red.
+Standards  TEST-ROLE-002, AI-SDLC-001, AI-SDLC-004, AI-SDLC-005, SEC-INT-001
+Depends    E11-F12-01, E11-F12-02, E11-F11-01
+
+### E11-F12-05 · Every hand-off is a check, and a refusal sends the PBI back to the role that fixes it [todo] [L]
+Why        A stage that can be left on a say-so is no stage. Each hand-off needs its proof, and a refusal needs to reach
+           the role that can fix it, not end in a note.
+What       Design: workflow hands over only after the gate of the stage it leaves, each gate one function in
+           lib/workflow_gates.py. - architect → tester: the design is in the PBI (E11-F11-03), and the criteria and
+           design are approved by the product owner (D-15, TEST-ROLE-003; batched, D-11). - tester → coder: the tester's
+           commit holds only tests, every criterion has a test with covers, and every new test is red at that commit
+           (E11-F11-02). - coder → reviewer: the coder's commits touch no test, the tests are green, the units built are
+           in the design, there is no dodge (E11-F11-04), and crissp check is green. - reviewer → approver: the last
+           round has no open refusal (E11-F11-05, -06). A reviewer's refusal names architect (the design or a criterion
+           is wrong), tester (a test is wrong or missing) or coder (the code is wrong), and workflow moves the PBI there
+           with the refusal. Rounds are counted; after two on the same refusal it goes to the product owner. approver →
+           done is crissp approve only.
+Done when  AC-1: each hand-off is refused while its gate fails, naming what is missing. AC-2: each passes when its gate
+           holds, proven on a fixture repo through the whole workflow. AC-3: a refusal to architect, tester or coder
+           moves the PBI there with the refusal in its history. AC-4: the same refusal a second time goes to the product
+           owner as an open point. AC-5: only crissp approve moves a PBI from approver to done. AC-6: the same from
+           Mistral Vibe, in a fresh project.
+Tests      test_workflow_gates.py (one per gate, refused and passed, on a fixture repo); an end-to-end test that walks
+           one fixture PBI through every stage and one loop back; the package test's fresh project. Written first by a
+           test agent, each seen red.
+Standards  TEST-ROLE-001, TEST-ROLE-002, TEST-ROLE-003, AI-SDLC-014, AI-SDLC-016, AI-SDLC-017, GOV-ROLE-002
+Depends    E11-F12-01..04, E11-F11-02..07
