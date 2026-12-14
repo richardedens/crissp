@@ -62,3 +62,37 @@ Tests      test_activity: stand-in transcripts (a session with a running and a f
            transcripts): the state; an old session left out; a secret in a command masked. test_serve: /activity and
            /dashboard/activity.json.
 Depends    E3-F1-01
+
+## E3-F4 · The backlog page, full width and in tabs                                      [todo]
+Why        The product owner reads the backlog, the findings and the decisions on one page; today they are stacked in
+           one long scroll, capped at 1320 pixels, so the board's five columns are narrow and the findings are found
+           only by scrolling past everything above the board.
+
+### E3-F4-01 · The Backlog tab uses the whole width and has tabs: board, findings, decisions, moves [todo] [M]
+Why        The board is narrow and everything about the backlog is in one scroll: the product owner cannot see the
+           board, the findings or the decisions at a glance (2026-12-14).
+What       Design. The Backlog tab's page (crissp/testsuite/dashboard/tests-board.js and tests-board-notes.js,
+           style.css) gets its own sub-tabs under the counts: Board (the epic lanes, the epic select and the search, as
+           today), Findings (every finding, open first, with its number, where seen, what and where it goes, and a
+           search), Decisions (the open decisions first, then the decided ones) and Moves (the newest moves of
+           E3-F2-01). The chosen sub-tab is in the address (#backlog/findings), so a reload or a link opens it. The
+           Backlog tab alone drops the shared look's 1320-pixel cap and uses the window's width; every other page keeps
+           it. One function per sub-tab, each its own file if tests-board.js would pass its limits; the data stays as
+           collect.py gives it, plus the decided decisions if they are not in it yet.
+Done when  AC-1: the Backlog tab shows four sub-tabs, Board, Findings, Decisions and Moves, under its counts, and only
+           the chosen one's content; Board is the default. AC-2: the chosen sub-tab is in the address and a reload or a
+           link with it opens that sub-tab; an unknown one opens Board. AC-3: Findings lists every finding with its
+           number, where seen, what and where it goes, the open ones first, and a search narrows them by any of those.
+           AC-4: Decisions lists the open decisions first, then the decided ones, each with its number and text. AC-5:
+           Moves lists the newest moves as the page shows them today. AC-6: on a window wider than 1320 pixels the
+           Backlog tab is as wide as the window, with the page's padding, and the board's five columns share that width;
+           every other dashboard page keeps the 1320-pixel cap. AC-7: every text is escaped, and the sub-tabs are
+           buttons reachable by keyboard with the chosen one marked (aria-selected).
+Tests      test_dashboard_page.py's way (node renders the page from stand-in data): the four sub-tabs and the default;
+           the address opening a sub-tab, an unknown one falling back; the findings' order and search with an escaped
+           text; the decisions' order; the moves as today; the width rule scoped to the Backlog tab only (the CSS);
+           aria-selected and buttons. Written by a test agent first, each seen red.
+Standards  FE-CMP-*, FE-SEC-*, TEST-ROLE-001, TEST-ROLE-002, TEST-ROLE-003
+Depends    E3-F2-01
+Coder      frontend
+Stage      todo
