@@ -16,7 +16,7 @@ page from code and tests).
 Why        A function, file or component over the limit is red in the editor, the hook and the full run, in Python,
            TypeScript/React and CSS alike
 
-### E11-F1-01 · crissp's limits in one place, a project only stricter                    [review] [M]
+### E11-F1-01 · crissp's limits in one place, a project only stricter                    [done] [M]
 Why        Every check (ruff, ESLint, stylelint, the hook, the ratchet, the pages) must read the same numbers, and a
            project may tighten them but never loosen them
 What       lib/limits.py: crissp's targets and hard limits (CCN 10/15, cognitive 10/15, 40/60 lines, 30/50 statements,
@@ -29,7 +29,7 @@ Done when  every limit has one source; a stricter suites.json value wins everywh
 Tests      test_limits (merge, stricter-only, refusal), test_project, test_guards
 Depends    —
 
-### E11-F1-02 · ruff's complexity rules, for crissp and every product                    [review] [M]
+### E11-F1-02 · ruff's complexity rules, for crissp and every product                    [done] [M]
 Why        ruff selected no C90 or PLR, so a 143-branch function passed the lint
 What       C90, PLR, RET, PIE, ERA on top of the present selection; the thresholds from lib/limits.py passed by the
            python-lint step as ruff --config overrides, the stricter of crissp's and the project's (D-04); preview with
@@ -40,7 +40,7 @@ Done when  a planted function over any threshold is red in crissp and in a fresh
 Tests      test_python_lint, package test (fresh project), test_limits
 Depends    E11-F1-01, D-04, D-07
 
-### E11-F1-03 · ESLint's complexity rules for TypeScript and React                       [review] [M]
+### E11-F1-03 · ESLint's complexity rules for TypeScript and React                       [done] [M]
 Why        crissp's ESLint configuration had no complexity, length or cognitive rule, so 150-branch components grew
            unseen
 What       frontend-lint (and crissp's own lint): complexity, sonarjs/cognitive-complexity, max-depth, max-lines-per-
@@ -52,7 +52,7 @@ Done when  a planted component of 151 lines, CCN 16 or JSX depth 7 is red; a lon
 Tests      frontend-lint tests with planted files, test_lint, licences and audit steps
 Depends    E11-F1-01
 
-### E11-F1-04 · stylelint's nesting and specificity rules                                [review] [S]
+### E11-F1-04 · stylelint's nesting and specificity rules                                [done] [S]
 Why        Deeply nested, specific CSS is as hard to change as a deep function
 What       max-nesting-depth 3, selector-max-compound-selectors 4, selector-max-id 0, selector-max-specificity 0,4,0 in
            crissp's and the frontend-lint stylelint configuration
@@ -60,7 +60,7 @@ Done when  a planted rule over each limit is red; crissp's own CSS is green or i
 Tests      test_lint with planted CSS
 Depends    E11-F1-01
 
-### E11-F1-05 · Cognitive complexity and file length for Python                          [review] [M]
+### E11-F1-05 · Cognitive complexity and file length for Python                          [done] [M]
 Why        ruff and lizard have no cognitive complexity and no file-length rule for Python; nesting is what makes code
            hard to read
 What       lib/cognitive.py on the standard library's ast, following Sonar's cognitive-complexity rules (increments for
@@ -70,7 +70,7 @@ Done when  scores match Sonar's published examples; a function of cognitive 16 o
 Tests      test_cognitive (Sonar's reference cases), test_quality
 Depends    E11-F1-01, D-05
 
-### E11-F1-06 · Upgrading never blocks on old code: limit rules judged per function, new style rules taken in once [review] [M]
+### E11-F1-06 · Upgrading never blocks on old code: limit rules judged per function, new style rules taken in once [done] [M]
 Why        F-207: with the new rules, the lint ratchet makes every unchanged file that breaks a limit red after an
            upgrade, and every changed file must have no finding at all, so a one-line fix in a file with one old knot is
            refused. D-06 says legacy code never blocks a fix: the per-function hook (lib/touch.py) and the quality
@@ -92,7 +92,7 @@ Tests      test_lint_ratchet (limit rules outside and inside clean parts, rules 
            once, never again), the package test (a seeded legacy product upgrades green)
 Depends    E11-F1-02, E11-F1-03, E11-F2-02, F-207
 
-### E11-F1-07 · Test files are held to the 400-line file limit too (D-23)                [review] [S]
+### E11-F1-07 · Test files are held to the 400-line file limit too (D-23)                [done] [S]
 Why        quality.py leaves every test file out (EXCLUDE: */tests/*, test_*.py, *.test.*, …), so a test file can grow
            without limit. crissp's own test_crissp_tool.py has 991 code lines and eleven test files are over 400. A test
            file nobody can read is as unmaintainable as code. The product owner decided on 2026-12-14 that test files
@@ -121,7 +121,7 @@ Depends    D-23, F-233, E12-F1-06
 Why        Legacy code can neither block a one-line fix nor grow: new functions meet the limits, touched legacy
            functions leave simpler, a clean part stays clean
 
-### E11-F2-01 · The hook judges each changed function, staged against HEAD               [review] [L]
+### E11-F2-01 · The hook judges each changed function, staged against HEAD               [done] [L]
 Why        Linting a touched file in full refuses every one-line fix in a file with debt, which pushes agents to silence
            the lint; not linting lets the debt grow
 What       lib/touch.py: the staged diff; lizard and lib/cognitive on the staged version and on HEAD of each changed
@@ -134,7 +134,7 @@ Done when  each of the four cases has a red and a green commit in a throwaway re
 Tests      test_touch (new, clean-changed, legacy-simpler, legacy-same, rename), test_template (hook)
 Depends    E11-F1-01, E11-F1-05
 
-### E11-F2-02 · clean-paths.json: a clean part stays clean                               [review] [M]
+### E11-F2-02 · clean-paths.json: a clean part stays clean                               [done] [M]
 Why        Once a folder or file has no function over the limit, the full lint must hold it there without diff-awareness
 What       crissp/testsuite/clean-paths.json, written by the quality step when a path reaches zero; the full lint rules
            apply there; the list only grows, a removal is a loosened gate
@@ -143,7 +143,7 @@ Done when  a path that reaches zero is added; a new knot there is red on the ful
 Tests      test_clean_paths, test_guards
 Depends    E11-F2-01, D-06
 
-### E11-F2-03 · on_touch strict                                                          [review] [S]
+### E11-F2-03 · on_touch strict                                                          [done] [S]
 Why        When the worst knots are gone, a touched legacy function should meet the limits, not only get simpler
 What       suites.json complexity.on_touch "strict": a touched legacy function must be within the hard limits; going
            back to the default is a loosened gate
@@ -151,7 +151,7 @@ Done when  with strict, a simpler-but-still-over function is refused; switching 
 Tests      test_touch, test_guards
 Depends    E11-F2-01
 
-### E11-F2-04 · Splitting that only games the counter is refused                         [review] [S]
+### E11-F2-04 · Splitting that only games the counter is refused                         [done] [S]
 Why        part1, part2, helper2 or a function that only calls the next passes the counter and fails the reader
 What       for new functions: a name ending in a number, or a bare helper, doStuff, handle or process, is refused; a
            one-statement function that only calls another new function with the same arguments is refused; tests and
@@ -164,7 +164,7 @@ Depends    E11-F2-01
 Why        No disable comment, noqa, per-file ignore or raised threshold gets a complex function past the checks, and
            every check proves it still works
 
-### E11-F3-01 · The suppression hunt and the gate guard know the complexity rules        [review] [M]
+### E11-F3-01 · The suppression hunt and the gate guard know the complexity rules        [done] [M]
 Why        One noqa: C901, eslint-disable complexity, per-file ignore or raised threshold undoes every limit
 What       the suppression scan finds noqa for C90/PLR/RET/SIM, eslint-disable for every rule of E11-F1-03, stylelint-
            disable for E11-F1-04, and per-file ignores of them; the hook ignores suppression comments when it measures
@@ -173,7 +173,7 @@ Done when  each marker, ignore and looser value is red in a fresh project; prose
 Tests      test_suppressions, test_guards, test_touch
 Depends    E11-F1-02, E11-F1-03, E11-F1-04
 
-### E11-F3-02 · A canary for every complexity check                                      [review] [S]
+### E11-F3-02 · A canary for every complexity check                                      [done] [S]
 Why        A check that silently stopped working looks exactly like clean code
 What       before it judges, each check plants a case at run time in a temporary file: a CCN-20 function (Python and
            TS), a cognitive-20 function, a 151-line component, a noqa: C901, an eslint-disable complexity; a check that
@@ -187,7 +187,7 @@ Why        The product owner wants the highest first-time write with the least r
            the enterprise practices (one job per function and component, layers, pure logic apart from I/O, testable
            seams) and names the shape before the first line
 
-### E11-F4-01 · "Readable code" in the framework and every agent's rules                 [review] [M]
+### E11-F4-01 · "Readable code" in the framework and every agent's rules                 [done] [M]
 Why        The limits must be known before the code is written, not only refused after
 What       a "Readable code" section in CRISSP.md and the template in one commit: the limits; guard clauses; tables
            instead of if/else chains; one component per kind; one handler per concern (keymaps, reducers); a typed
@@ -201,7 +201,7 @@ Done when  a fresh project's agreement, AGENTS.md, skill and brief carry the sec
 Tests      test_template, test_repair, test_crissp_tool (brief, instructions)
 Depends    E11-F1-01
 
-### E11-F4-02 · Design before code: the shape of a PBI before its first line             [review] [M]
+### E11-F4-02 · Design before code: the shape of a PBI before its first line             [done] [M]
 Why        Agents grow a function or a component one feature at a time because the shortest path to green wins; the
            product owner wants the right structure the first time (enterprise practice: layers, single responsibility,
            pure logic apart from I/O, dependency injection, testable seams)
@@ -215,7 +215,7 @@ Done when  stage build asks for the shape first; the template's agreement says h
 Tests      test_stage (build instructions), test_template
 Depends    E11-F4-01
 
-### E11-F4-03 · crissp injects the building practices when work is picked up and before the first edit [review] [M]
+### E11-F4-03 · crissp injects the building practices when work is picked up and before the first edit [done] [M]
 Why        The product owner: "inject the best practices for building before you pick things up, via crissp". Rules in a
            file are read once and forgotten; the practices must be in front of the agent at the moment it starts to
            write
@@ -233,7 +233,7 @@ Tests      test_guards (hook output, once per kind), test_crissp_tool (item doin
            wiring, Vibe config), context budget check
 Depends    E11-F4-01, E11-F1-05
 
-### E11-F4-04 · The same injection and checks as Mistral Vibe hooks                      [review] [M]
+### E11-F4-04 · The same injection and checks as Mistral Vibe hooks                      [done] [M]
 Why        The product owner: "make also the Mistral Vibe hook". Vibe works the same as Claude Code in crissp; its hooks
            (stable since 3.0, .vibe/hooks.toml, which repair already writes for crissp guard) differ: a pre_tool hook
            can only allow, deny or rewrite, never add context, so the practices go in at other moments
@@ -261,7 +261,7 @@ Tests      test_practices (each event, once per kind, budget), test_repair (hook
            (owned entries, suppression deny), test_vibe (schema of the hooks file)
 Depends    E11-F4-03, E11-F2-01, E11-F3-01
 
-### E11-F4-05 · Claude Code checks each turn too: a Stop hook that sends a grown knot back [review] [S]
+### E11-F4-05 · Claude Code checks each turn too: a Stop hook that sends a grown knot back [done] [S]
 Why        The product owner: both agents behave the same. Vibe's post_agent hook (E11-F4-04) sends a new or grown knot
            back within the turn; Claude Code should too, so the agent fixes the shape before the product owner ever sees
            it, not only at the commit
@@ -282,7 +282,7 @@ Depends    E11-F4-03, E11-F2-01
 Why        The product owner sees at one glance which functions and components are too complex and need rewriting, how
            the debt moves, and which parts are clean
 
-### E11-F5-01 · The Complexity page on the dashboard                                     [review] [L]
+### E11-F5-01 · The Complexity page on the dashboard                                     [done] [L]
 Why        The product owner wants a SonarQube-like view of the candidates that are too complex and need rewriting
 What       /complexity in the top bar: a quality gate verdict (new code within the limits, legacy not grown); ratings
            per part (A–E by the share of code over the limits) for backend, frontend and each folder; the distribution
@@ -296,7 +296,7 @@ Done when  the page shows crissp's own 41 candidates with the same scores as the
 Tests      test_dashboard_page (complexity), test_collect (history), uxsuite rules on /complexity
 Depends    E11-F1-05, E11-F2-02
 
-### E11-F5-02 · stage Build offers the next rewrite                                      [review] [S]
+### E11-F5-02 · stage Build offers the next rewrite                                      [done] [S]
 Why        The debt only shrinks when it shows up where the work is chosen
 What       when the debt is above zero, stage (Build) and the Stages page name the trend and offer the next PBI of the
            rewrite epic; Plan offers the complexity tool when candidates have no PBI yet
@@ -308,7 +308,7 @@ Depends    E11-F5-01, E11-F6-01
 Why        The debt becomes an epic with features per area and PBIs per knot, each rewritten test-first, ordered by what
            users feel and what depends on it, so a rewrite never loses how the parts work together
 
-### E11-F6-01 · The crissp tool complexity proposes the rewrite as epic, features and PBIs [review] [L]
+### E11-F6-01 · The crissp tool complexity proposes the rewrite as epic, features and PBIs [done] [L]
 Why        380 knots need a plan, not 380 tickets: grouped by area, ordered by what users feel and what depends on them,
            each rewritten test-first, without losing how the parts work together
 What       a crissp MCP tool and command `complexity` (Claude and Vibe): reads the scores (lizard, lib/cognitive), the
@@ -325,7 +325,7 @@ Done when  on a seeded project with known knots it proposes the expected areas, 
 Tests      test_complexity_tool (seeded project, grouping, order, idempotent re-run), test_crissp_tool
 Depends    E11-F1-05, E11-F7-03
 
-### E11-F6-02 · Deadlines that only move forward                                         [review] [S]
+### E11-F6-02 · Deadlines that only move forward                                         [done] [S]
 Why        Without a horizon the debt plateaus; a staircase (no function above 50, then 30, then 15) makes it finish
 What       suites.json complexity.steps: a ceiling with a date per step, only ever lowered or brought forward; the
            quality step is red past a date with functions still above its ceiling; the Complexity page and stage show
@@ -338,7 +338,7 @@ Depends    E11-F6-01
 Why        Nobody has to read the code to see the whole: the parts, their layers, which screen calls which endpoint,
            which tests prove what, drawn automatically and always current
 
-### E11-F7-01 · The backend map from the code                                            [review] [M]
+### E11-F7-01 · The backend map from the code                                            [done] [M]
 Why        Before splitting a function you need to see what depends on it
 What       lib/architecture.py (standard library ast): the Python packages and modules, their imports, the HTTP
            endpoints (FastAPI, Flask, Django route declarations: method, path, handler), the layer of each module by
@@ -349,7 +349,7 @@ Done when  on a seeded backend the map lists the expected modules, edges, endpoi
 Tests      test_architecture_backend
 Depends    —
 
-### E11-F7-02 · The frontend map and its calls to the backend                            [review] [L]
+### E11-F7-02 · The frontend map and its calls to the backend                            [done] [L]
 Why        How the screens and the endpoints work together is what nobody can see without reading both
 What       the TypeScript/React modules and their imports, the components each renders, the routes (screens), the API
            calls (fetch, axios, a generated client) with method and path; each call matched to its backend endpoint,
@@ -361,7 +361,7 @@ Done when  on a seeded app every screen → component → API call → endpoint 
 Tests      test_architecture_frontend, test_architecture_links
 Depends    E11-F7-01
 
-### E11-F7-03 · The tests on the map                                                     [review] [M]
+### E11-F7-03 · The tests on the map                                                     [done] [M]
 Why        A part is only safe to rewrite when you can see which tests prove it
 What       each module, endpoint and component gets the tests that reach it, from the coverage per test (pytest
            contexts, the frontend's coverage) where present, else from the tests' imports and the endpoints and screens
@@ -370,7 +370,7 @@ Done when  on a seeded app each part lists its tests; an untested endpoint is ma
 Tests      test_architecture_tests
 Depends    E11-F7-01, E11-F7-02
 
-### E11-F7-04 · The Architecture page                                                    [review] [L]
+### E11-F7-04 · The Architecture page                                                    [done] [L]
 Why        The product owner sees how things work together, drawn from code and tests, always current
 What       /architecture in the top bar: the layers left to right (screens → components → API client → endpoints →
            services → domain → data); zoom from parts to modules to functions; a click shows a part's callers, callees,
@@ -387,7 +387,7 @@ Depends    E11-F7-01, E11-F7-02, E11-F7-03
 Why        crissp cannot ask of a project what its own code fails: its 41 functions above 15 are rewritten test-first,
            biggest first
 
-### E11-F8-01 · The uxsuite's script below the limits                                    [review] [L]
+### E11-F8-01 · The uxsuite's script below the limits                                    [done] [L]
 Why        ux.js::(anonymous) 62, ux.js::reviewTab 45, measure.js::window.crisspMeasure 41 are crissp's worst
 What       test-first: pin the page's behaviour, then split into modules per tab and per measurement, tables instead of
            branches; the score in each commit
@@ -395,7 +395,7 @@ Done when  no function in crissp/uxsuite above 15; the path is in clean-paths.js
 Tests      the uxsuite's tests, unchanged and green; the quality step
 Depends    E11-F2-01
 
-### E11-F8-02 · The testsuite's Python below the limits                                  [review] [L]
+### E11-F8-02 · The testsuite's Python below the limits                                  [done] [L]
 Why        activity.py::session 48, workers.py::step_state 47, gate.py::check 44, collect.py::main 43,
            vibesessions.py::read 34, check.py::changed 32 and the rest of the 41
 What       one commit per function, biggest first, test-first, split by responsibility (reading, deciding, writing
@@ -405,7 +405,7 @@ Done when  no function in crissp/testsuite/lib above 15; tools still at 100% lin
 Tests      tools step, gate, quality step
 Depends    E11-F2-01
 
-### E11-F8-03 · The dashboard's script below the limits                                  [review] [M]
+### E11-F8-03 · The dashboard's script below the limits                                  [done] [M]
 Why        app.js::overview 32, app.js::render 17, activity.js::session 17 and others
 What       test-first, one renderer per section through a table, small handlers
 Done when  no function in crissp/testsuite/dashboard above 15; the path is in clean-paths.json
@@ -433,7 +433,7 @@ Why        An agent refactoring a complex, barely tested frontend works blind: i
            what the statements share, a codemod that moves code with its imports, and the proof of one step. TypeScript
            and React first (the products' frontends), Python after.
 
-### E11-F10-01 · The refactor tools' seam: one registry, a module per tool, the pinned TypeScript compiler [review] [S]
+### E11-F10-01 · The refactor tools' seam: one registry, a module per tool, the pinned TypeScript compiler [done] [S]
 Why        Seven tools built side by side must not edit the same files. One registry and one way to reach the TypeScript
            compiler let each tool be its own module, built and tested apart.
 What       lib/refactor_tools.py lists the tools by name and loads lib/refactor_<name>.py when it is there (each module:
@@ -453,7 +453,7 @@ Tests      test_refactor_tools.py (registry, the server offering it, a stand-in 
 Standards  QA-FLOW-002, QA-SIM-001, AI-SDLC-001
 Depends    —
 
-### E11-F10-02 · score: one function's or component's numbers now and at HEAD, in a second [review] [S]
+### E11-F10-02 · score: one function's or component's numbers now and at HEAD, in a second [done] [S]
 Why        An agent hears a function is too complex only at commit, then guesses. A score it can ask for after every
            edit makes the refactor a tight loop.
 What       score(file, function?) answers for one function or component (or every one in the file, worst first):
@@ -468,7 +468,7 @@ Tests      test_refactor_score.py with a stand-in ESLint report; frontend-lint/r
 Standards  QA-SIM-001, FE-CMP-001
 Depends    E11-F10-01
 
-### E11-F10-03 · covered: the tests that run this code, or none                          [review] [S]
+### E11-F10-03 · covered: the tests that run this code, or none                          [done] [S]
 Why        Touched means simpler, pinned by a test first. An agent cannot see which tests reach a component, so it
            refactors code no test holds.
 What       covered(file, function?) answers which tests reach it: the test files that import it, directly or through
@@ -846,7 +846,7 @@ History    2026-12-14 amended. Title was: The hook and the checks run without gi
            escape the lint, because during `git commit <paths>` the commit's view is only in GIT_INDEX_FILE. The product
            owner approved the redesign that was built (7e4dcb0).. Yes: akimosoft (terminal)
 
-### E11-F11-02 · Red first, proven, with no false pass (AI-SDLC-014; the rest of E11-F10-13) [review] [M]
+### E11-F11-02 · Red first, proven, with no false pass (AI-SDLC-014; the rest of E11-F10-13) [done] [M]
 Why        E11-F10-13's red_first counts a new test as red first when it fails at the base. If the runner's Python or
            node lacks the project's dependencies, every new test fails at the base on import and passes the check. A
            check that passes wrongly is worse than none.
@@ -1305,7 +1305,7 @@ History    2026-12-14 amended. What was: Design. lib/workflow.py (pure): Stage (
            the roles are named only in commit messages and in the coordinator's memory, and AC-9 only kept the board
            reading a PBI as before.. Yes: akimosoft (terminal)
 
-### E11-F12-02 · A new PBI is made for the workflow (item creation)                      [review] [S]
+### E11-F12-02 · A new PBI is made for the workflow (item creation)                      [done] [S]
 Why        A PBI written loosely ("works well", one line of criteria, no coder named) cannot be tested from its criteria
            or handed to the right coder. The orchestrator's PBI is the Architect's and the Tester's whole input.
 What       Design. crissp/tool/pbi_format.py (pure, standard library only) is the one PBI format: BODY (Why, What,

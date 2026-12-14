@@ -68,7 +68,7 @@ Why        The product owner reads the backlog, the findings and the decisions o
            one long scroll, capped at 1320 pixels, so the board's five columns are narrow and the findings are found
            only by scrolling past everything above the board.
 
-### E3-F4-01 · The Backlog tab uses the whole width and has tabs: board, findings, decisions, moves [review] [M]
+### E3-F4-01 · The Backlog tab uses the whole width and has tabs: board, findings, decisions, moves [done] [M]
 Why        The board is narrow and everything about the backlog is in one scroll: the product owner cannot see the
            board, the findings or the decisions at a glance (2026-12-14).
 What       Design. The Backlog tab's page (crissp/testsuite/dashboard/tests-board.js and tests-board-notes.js,
