@@ -238,22 +238,40 @@ def recorded(lines: list[str]) -> str:
     return " ".join(" ".join(kept).split())
 
 
+def late_kept(root: Path, kept: dict) -> None:
+    """The late proposal, and the epic file's bytes just after it was written."""
+    propose_late(root)
+    kept["epic"] = (root / EPIC).read_bytes()
+
+
+def refused_to_ask_again(root: Path, code: int, out: io.StringIO, kept: dict) -> None:
+    """Nothing written by approve: it says the backlog changed since the question, and the late proposal still waits."""
+    assert code == 1 and "ask again" in out.getvalue(), out.getvalue()
+    assert (root / EPIC).read_bytes() == kept["epic"]
+    text = (root / EPIC).read_text()
+    start = text.index("### E2-F1-01 · ")
+    assert LATE in [a.fields for a in ba.parse(text[start : text.index("\n### ", start)])]
+
+
 def test_a_proposal_written_while_the_question_is_open_is_never_applied(tmp_path):
     """covers: E11-F11-07/AC-2"""
     root = project(tmp_path)
-    seen = []
-    late = approval_route.Yes(ask=lambda q: seen.append(q) or propose_late(root) or True, now=lambda: NOW)
-    approve_amendment.approve(root, ["E2-F1-01"], late, out=io.StringIO())
+    seen, kept, out = [], {}, io.StringIO()
+    late = approval_route.Yes(ask=lambda q: seen.append(q) or late_kept(root, kept) or True, now=lambda: NOW)
+    code = approve_amendment.approve(root, ["E2-F1-01"], late, out=out)
     assert LATE["title"] not in seen[0]  # the product owner never saw it
     assert not unseen_applied(root), "a proposal the product owner never saw was applied with their yes"
+    refused_to_ask_again(root, code, out, kept)
 
 
 def test_a_proposal_written_before_the_signed_answer_is_never_applied(tmp_path, monkeypatch):
     """covers: E11-F11-07/AC-2"""
     root = project(tmp_path, trust=True)
-    signing(monkeypatch, meanwhile=lambda: propose_late(root))
-    approve_amendment.approve(root, ["E2-F1-01"], terminal(False), out=io.StringIO())
+    kept, out = {}, io.StringIO()
+    signing(monkeypatch, meanwhile=lambda: late_kept(root, kept))
+    code = approve_amendment.approve(root, ["E2-F1-01"], terminal(False), out=out)
     assert not unseen_applied(root), "a proposal the signature never covered was applied with the signed yes"
+    refused_to_ask_again(root, code, out, kept)
 
 
 def test_a_proposal_written_after_the_waiting_ones_are_read_is_never_applied(tmp_path, monkeypatch):
