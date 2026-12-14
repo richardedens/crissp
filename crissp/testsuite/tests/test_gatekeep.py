@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
 import approvals_file
 import approve_amendment
+import approve_routes
 import approve_tests
 import gatekeep
 import limits
@@ -570,20 +571,50 @@ def test_a_deadline_may_come_down_or_forward_but_never_go_up_or_later(tmp_path):
 GATEKEEP = Path(gatekeep.__file__)
 
 
+def _route_reference(node: ast.AST, modules: set[str], names: set[str]) -> str | None:
+    """What in this one node holds a route: a route's module by name, attribute or import, a dict keyed by a route's
+    name, or an assignment to ROUTES; None when nothing."""
+    if isinstance(node, ast.Name) and node.id in modules | {"ROUTES"}:
+        return node.id
+    if isinstance(node, ast.Attribute) and node.attr in modules:
+        return node.attr
+    if isinstance(node, ast.Import | ast.ImportFrom):
+        found = {alias.name for alias in node.names} | {getattr(node, "module", None)}
+        return ", ".join(sorted(found & modules)) or None
+    if isinstance(node, ast.Dict):
+        keys = {key.value for key in node.keys if isinstance(key, ast.Constant)}
+        return ", ".join(sorted(keys & names)) or None
+    return None
+
+
+def route_references(source: str, routes: dict) -> list[str]:
+    """Every place in this source that holds a route of crissp approve (routes: approve_routes.ROUTES)."""
+    modules = {module.__name__ for module in routes.values()}
+    found = (_route_reference(node, modules, set(routes)) for node in ast.walk(ast.parse(source)))
+    return [what for what in found if what]
+
+
+def test_route_references_see_a_table_under_any_name():
+    """covers: E11-F12-06/AC-3: the reviewer's table, a route's module by name, attribute or import, ROUTES"""
+    routes = {"test": approve_tests, "amendment": approve_amendment}
+    table = 'TABLE = {"test": approve_routes.approve_tests, "amendment": approve_routes.approve_amendment}'
+    assert route_references(table, routes) == ["amendment, test", "approve_tests", "approve_amendment"]
+    assert route_references("import approve_tests\nfrom x import approve_amendment as a", routes) == [
+        "approve_tests",
+        "approve_amendment",
+    ]
+    assert route_references("from approve_amendment import main\nROUTES = 1\napprove_tests.main([])", routes) == [
+        "approve_amendment",
+        "ROUTES",
+        "approve_tests",
+    ]
+    assert route_references('import os\nx = {"design": 1, 2: 3}\nos.path\nfrom . import y', routes) == []
+
+
 def test_gatekeep_keeps_no_route_table_and_no_routes_import():
-    """covers: E11-F12-06/AC-3: the routes are lib/approve_routes.py's, read from gatekeep.py's source"""
-    tree = ast.parse(GATEKEEP.read_text())
-    imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
-    imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assigned = {
-        target.id
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Assign | ast.AnnAssign)
-        for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
-        if isinstance(target, ast.Name)
-    }
-    assert not imported & {"approve_tests", "approve_amendment"}
-    assert "ROUTES" not in assigned
+    """covers: E11-F12-06/AC-3: no route in gatekeep.py's source under any name; the routes from approve_routes, so
+    a new one (design) is held without a change to this test"""
+    assert route_references(GATEKEEP.read_text(), approve_routes.ROUTES) == []
 
 
 def test_gatekeep_ends_below_its_file_limit_by_qualitys_own_count():
