@@ -9,21 +9,31 @@ product owner accepts. Standard library only.
 """
 
 import datetime
+import importlib.util
 import os
 import re
 import textwrap
 from pathlib import Path
 
-ITEM = re.compile(
-    r"^### (E\d+(?:-F\d+)?-\d+) · (.+?)\s+\[(todo|doing|review|done|parked)\](?:\s+\[(\w+)\])?", re.MULTILINE
-)
+# E11-F12-02: the one PBI format, beside this file, loaded by its path (the tool runs as a script, with -I)
+_FORMAT = importlib.util.spec_from_file_location("crissp_pbi_format", Path(__file__).with_name("pbi_format.py"))
+pbi_format = importlib.util.module_from_spec(_FORMAT)
+_FORMAT.loader.exec_module(pbi_format)
+ITEM = pbi_format.HEADING
 FEATURE = re.compile(r"^## (E\d+-F\d+) · (.+?)\s+\[(todo|doing|review|done|parked)\]", re.MULTILINE)
 EPIC = re.compile(r"^# (E\d+) · (.+)$", re.MULTILINE)
 HEADING = re.compile(r"^#{1,3} ", re.MULTILINE)
 ROW = re.compile(r"^\|\s*(~~)?([FD]-\d+)(?:~~)?\s*\|(.*)\|\s*$", re.MULTILINE)
 STATUSES = ("todo", "doing", "review", "done", "parked")
-SIZES = ("S", "M", "L")
+SIZES = pbi_format.SIZES
 MAIN = " For the main session only: agents never edit the backlog."
+
+
+def _text(description: str, enum: tuple = ()) -> dict:
+    """A string argument of a tool, with what it is and, when given, the values it takes."""
+    return {"type": "string", "description": description} | ({"enum": list(enum)} if enum else {})
+
+
 # the backlog's tools as the crissp tool offers them (server.py's TOOLS): what each answers or writes, what it needs
 TOOLS = [
     {
@@ -34,17 +44,9 @@ TOOLS = [
             "type": "object",
             "additionalProperties": False,
             "properties": {
-                "id": {"type": "string", "description": "F-<n>, D-<n>, E<n>, E<n>-F<m> or E<n>-F<m>-<nn>"},
-                "status": {
-                    "type": "string",
-                    "enum": list(STATUSES),
-                    "description": "the features and PBIs with this status",
-                },
-                "open": {
-                    "type": "string",
-                    "enum": ["findings", "decisions"],
-                    "description": "the open findings or decisions",
-                },
+                "id": _text("F-<n>, D-<n>, E<n>, E<n>-F<m> or E<n>-F<m>-<nn>"),
+                "status": _text("the features and PBIs with this status", STATUSES),
+                "open": _text("the open findings or decisions", ("findings", "decisions")),
             },
         },
     },
@@ -57,12 +59,9 @@ TOOLS = [
             "additionalProperties": False,
             "required": ["seen", "observation", "goes_to"],
             "properties": {
-                "seen": {"type": "string", "description": "where it was seen, with the date: `deploy.sh (2026-10-23)`"},
-                "observation": {"type": "string", "description": "what was seen, in plain words"},
-                "goes_to": {
-                    "type": "string",
-                    "description": "where it goes: an item (E5-01), a decision, a project, the product owner",
-                },
+                "seen": _text("where it was seen, with the date: `deploy.sh (2026-10-23)`"),
+                "observation": _text("what was seen, in plain words"),
+                "goes_to": _text("where it goes: an item (E5-01), a decision, a project, the product owner"),
             },
         },
     },
@@ -75,14 +74,11 @@ TOOLS = [
             "additionalProperties": False,
             "properties": {
                 "question": {"type": "string"},
-                "options": {"type": "string", "description": "a) … · b) …"},
-                "recommendation": {"type": "string", "description": "the option Claude recommends, and why"},
-                "id": {"type": "string", "description": "D-<n>: the open decision the product owner took"},
-                "decision": {
-                    "type": "string",
-                    "description": "what the product owner decided, in their words where possible",
-                },
-                "date": {"type": "string", "description": "YYYY-MM-DD; today when left out"},
+                "options": _text("a) … · b) …"),
+                "recommendation": _text("the option Claude recommends, and why"),
+                "id": _text("D-<n>: the open decision the product owner took"),
+                "decision": _text("what the product owner decided, in their words where possible"),
+                "date": _text("YYYY-MM-DD; today when left out"),
             },
         },
     },
@@ -96,10 +92,7 @@ TOOLS = [
             "required": ["title", "why"],
             "properties": {
                 "title": {"type": "string"},
-                "why": {
-                    "type": "string",
-                    "description": "why the epic exists, in the product owner's words where possible",
-                },
+                "why": _text("why the epic exists, in the product owner's words where possible"),
             },
         },
     },
@@ -112,43 +105,38 @@ TOOLS = [
             "additionalProperties": False,
             "required": ["epic", "title", "why"],
             "properties": {
-                "epic": {"type": "string", "description": "E<n>, an open epic"},
+                "epic": _text("E<n>, an open epic"),
                 "title": {"type": "string"},
-                "why": {"type": "string", "description": "what this feature gives the user"},
+                "why": _text("what this feature gives the user"),
             },
         },
     },
     {
         "name": "item",
-        "description": "Write a new PBI (backlog item) into a feature (feature, title, size, why, what, done_when, tests, "
-        "standards, depends) under the feature's next number (E8-F1-01) with status todo, or move a PBI or a feature to "
-        "another status (id, status). Never to done: only the product owner accepts." + MAIN,
+        "description": "Write a new PBI (backlog item) into a feature (feature, title, size, why, what, design, done_when, "
+        "tests, standards, depends, coder) under the feature's next number (E8-F1-01) with status todo, or move a PBI "
+        "or a feature to another status (id, status). Never to done: only the product owner accepts." + MAIN,
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "properties": {
-                "feature": {"type": "string", "description": "E<n>-F<m>, a feature of an open epic"},
+                "feature": _text("E<n>-F<m>, a feature of an open epic"),
                 "title": {"type": "string"},
-                "size": {
-                    "type": "string",
-                    "enum": list(SIZES),
-                    "description": "S ≤ half a day · M 1–2 days · L 3–5 days",
-                },
+                "size": _text("S ≤ half a day · M 1–2 days · L 3–5 days", SIZES),
                 "why": {"type": "string"},
                 "what": {"type": "string"},
-                "done_when": {"type": "string", "description": "acceptance criteria, observable and testable"},
-                "tests": {"type": "string", "description": "which tests prove it"},
-                "standards": {
-                    "type": "string",
-                    "description": "the rules of the engineering standard that apply (E12-F1-02): IDs (MT-DB-002), "
-                    "families (API-SEC-*), chapters (07); — when none. The agent gets exactly these when it picks the "
-                    "PBI up",
-                },
-                "depends": {"type": "string", "description": "other items or decisions; — when none"},
-                "id": {
-                    "type": "string",
-                    "description": "E<n>-F<m>-<nn> (a PBI) or E<n>-F<m> (a feature): what to move",
-                },
+                "design": _text("optional: the units, what each owns, its layer and its tests"),
+                "done_when": _text(
+                    f"the acceptance criteria, numbered ({pbi_format.EXAMPLE}), observable and testable"
+                ),
+                "tests": _text("which tests prove it"),
+                "standards": _text(
+                    "the rules of the engineering standard that apply (E12-F1-02): IDs (MT-DB-002), families "
+                    "(API-SEC-*), chapters (07); — when none. The agent gets exactly these when it picks the PBI up"
+                ),
+                "depends": _text("other items or decisions; — when none"),
+                "coder": _text("who builds it: backend, frontend or both (required for a new PBI)", pbi_format.CODERS),
+                "id": _text("E<n>-F<m>-<nn> (a PBI) or E<n>-F<m> (a feature): what to move"),
                 "status": {"type": "string", "enum": [s for s in STATUSES if s != "done"]},
             },
         },
@@ -395,10 +383,6 @@ def decision(root: Path, args: dict) -> str:
     return f"{new} written to {path.relative_to(root)}"
 
 
-def field(label: str, value: str) -> str:
-    return textwrap.fill(value, width=120, initial_indent=f"{label:<11}", subsequent_indent=" " * 11)
-
-
 def slug(title: str) -> str:
     words = re.sub(r"[^a-z0-9]+", " ", title.lower()).split()
     out = ""
@@ -441,7 +425,7 @@ def feature(root: Path, args: dict) -> str:
     title, why = cell(args, "title"), cell(args, "why")
     numbers = [int(ft["id"].rsplit("F", 1)[1]) for ft in features(root) if ft["id"].startswith(epic_id + "-F")]
     new = f"{epic_id}-F{max(numbers, default=0) + 1}"
-    block = "\n".join([f"{f'## {new} · {title}':<88} [todo]", field("Why", why)])
+    block = "\n".join([f"{f'## {new} · {title}':<88} [todo]", *pbi_format.field_lines("Why", why)])
     write(path, path.read_text().rstrip("\n") + "\n\n" + block + "\n")
     return f"{new} written to {path.relative_to(root)}"
 
@@ -462,37 +446,51 @@ def move(root: Path, wanted: str, status: str) -> str:
     return f"{wanted} [{found['status']}] → [{status}], in {found['file']}"
 
 
-def item(root: Path, args: dict) -> str:
-    if args.get("id"):
-        return move(root, args["id"].strip().upper(), args.get("status") or "")
+def _feature_id(args: dict) -> str:
     feature_id = str(args.get("feature") or "").strip().upper()
     if not re.fullmatch(r"E\d+-F\d+", feature_id):
         raise ValueError(
             "a PBI belongs to a feature: give feature (E<n>-F<m>; create one with feature), "
             "or an id and a status to move one"
         )
-    path = open_epic(root, feature_id.split("-")[0])
-    text = path.read_text()
+    return feature_id
+
+
+def _feature_end(text: str, feature_id: str, where: str) -> int:
+    """Where the feature ends in its epic file's text (where): where the next feature or epic starts, else the end."""
     heading = re.search(rf"^## {re.escape(feature_id)} · ", text, re.MULTILINE)
     if heading is None:
-        raise LookupError(f"{feature_id} is not a feature of {path.relative_to(root)}")
+        raise LookupError(f"{feature_id} is not a feature of {where}")
+    nxt = re.compile(r"^#{1,2} ", re.MULTILINE).search(text, heading.end())
+    return nxt.start() if nxt else len(text)
+
+
+def _fields(args: dict) -> dict:
+    """A new PBI's size and fields from the tool's arguments, refused (ValueError) as the format refuses them."""
     size = str(args.get("size") or "").strip().upper()
     if size not in SIZES:
         raise ValueError("size must be S, M or L (an XL item is split before it starts)")
-    title = cell(args, "title")
-    body = [
-        field("Why", cell(args, "why")),
-        field("What", cell(args, "what")),
-        field("Done when", cell(args, "done_when")),
-        field("Tests", cell(args, "tests")),
-        field("Standards", cell(args, "standards")),
-        field("Depends", " ".join(str(args.get("depends") or "—").split())),
-    ]
+    fields = {key: cell(args, key) for key in ("title", "why", "what", "done_when", "tests", "standards")}
+    fields |= {"size": size, "design": " ".join(str(args.get("design") or "").split()), "coder": args.get("coder")}
+    fields["depends"] = " ".join(str(args.get("depends") or "—").split())
+    pbi_format.checked(fields)
+    return fields
+
+
+def _placed(text: str, at: int, block: str) -> str:
+    """The epic file's text with the block at the end of its feature (at)."""
+    return text[:at].rstrip("\n") + "\n\n" + block + "\n" + ("\n" + text[at:] if at < len(text) else "")
+
+
+def item(root: Path, args: dict) -> str:
+    """A new PBI written at the end of its feature, or a PBI or a feature moved (id, status)."""
+    if args.get("id"):
+        return move(root, args["id"].strip().upper(), args.get("status") or "")
+    feature_id = _feature_id(args)
+    path = open_epic(root, feature_id.split("-")[0])
+    text = path.read_text()
+    at = _feature_end(text, feature_id, str(path.relative_to(root)))
+    fields = _fields(args)
     new = next_id(feature_id, [i["id"] for i in items(root) if i["id"].startswith(feature_id + "-")])
-    block = "\n".join([f"{f'### {new} · {title}':<88} [todo] [{size}]", *body])
-    nxt = re.compile(r"^#{1,2} ", re.MULTILINE).search(
-        text, heading.end()
-    )  # the feature ends where the next feature starts
-    at = nxt.start() if nxt else len(text)
-    write(path, text[:at].rstrip("\n") + "\n\n" + block + "\n" + ("\n" + text[at:] if nxt else ""))
+    write(path, _placed(text, at, pbi_format.block(new, fields["title"], fields["size"], fields)))
     return f"{new} written to {path.relative_to(root)}"

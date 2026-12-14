@@ -24,10 +24,12 @@ A proposal is a quote below the PBI, so no backlog reader takes it for the PBI's
     > Why        ten is enough
     > Done when  AC-1: the list shows the last ten orders.
 
-Standard library only; the engine's own backlog format (crissp/tool/backlog_files.py: 11 columns for a field's label).
+Standard library only; the one PBI format is the crissp tool's (crissp/tool/pbi_format.py, E11-F12-02): its labels,
+their layout and the heading are read from there, never copied.
 """
 
 import datetime
+import importlib.util
 import os
 import re
 import textwrap
@@ -35,18 +37,17 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-FIELDS = {"title": "Title", "what": "What", "done_when": "Done when", "tests": "Tests", "standards": "Standards"}
-FIELDS |= {"size": "Size"}
+# the one PBI format, the crissp tool's beside this engine (as collect.TOOL finds the tool)
+_FORMAT = importlib.util.spec_from_file_location(
+    "crissp_pbi_format_for_amend", Path(__file__).resolve().parents[2] / "tool" / "pbi_format.py"
+)
+pbi_format = importlib.util.module_from_spec(_FORMAT)
+_FORMAT.loader.exec_module(pbi_format)
+FIELDS = {key: row.label for key, row in pbi_format.AMENDABLE.items()}  # what amend may change: key -> its label
 KEYS = {label: key for key, label in FIELDS.items()} | {"Why": "why"}
 IN_HEADING = ("Title", "Size")  # the fields the PBI's heading holds; the others are its field lines
-BODY = ("Why", "What", "Done when", "Tests", "Standards", "Depends", "History")  # a PBI's field lines, in order
-SIZES = ("S", "M", "L")
-INDENT = 11  # the column a field's value starts in
-WIDTH = 120
 COMMAND = "crissp approve amendment"
-PBI = re.compile(r"^### (?P<id>E\d+(?:-F\d+)?-\d+) · .+?\s\[(?P<status>todo|doing|review|done|parked)\]", re.MULTILINE)
-HEAD = re.compile(r"^### (?P<id>\S+) · (?P<title>.+?)\s+\[(?P<status>\w+)\](?:\s+\[(?P<size>\w+)\])?\s*$")
-HEADING = re.compile(r"^#{1,3} ", re.MULTILINE)
+HEADING = re.compile(r"^#{1,3} ", re.MULTILINE)  # where a PBI's block ends
 AMENDMENT = re.compile(
     rf"^> Amendment proposed (?P<date>\S+), waiting for {COMMAND} (?P<id>\S+)[ \t]*$"
     r"(?P<body>(?:\n(?!> Amendment proposed )>.*)*)",
@@ -139,7 +140,7 @@ def _in_text(path: Path, text: str) -> list[Located]:
     done = path.parent.name == "done"
     return [
         Located(m["id"], "done" if done else m["status"], path, text, m.start(), _block_end(text, m.start()))
-        for m in PBI.finditer(text)
+        for m in pbi_format.HEADING.finditer(text)
     ]
 
 
@@ -165,7 +166,8 @@ def _normal(text: object) -> str:
 
 
 def _allowed(key: str, value: str) -> bool:
-    return key in FIELDS and bool(value) and (key != "size" or value in SIZES)
+    row = pbi_format.AMENDABLE.get(key)
+    return bool(row and value) and (not row.enum or value in row.enum)
 
 
 def _checked(proposal: Proposal) -> Proposal:
@@ -175,7 +177,7 @@ def _checked(proposal: Proposal) -> Proposal:
     if wrong:
         raise ValueError(
             f"{', '.join(wrong)}: not a field a PBI has, or an empty one (a PBI has {', '.join(FIELDS)}; size is S, M "
-            "or L)"
+            f"or L; coder is {', '.join(pbi_format.CODERS)})"
         )
     why = _normal(proposal.why)
     if not why or not fields:
@@ -184,7 +186,10 @@ def _checked(proposal: Proposal) -> Proposal:
 
 
 def _quoted(label: str, value: str) -> str:
-    return textwrap.fill(value, width=WIDTH, initial_indent=f"> {label:<{INDENT}}", subsequent_indent=">" + " " * 12)
+    indent = pbi_format.INDENT
+    return textwrap.fill(
+        value, width=pbi_format.WIDTH, initial_indent=f"> {label:<{indent}}", subsequent_indent=">" + " " * (indent + 1)
+    )
 
 
 def _quote(proposal: Proposal, date: str) -> str:
@@ -227,24 +232,10 @@ def parse(text: str) -> list[Amendment]:
     return [_amendment(found) for found in AMENDMENT.finditer(text)]
 
 
-def _span(lines: list[str], label: str) -> tuple[int, int] | None:
-    """Where the last field line of this label is, with the indented lines it wraps onto; None when the PBI lacks it."""
-    starts = [n for n, line in enumerate(lines) if line[:INDENT].rstrip() == label]
-    if not starts:
-        return None
-    end = next((n for n in range(starts[-1] + 1, len(lines)) if not lines[n].startswith(" " * INDENT)), len(lines))
-    return starts[-1], end
-
-
-def _value(lines: list[str], label: str) -> str:
-    span = _span(lines, label)
-    return _normal(" ".join(lines[span[0] : span[1]])[len(label) :]) if span else ""
-
-
 def _old(lines: list[str], key: str) -> str:
     if FIELDS[key] in IN_HEADING:
-        return HEAD.match(lines[0])[key] or ""
-    return _value(lines, FIELDS[key])
+        return pbi_format.HEADING.match(lines[0])[key] or ""
+    return pbi_format.value(lines, FIELDS[key])
 
 
 def changes(pbi_text: str, amendment: Amendment) -> list[Change]:
@@ -252,27 +243,8 @@ def changes(pbi_text: str, amendment: Amendment) -> list[Change]:
     return [Change(FIELDS[key], _old(lines, key), new) for key, new in amendment.fields.items()]
 
 
-def _field(label: str, value: str) -> list[str]:
-    wrapped = textwrap.fill(value, width=WIDTH, initial_indent=f"{label:<{INDENT}}", subsequent_indent=" " * INDENT)
-    return wrapped.split("\n")
-
-
-def _insert_at(lines: list[str], label: str) -> int:
-    """Below the last field line that comes before this label in a PBI (or is one of it), else below the heading."""
-    earlier = BODY[: BODY.index(label) + 1]
-    return max((span[1] for name in earlier if (span := _span(lines, name))), default=1)
-
-
-def _with_field(lines: list[str], label: str, value: str) -> list[str]:
-    span = _span(lines, label)
-    if span is None:
-        at = _insert_at(lines, label)
-        return lines[:at] + _field(label, value) + lines[at:]
-    return lines[: span[0]] + _field(label, value) + lines[span[1] :]
-
-
 def _heading(line: str, change: Change) -> str:
-    head = HEAD.match(line)
+    head = pbi_format.HEADING.match(line)
     parts = {"title": head["title"], "size": head["size"] or ""} | {change.label.lower(): change.new}
     size = f" [{parts['size']}]" if parts["size"] else ""
     return f"{f'### {head["id"]} · {parts["title"]}':<88} [{head['status']}]{size}"
@@ -281,7 +253,7 @@ def _heading(line: str, change: Change) -> str:
 def _put(lines: list[str], change: Change) -> list[str]:
     if change.label in IN_HEADING:
         return [_heading(lines[0], change), *lines[1:]]
-    return _with_field(lines, change.label, change.new)
+    return pbi_format.with_field(lines, change.label, change.new)
 
 
 def _history(found: list[Change], amendment: Amendment, said) -> str:
@@ -296,8 +268,7 @@ def applied(pbi_text: str, amendment: Amendment, said) -> str:
     lines = re.sub(r"\n{3,}", "\n\n", pbi_text.replace(amendment.text, "", 1).rstrip("\n")).split("\n")
     for change in found:
         lines = _put(lines, change)
-    at = _insert_at(lines, "History")
-    lines = lines[:at] + _field("History", _history(found, amendment, said)) + lines[at:]
+    lines = pbi_format.appended(lines, "History", _history(found, amendment, said))
     return "\n".join(lines) + tail
 
 
@@ -370,31 +341,31 @@ def handlers(item: Callable[[Path, dict], str]) -> dict[str, Callable[[Path, dic
     return {"amend": answer, "item": held_item}
 
 
-def _text(description: str) -> dict:
-    return {"type": "string", "description": description}
+def _schema(key: str) -> dict:
+    """One field amend may change, as its tool takes it: a string, what it is, and the values it may take."""
+    row = pbi_format.AMENDABLE[key]
+    return {"type": "string", "description": row.description} | ({"enum": list(row.enum)} if row.enum else {})
 
 
 TOOLS = [
     {
         "name": "amend",
-        "description": "Propose a change to a PBI (backlog item) the product owner approved: its title, what (the "
-        "design), done_when (the criteria), tests, standards or size, and why. It only proposes: the proposal is "
-        f"written below the PBI, the PBI stays as it is, and only the product owner applies it with {COMMAND} <id> "
-        "(their yes on crissp approve's route). Until then the PBI does not move to review. Never a done PBI.",
+        "description": "Propose a change to a PBI (backlog item) the product owner approved: its title, what (what is "
+        "built), design, done_when (the criteria), tests, standards, size or coder, and why. It only proposes: the "
+        f"proposal is written below the PBI, the PBI stays as it is, and only the product owner applies it with {COMMAND} "
+        "<id> (their yes on crissp approve's route). Until then the PBI does not move to review. Never a done PBI.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "required": ["id", "why"],
             "properties": {
-                "id": _text("E<n>-F<m>-<nn>: the PBI to amend"),
-                "why": _text("why the PBI changes (the design changed, a criterion was wrong)"),
-                "title": _text("the new title"),
-                "what": _text("the new What: the design"),
-                "done_when": _text("the new acceptance criteria, observable and testable"),
-                "tests": _text("the new tests that prove it"),
-                "standards": _text("the new rules of the engineering standard that apply; — when none"),
-                "size": {"type": "string", "enum": list(SIZES), "description": "the new size"},
-            },
+                "id": {"type": "string", "description": "E<n>-F<m>-<nn>: the PBI to amend"},
+                "why": {
+                    "type": "string",
+                    "description": "why the PBI changes (the design changed, a criterion was wrong)",
+                },
+            }
+            | {key: _schema(key) for key in pbi_format.AMENDABLE},
         },
     }
 ]
