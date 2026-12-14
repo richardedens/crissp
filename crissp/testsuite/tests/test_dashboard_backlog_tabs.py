@@ -230,14 +230,15 @@ def test_only_the_backlog_tab_drops_the_shared_cap_and_keeps_the_padding():
 
 def test_collect_gives_the_board_the_decided_decisions(collect):
     """covers: E3-F4-01/AC-4. The board's data holds the decided decisions (struck in DECISIONS.md) apart from the open
-    ones, each with its number, its decision and its date; the open ones stay as they were."""
+    ones, each with its number, its decision and its date (a row written without its date has an empty one); the
+    open ones stay as they were."""
     b = collect.ROOT / "crissp" / "backlog"
     test_collect._write(b / "E1-quality.md", "# E1 · Quality\n\n### E1-01 · The gate   [doing] [M]\nWhy        x\n")
     test_collect._write(
         b / "DECISIONS.md",
         "| # | Question | Options | Recommendation |\n|---|---|---|---|\n| D-04 | Which db? | a or b | **b** |\n\n"
         "| # | Decision | Date |\n|---|---|---|\n| ~~D-01~~ | A private repository. | 2026-10-23 |\n"
-        "| ~~D-02~~ | b) as recommended | 2026-12-10 |\n",
+        "| ~~D-02~~ | b) as recommended | 2026-12-10 |\n| ~~D-03~~ | x |\n",
     )
     board = collect._backlog()
     assert [d["id"] for d in board["decisions"]] == ["D-04"]
@@ -249,4 +250,5 @@ def test_collect_gives_the_board_the_decided_decisions(collect):
             "file": "crissp/backlog/DECISIONS.md",
         },
         {"id": "D-02", "decision": "b) as recommended", "date": "2026-12-10", "file": "crissp/backlog/DECISIONS.md"},
+        {"id": "D-03", "decision": "x", "date": "", "file": "crissp/backlog/DECISIONS.md"},
     ]
