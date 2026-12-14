@@ -210,9 +210,6 @@
     "crissp/testsuite/lib/check.py::changed": {
      "PLR0913": 1
     },
-    "crissp/testsuite/lib/check.py::since_green": {
-     "PLR0913": 1
-    },
     "crissp/testsuite/lib/check.py::verify": {
      "PLR0913": 1
     },

@@ -9,6 +9,10 @@
 Exit codes: 0 green · 1 red (or setup could not install) · 2 refused (no commit, uncommitted changes, no full run yet,
 not a git checkout) · 3 the changes touch shared ground: run crissp/check-all.sh · 4 another run holds the lock.
 
+crissp/check.sh says what the commit's rules refuse since the last green commit (lib/commit_rules.py, the table the
+commit hook runs); its run also runs every test the changes add, at HEAD and before them (lib/test_first.py red_first,
+E11-F11-02), and is red on one that was never red or could not be run. --plan runs no test.
+
 Commit first: both test what is committed (that is what gets deployed), and F-179 on a fresh checkout of the commit
 (lib/clean.py; on CI in place): what an agent left in the working tree counts for nothing. One run at a time: a lock in
 crissp/testsuite/results/.run.lock (the plan only reads, it takes none). Without git there are no commits to compare:
@@ -21,19 +25,22 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clean  # F-179: only a clean checkout of the commit is graded
-import gatekeep  # F-176: the gates are the product owner's
+import commit_rules  # E11-F11-02: the one table of the commit's rules, as the commit hook runs it
 import guards
 import impact
 import project
 import release
-import touch  # E11-F2-01: each changed function judged against crissp's limits
+import test_first  # E11-F11-02: red first, proven (the run only)
 import workers
 
 ENGINE = Path(__file__).resolve().parent
+touch = commit_rules.touch  # E11-F2-01: the judge of each changed function (its lizard is what tests stand in for)
 
 GENERATED = ":(exclude)crissp/testsuite/coverage-baseline.json"
 NOT_GIT = (
@@ -168,15 +175,25 @@ def graded(root: Path, run, args: list[str], out) -> tuple[int, str]:
 
 
 def say_loosened(root: Path, since: str, out) -> list[str]:
-    """What the project's rules refuse since the last green state, said: F-176, every gate loosened without the product
-    owner's approval (crissp's own checkout is held by its review instead); E11-F2-01, every changed function over
-    crissp's limits that did not get simpler (lib/touch.py; crissp's own checkout too)."""
-    changes = gatekeep.since(root, since)
-    loosened = [] if guards.is_engine(root) else gatekeep.check(root, changes)
-    loosened += touch.check(root, changes)
-    for line in loosened:
+    """What the project's rules refuse since the last green state, said (lib/commit_rules.py, the table the commit hook
+    runs): a gate loosened without the product owner's approval (F-176; crissp's own checkout is held by its review
+    instead), a changed function over crissp's limits that did not get simpler (E11-F2-01), changed code no test
+    reaches and a test changed with its code (AI-SDLC-014); the refusals, and the notes to review after them."""
+    verdict = commit_rules.since(root, since)
+    for line in verdict.refused:
         print(f"  ✗ {line}", file=out)
-    return loosened
+    for line in verdict.notes:
+        print(f"  · {line}", file=out)
+    return verdict.refused
+
+
+def say_red_first(root: Path, since: str, out) -> list[str]:
+    """E11-F11-02: each test the changes since the last green state add that is not green at HEAD and red before them
+    (lib/test_first.py red_first: it runs tests, so on the run only, never --plan), said."""
+    refused = test_first.red_first(root, since)
+    for line in refused:
+        print(f"  ✗ {line}", file=out)
+    return refused
 
 
 NOT_GREEN = (
@@ -260,43 +277,55 @@ def verify(root: Path, p: dict, *, run, out, loosened: list[str]) -> int:
     return certify(root, p, where, out)
 
 
-def since_green(root: Path, plan_only: bool, *, run, out, err) -> int:
+@dataclass(frozen=True)
+class Io:
+    """What crissp/check.sh runs its commands with (subprocess.run, or a stand-in) and where it says what it found."""
+
+    run: Callable
+    out: object
+    err: object
+
+    @classmethod
+    def of(cls, run: Callable, out=None, err=None) -> "Io":
+        return cls(run, out or sys.stdout, err or sys.stderr)
+
+
+def since_green(root: Path, plan_only: bool, io: Io) -> int:
     """crissp/check.sh with the lock held: the plan since the last green commit, said, and (unless --plan) run."""
     results = project.results(root)
-    stop = not_ready(root, results, err)
+    stop = not_ready(root, results, io.err)
     if stop:
         return stop
-    if not plan_only and run([script("setup.sh")], cwd=root).returncode != 0:
+    if not plan_only and io.run([script("setup.sh")], cwd=root).returncode != 0:
         return 1
     since = json.loads((results / "release.json").read_text())["commit"]
-    made = the_plan(root, since, err)
+    made = the_plan(root, since, io.err)
     if made is None:
         return 2
     conf, p = made
-    say_plan(p, since, out, spread(conf, p["suites"], root, dict(os.environ)))
-    loosened = say_loosened(root, since, out)
-    say_tripwire(root, out, keep=not plan_only)
+    say_plan(p, since, io.out, spread(conf, p["suites"], root, dict(os.environ)))
+    loosened = say_loosened(root, since, io.out)
+    say_tripwire(root, io.out, keep=not plan_only)
     if p["full"]:
         return 3
     if plan_only:
         return int(bool(loosened))
-    return verify(root, p, run=run, out=out, loosened=loosened)
+    return verify(root, p, run=io.run, out=io.out, loosened=loosened + say_red_first(root, since, io.out))
 
 
 def changed(root: Path, plan_only: bool, *, run=subprocess.run, out=None, err=None) -> int:
     """crissp/check.sh: only what the changes since the last green commit can affect; one run at a time."""
-    out = out or sys.stdout
-    err = err or sys.stderr
+    io = Io.of(run, out, err)
     if not is_checkout(root):
-        print(NOT_GIT, file=err)
+        print(NOT_GIT, file=io.err)
         return 2
     lock = Lock(project.results(root), "check.sh" + (" --plan" if plan_only else ""))
     busy = None if plan_only else lock.take()
     if busy:
-        print(busy, file=err)
+        print(busy, file=io.err)
         return 4
     try:
-        return since_green(root, plan_only, run=run, out=out, err=err)
+        return since_green(root, plan_only, io)
     finally:
         if not plan_only:
             lock.free()
