@@ -6,7 +6,7 @@ import process from "node:process";
 import { Readable, Writable } from "node:stream";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Refusal, kindOf, serve, typescript, unit, units } from "../ts.mjs";
+import { Refusal, kindOf, project, serve, typescript, unit, units } from "../ts.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ORDERS = path.join(HERE, "fixtures", "Orders.tsx");
@@ -75,4 +75,23 @@ test("units.mjs answers through stdin and stdout, as lib/refactor_node.py runs i
   });
   assert.equal(done.status, 0, done.stderr);
   assert.deepEqual(JSON.parse(done.stdout).units.map((u) => u.name), ["total", "useOrders", "add", "Row", "Field", "Orders", "load"]);
+});
+
+test("the project a file is in: its tsconfig, its files and their imports through its paths", () => {
+  const ts = typescript();
+  const shop = path.join(HERE, "fixtures", "shop");
+  const found = project(ts, path.join(shop, "src", "App.tsx"));
+  assert.equal(found.config, path.join(shop, "tsconfig.json"));
+  assert.deepEqual(found.files.map((f) => path.relative(shop, f)).sort(), ["src/App.tsx", "src/ui/Button.tsx", "src/ui/index.ts"]);
+  const app = found.program.getSourceFile(path.join(shop, "src", "App.tsx"));
+  const target = ts.resolveModuleName("@ui/Button", app.fileName, found.options, ts.sys).resolvedModule;
+  assert.equal(target.resolvedFileName, path.join(shop, "src", "ui", "Button.tsx"));
+});
+
+test("a file with no tsconfig above it is a project of its own", () => {
+  const ts = typescript();
+  const found = project(ts, ORDERS);
+  assert.equal(found.config, null);
+  assert.deepEqual(found.files, [ORDERS]);
+  assert.ok(found.program.getSourceFile(ORDERS));
 });

@@ -565,3 +565,26 @@ Done when  AC-1: each refactor tool answers for a .py file with the same shape a
 Tests      each test_refactor_<tool>.py gains its Python cases on fixture packages.
 Standards  QA-SIM-001, TEST-BEH-002
 Depends    E11-F10-02 to E11-F10-08
+
+### E11-F10-11 · explain: what is going on in this code, in plain English, and the options to make it better [todo] [M]
+Why        The developer wants a lot of help with the refactor: first to understand what a knot does and why it is hard,
+           in plain words, then to choose how to make it better. Numbers and a split proposal are the agent's material,
+           not the developer's answer.
+What       explain(file, name?) gathers what the other refactor tools know (score, covered, uses, split; whichever are
+           there) and answers a brief the agent tells the developer in plain English before it changes anything: what
+           the code does (what it renders, the state it keeps, the API it calls, who uses it); why it is hard to work on
+           (which numbers are over the limits and which branches, effects or shared state cause them); what is risky (no
+           test reaches it, many callers, props no caller passes); two or three ways to make it better, each with what
+           it changes, what it costs and what it risks; and the recommended first step. Without a name it explains the
+           file: its worst parts first. The tool's description and the practices tell the agent to explain first and let
+           the developer choose, then do the chosen step with the loop (pin, split, move, check_refactor).
+Done when  AC-1: explain answers what the code does, why it is hard, what is risky, the options with their trade-offs,
+           and one recommended first step, each grounded in the facts the tools gave (no claim without one). AC-2:
+           without a name it covers the file's worst parts first. AC-3: with only some refactor tools there, it says
+           what it could not tell. AC-4: the tool's description and the practices card say: explain in plain English and
+           let the developer choose before changing code.
+Tests      test_refactor_explain.py: fixture facts per kind (an untested tangled component with many callers, a pure
+           function over the limits, a hook with effects); every sentence traced to a fact; missing tools named; the
+           description and the card checked.
+Standards  QA-FLOW-002, QA-SIM-001, AI-SDLC-001, FE-CMP-003
+Depends    E11-F10-02 to E11-F10-07

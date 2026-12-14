@@ -8,6 +8,8 @@
 //   units(ts, file)       its functions, components and hooks: {name, kind, start, end, node}, lines from 1, in order
 //   unit(ts, file, name)  one of them by name; a Refusal naming the ones there are when it is not there
 //   serve(handle)         a script's main: the request in, handle(request) out; a Refusal is the answer's error
+//   project(ts, file)     the project the file is in: its tsconfig (the nearest above it, with its paths), its files,
+//                         options and a Program; without a tsconfig, the file alone
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -112,4 +114,17 @@ export async function serve(handle, stdin = process.stdin, stdout = process.stdo
     answer = { error: err.message };
   }
   stdout.write(JSON.stringify(answer));
+}
+
+const LOOSE = { allowJs: true, jsx: 4 }; // without a tsconfig: JavaScript too, JSX as react-jsx (ts.JsxEmit.ReactJSX)
+
+export function project(ts, file) {
+  const at = path.resolve(file);
+  const config = ts.findConfigFile(path.dirname(at), ts.sys.fileExists) ?? null;
+  if (!config) {
+    return { root: path.dirname(at), config, files: [at], options: LOOSE, program: ts.createProgram([at], LOOSE) };
+  }
+  const host = { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} };
+  const { fileNames, options } = ts.getParsedCommandLineOfConfigFile(config, {}, host);
+  return { root: path.dirname(config), config, files: fileNames, options, program: ts.createProgram(fileNames, options) };
 }
