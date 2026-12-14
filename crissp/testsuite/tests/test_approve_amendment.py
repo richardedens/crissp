@@ -254,3 +254,20 @@ def test_a_proposal_written_before_the_signed_answer_is_never_applied(tmp_path, 
     signing(monkeypatch, meanwhile=lambda: propose_late(root))
     approve_amendment.approve(root, ["E2-F1-01"], terminal(False), out=io.StringIO())
     assert not unseen_applied(root), "a proposal the signature never covered was applied with the signed yes"
+
+
+def test_a_proposal_written_after_the_waiting_ones_are_read_is_never_applied(tmp_path, monkeypatch):
+    """covers: E11-F11-07/AC-2 (the seam: after the proposals the question shows are read, before it is put)"""
+    root = project(tmp_path)
+    read = approve_amendment.ba.waiting
+
+    def then_late(*args, **kwargs):
+        waits = read(*args, **kwargs)
+        propose_late(root)
+        return waits
+
+    monkeypatch.setattr(approve_amendment.ba, "waiting", then_late)
+    seen = []
+    approve_amendment.approve(root, ["E2-F1-01"], terminal(True, seen), out=io.StringIO())
+    assert LATE["title"] not in seen[0]  # the product owner never saw it
+    assert not unseen_applied(root), "a proposal the product owner never saw was applied with their yes"

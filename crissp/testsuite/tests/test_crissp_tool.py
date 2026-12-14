@@ -1212,3 +1212,17 @@ def test_item_refuses_review_while_an_amendment_waits_and_names_the_command(tmp_
     yes = approval_route.Yes(ask=lambda q: True)
     assert approve_amendment.approve(root, ["E2-F1-01"], yes, out=io.StringIO()) == 0
     assert srv.item(root, {"id": "E2-F1-01", "status": "review"}).startswith("E2-F1-01 [doing] → [review]")
+
+
+def test_a_move_to_review_through_the_loaded_tools_item_is_held_too(tmp_path):
+    """covers: E11-F11-07/AC-5 (F-227: the UX suite's accept loads the tool as ux_backlog.tool does and calls its
+    item)"""
+    root = _shop(tmp_path)
+    assert "isError" not in _amend(root, id="E2-F1-01", done_when=PROPOSED, why="ten is enough")
+    loaded = __import__("importlib.util").util.spec_from_file_location("crissp_tool_for_the_uxsuite", SERVER)
+    crissp = __import__("importlib.util").util.module_from_spec(loaded)
+    loaded.loader.exec_module(crissp)
+    before = (root / "crissp/backlog/E2-shop.md").read_bytes()
+    with pytest.raises(ValueError, match="crissp approve amendment E2-F1-01"):
+        crissp.item(root, {"id": "E2-F1-01", "status": "review"})
+    assert (root / "crissp/backlog/E2-shop.md").read_bytes() == before
