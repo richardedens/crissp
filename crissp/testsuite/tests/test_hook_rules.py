@@ -56,7 +56,7 @@ def test_the_hook_refuses_changed_code_no_test_reaches_with_the_guards_refusals_
 def test_the_hook_runs_the_one_table_a_stand_in_rule_refuses(project, capfd, monkeypatch):
     """covers: E11-F11-02/AC-9"""
     commit_rules = importlib.import_module("commit_rules")
-    refuse = commit_rules.Rule(name="stand-in", check=lambda *a, **k: [STAND_IN], engine_too=True, kind="test")
+    refuse = commit_rules.Rule(name="stand-in", check=lambda *a, **k: [STAND_IN], engine_too=True, kind="refuse")
     monkeypatch.setattr(commit_rules, "STAGED", (refuse,))
     files(project, {"app/backend/shop/orders.py": ORDERS.replace("1", "2")})
     git(project, "add", "-A")

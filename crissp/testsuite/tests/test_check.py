@@ -71,7 +71,7 @@ def test_say_loosened_refuses_code_no_test_reaches_since_the_last_green_commit(t
 def test_say_loosened_runs_the_one_table_a_stand_in_rule_refuses(tmp_path, check, monkeypatch):
     """covers: E11-F11-02/AC-9"""
     commit_rules = importlib.import_module("commit_rules")
-    refuse = commit_rules.Rule(name="stand-in", check=lambda *a, **k: [STAND_IN], engine_too=True, kind="test")
+    refuse = commit_rules.Rule(name="stand-in", check=lambda *a, **k: [STAND_IN], engine_too=True, kind="refuse")
     monkeypatch.setattr(commit_rules, "STAGED", (refuse,))
     root = tmp_path / "project"
     since = shop(root)

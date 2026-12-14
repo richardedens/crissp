@@ -23,14 +23,15 @@ def no_real_lizard(monkeypatch):
     monkeypatch.setattr(touch, "run_lizard", planted(lambda files: {p: [] for p in files}))
 
 
-def rule(name: str, line: str, engine_too: bool = True, seen: list | None = None):
-    """A stand-in rule that refuses with one line, whatever it is handed (and writes down what it was handed)."""
+def rule(name: str, line: str, engine_too: bool = True, kind: str = "refuse"):
+    """A stand-in rule that says one line, whatever it is handed; what it was handed is in its check's seen."""
 
     def check(*args, **kwargs):
-        (seen if seen is not None else []).append(args)
+        check.seen.append(args)
         return [line]
 
-    return commit_rules.Rule(name=name, check=check, engine_too=engine_too, kind="test")
+    check.seen = []
+    return commit_rules.Rule(name=name, check=check, engine_too=engine_too, kind=kind)
 
 
 def engine(root: Path) -> None:
@@ -51,21 +52,33 @@ def test_the_staged_table_holds_gatekeep_touch_and_structural_and_only_gatekeep_
     assert any("gatekeep" in n for n in names) and any("touch" in n for n in names)
     assert any("structural" in n for n in names)
     assert {r.name: r.engine_too for r in commit_rules.STAGED} == {n: "gatekeep" not in n for n in names}
+    assert {r.kind for r in commit_rules.STAGED} == {"refuse"}
     verdict = commit_rules.Verdict(refused=["a"], notes=["b"])
     assert verdict.refused == ["a"] and verdict.notes == ["b"]
 
 
 def test_one_stand_in_rule_refuses_both_staged_and_since(tmp_path, monkeypatch):
     """covers: E11-F11-02/AC-9"""
-    root, seen = tmp_path / "project", []
+    root, stand_in = tmp_path / "project", rule("stand-in", STAND_IN)
     base = shop(root)
-    monkeypatch.setattr(commit_rules, "STAGED", (rule("stand-in", STAND_IN, seen=seen),))
+    monkeypatch.setattr(commit_rules, "STAGED", (stand_in,))
     files(root, {"app/backend/shop/orders.py": ORDERS.replace("1", "2")})
     git(root, "add", "-A")
     assert commit_rules.staged(root).refused == [STAND_IN]
     commit(root)
     assert commit_rules.since(root, base).refused == [STAND_IN]
-    assert len(seen) == 2
+    assert len(stand_in.check.seen) == 2
+
+
+def test_a_review_rule_is_a_note_in_since_and_never_refuses(tmp_path, monkeypatch):
+    """covers: E11-F11-02/AC-9 (Rule.kind, A-12: refuse stops the commit or check, review is a note check shows)"""
+    root = tmp_path / "project"
+    base = shop(root)
+    monkeypatch.setattr(commit_rules, "STAGED", (rule("review", STAND_IN, True, "review"),))
+    files(root, {"app/backend/shop/orders.py": ORDERS.replace("1", "2")})
+    commit(root)
+    verdict = commit_rules.since(root, base)
+    assert verdict.notes == [STAND_IN] and verdict.refused == []
 
 
 def test_in_crissps_own_checkout_only_the_rule_without_engine_too_is_skipped(tmp_path, monkeypatch):
@@ -74,7 +87,7 @@ def test_in_crissps_own_checkout_only_the_rule_without_engine_too_is_skipped(tmp
     shop(root)
     engine(root)
     base = commit(root)
-    held = (rule("gatekeep", GATE, engine_too=False), rule("stand-in", STAND_IN))
+    held = (rule("gatekeep", GATE, False), rule("stand-in", STAND_IN))
     monkeypatch.setattr(commit_rules, "STAGED", held)
     files(root, {"app/backend/shop/orders.py": ORDERS.replace("1", "2")})
     git(root, "add", "-A")
