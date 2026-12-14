@@ -7,7 +7,8 @@ modules each file imports and the code its tests reach, round about; and a tempo
     tree.tests()               its pytest, vitest and jest files
     tree.reached(starts)       every file the files in starts import, round about, themselves too: Python by its
                                dotted names (from a.b import c: a.b and a.b.c; a relative import from its folder), the
-                               frontend by crissp's resolver (lib/arch_frontend.py: relative, @/ and ~/ imports)
+                               frontend by crissp's resolver (lib/arch_frontend.py: relative, @/ and ~/ imports); a
+                               Python file loaded by a literal path (spec_from_file_location, runpy.run_path) too
     tree.package(rel)          the folder of the nearest package.json above a file ("" for none)
     worktree(root, commit)     a context: a temporary git worktree of the commit, removed afterwards, with nothing left
                                in the project (no hooks run)
@@ -85,20 +86,42 @@ def _from(rel: str, node: ast.ImportFrom) -> str:
     return ".".join([*folder, *([node.module] if node.module else [])])
 
 
+LOADERS = {"spec_from_file_location": 1, "run_path": 0}  # a call that loads a file by its path: the argument naming it
+
+
+def _dotted(path: str) -> str:
+    """The dotted name of a literal file path (lib/check.py: lib.check), as an import names it."""
+    return ".".join(p for p in path.removesuffix(".py").split("/") if p not in ("", ".", ".."))
+
+
+def _loaded(node: ast.Call) -> set[str]:
+    """E11-F11-02 AC-13: the files a call loads by a literal path (importlib.util.spec_from_file_location,
+    runpy.run_path), by their dotted names: reached as an import is, per file."""
+    name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+    at = LOADERS.get(name)
+    if at is None or len(node.args) <= at:
+        return set()
+    found = (n.value for n in ast.walk(node.args[at]) if isinstance(n, ast.Constant) and isinstance(n.value, str))
+    return {_dotted(path) for path in found if path.endswith(".py")}
+
+
+def _names(rel: str, node: ast.AST) -> set[str]:
+    """The dotted names one node of a Python file brings in: an import, a from-import, a load by a literal path."""
+    if isinstance(node, ast.Import):
+        return {alias.name for alias in node.names}
+    if isinstance(node, ast.ImportFrom):
+        module = _from(rel, node)
+        return {module, *(f"{module}.{alias.name}".strip(".") for alias in node.names)}
+    return _loaded(node) if isinstance(node, ast.Call) else set()
+
+
 def python_imports(rel: str, source: str) -> set[str]:
-    """The dotted names a Python file imports."""
+    """The dotted names a Python file imports, or loads by a literal path."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
         return set()
-    names = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names |= {alias.name for alias in node.names}
-        elif isinstance(node, ast.ImportFrom):
-            module = _from(rel, node)
-            names |= {module, *(f"{module}.{alias.name}".strip(".") for alias in node.names)}
-    return names
+    return set().union(*(_names(rel, node) for node in ast.walk(tree)))
 
 
 class Tree:
