@@ -1155,7 +1155,13 @@ What       Design. lib/workflow.py (pure): Stage (todo, architect, tester, coder
            joiner's three, checked_item calls backlog_tools.held, item = checked_item, complexity passes the server
            module to rewrite; server.py ends at 493. backlog_amend.handlers is deleted, held stays. ux_verdicts hands a
            PBI with a Stage over through workflow (accept -> approver, send back -> coder). Both SKILL.md copies list
-           workflow. The six stages (Discover to Release) stay the stage tool's.
+           workflow. The six stages (Discover to Release) stay the stage tool's. The board (dashboard,
+           crissp/testsuite/dashboard/tests- board.js, data from lib/collect.py) shows the team: lib/collect.py adds per
+           PBI its stage, coder and hand- offs (workflow.history) and, for a PBI without hand-offs, its commits by role
+           from lib/pbi_roles.py (pure: role_of(subject) reads the role a commit subject names in its parenthesis, test
+           agent, build agent, reviewer, the product owner, else the main session; commits(root, id) reads git log
+           --grep of the id, git's environment dropped). A card shows its stage and coder; its details list the
+           hand-offs, or the commits by role, above the block.
 Done when  AC-1: workflow answers a PBI's stage, every hand-off in order (from, to, by, why, commit) and the next
            stages. AC-2: a hand-off to a stage that does not follow is refused, names the stages that do, and leaves the
            file unchanged; reviewer -> architect, tester, coder or approver passes. AC-3: one hand-off writes exactly
@@ -1167,11 +1173,20 @@ Done when  AC-1: workflow answers a PBI's stage, every hand-off in order (from, 
            an unknown, parked or done PBI, an empty why or by, and a commit that does not exist are each refused with
            the reason. AC-8: workflow is offered to Mistral Vibe as it is to Claude. AC-9: the board, stage, brief and
            dashboard read a PBI with a Stage and History as before. AC-10: the UX verdict moves a PBI with a Stage
-           through workflow, and server.py does not grow past 493.
+           through workflow, and server.py does not grow past 493. AC-11: a board card shows the PBI's stage (the role
+           that has it now) and its coder; a PBI without a Stage shows the stage AC-5 reads. AC-12: a card's details
+           list the PBI's hand-offs in order, each with from and to, by, why and the commit's short sha, and its
+           amendments with their date and whose yes, above the block. AC-13: for a PBI without hand-offs, the details
+           list its commits in order, each with its short sha, subject and the role its subject names (test agent, build
+           agent, reviewer, the product owner), or the main session when it names none; a PBI with no commits says so.
+           Every text on the card is escaped.
 Tests      test_workflow.py (pure: stages, stage_of, history, handed_over); test_crissp_tool.py (the workflow tool, the
            lock, the joiner, crissp.item held); test_backlog_amend.py green; the ux_verdicts tests; test_vibe.py; the
            board, stage and brief tests on a fixture with Stage and History. Written by a test agent first, each seen
-           red.
+           red. For AC-11 to AC-13: test_pbi_roles.py (pure: role_of per subject form; commits on a real git
+           repository), test_collect.py (the stage, coder, hand-offs and commits in the board data), and the board's
+           JavaScript test of the card and its details (an escaped subject included). Written by a test agent first,
+           each seen red.
 Standards  AI-SDLC-005, AI-SDLC-014, TEST-ROLE-001, TEST-ROLE-002, GOV-ROLE-002
 Depends    D-16, E11-F11-07
 History    2026-12-14 amended. What was: Design: the stages are architect, tester, coder, reviewer and approver. todo
@@ -1192,58 +1207,39 @@ History    2026-12-14 amended. What was: Design: the stages are architect, teste
            Written first by a test agent, each seen red.. Why: The lead architect's reconciled design (D-16,
            2026-12-14): this PBI also owns the one chain of holds, which closes the bypass the UX suite's writers had
            (F-227), and the History frame every hand-off uses.. Yes: akimosoft (terminal)
-
-> Amendment proposed 2026-12-14, waiting for crissp approve amendment E11-F12-01
-> Why        The product owner wants to see on the board who did what on a story and where it stands now (2026-12-14):
->            today the roles are named only in commit messages and in the coordinator's memory, and AC-9 only kept the
->            board reading a PBI as before.
-> What       Design. lib/workflow.py (pure): Stage (todo, architect, tester, coder, reviewer, approver), STATUS per
->            stage, next_stages(stage); stage_of(block) with fallbacks (todo -> todo, doing -> architect, review ->
->            approver); history(block) -> list[Handoff(from, to, by, why, commit)], amend's entries skipped;
->            handed_over(block, Handoff, date) sets Stage, the heading's status and one History entry through
->            pbi_format. The History frame: one field line per entry, `<date> <verb>. <details>. Why: <why>. <Key>:
->            <value>`, read from the right by known keys (Yes, By, Commit, Round); a hand-off is `2026-12-14 handed
->            over. architect → tester. Why: … By: … Commit: <sha>`; amend's line stays as built. lib/workflow_tool.py:
->            the `workflow` tool (read, refusals, one atomic write; a hand-off to approver checks backlog_amend.held)
->            and held, the status lock: item id+status on a PBI with a Stage is refused, naming workflow.
->            lib/backlog_tools.py is the one joiner and hold chain, built like refactor_tools: NAMES (workflow_tool,
->            backlog_amend, later design and F12-03, -05), tools(), handlers(), held(root, args) running every module's
->            held in order. In server.py amend's three join lines become the joiner's three, checked_item calls
->            backlog_tools.held, item = checked_item, complexity passes the server module to rewrite; server.py ends at
->            493. backlog_amend.handlers is deleted, held stays. ux_verdicts hands a PBI with a Stage over through
->            workflow (accept -> approver, send back -> coder). Both SKILL.md copies list workflow. The six stages
->            (Discover to Release) stay the stage tool's. The board (dashboard, crissp/testsuite/dashboard/tests-
->            board.js, data from lib/collect.py) shows the team: lib/collect.py adds per PBI its stage, coder and hand-
->            offs (workflow.history) and, for a PBI without hand-offs, its commits by role from lib/pbi_roles.py (pure:
->            role_of(subject) reads the role a commit subject names in its parenthesis, test agent, build agent,
->            reviewer, the product owner, else the main session; commits(root, id) reads git log --grep of the id, git's
->            environment dropped). A card shows its stage and coder; its details list the hand-offs, or the commits by
->            role, above the block.
-> Done when  AC-1: workflow answers a PBI's stage, every hand-off in order (from, to, by, why, commit) and the next
->            stages. AC-2: a hand-off to a stage that does not follow is refused, names the stages that do, and leaves
->            the file unchanged; reviewer -> architect, tester, coder or approver passes. AC-3: one hand-off writes
->            exactly one History entry in the frame, sets Stage and sets the heading status (architect to reviewer is
->            doing, approver is review), all in one write. AC-4: no workflow call moves a PBI to done. AC-5: a PBI
->            without a Stage reads todo when it is todo, architect when it is doing, and approver when it is in review.
->            AC-6: item id+status on a PBI with a Stage is refused with 'use workflow', from the tool and from
->            crissp.item (the UX suite); without a Stage it moves as before; a hand-off to approver is refused while an
->            amendment waits. AC-7: an unknown, parked or done PBI, an empty why or by, and a commit that does not exist
->            are each refused with the reason. AC-8: workflow is offered to Mistral Vibe as it is to Claude. AC-9: the
->            board, stage, brief and dashboard read a PBI with a Stage and History as before. AC-10: the UX verdict
->            moves a PBI with a Stage through workflow, and server.py does not grow past 493. AC-11: a board card shows
->            the PBI's stage (the role that has it now) and its coder; a PBI without a Stage shows the stage AC-5 reads.
->            AC-12: a card's details list the PBI's hand-offs in order, each with from and to, by, why and the commit's
->            short sha, and its amendments with their date and whose yes, above the block. AC-13: for a PBI without
->            hand-offs, the details list its commits in order, each with its short sha, subject and the role its subject
->            names (test agent, build agent, reviewer, the product owner), or the main session when it names none; a PBI
->            with no commits says so. Every text on the card is escaped.
-> Tests      test_workflow.py (pure: stages, stage_of, history, handed_over); test_crissp_tool.py (the workflow tool,
->            the lock, the joiner, crissp.item held); test_backlog_amend.py green; the ux_verdicts tests; test_vibe.py;
->            the board, stage and brief tests on a fixture with Stage and History. Written by a test agent first, each
->            seen red. For AC-11 to AC-13: test_pbi_roles.py (pure: role_of per subject form; commits on a real git
->            repository), test_collect.py (the stage, coder, hand-offs and commits in the board data), and the board's
->            JavaScript test of the card and its details (an escaped subject included). Written by a test agent first,
->            each seen red.
+History    2026-12-14 amended. What was: Design. lib/workflow.py (pure): Stage (todo, architect, tester, coder,
+           reviewer, approver), STATUS per stage, next_stages(stage); stage_of(block) with fallbacks (todo -> todo,
+           doing -> architect, review -> approver); history(block) -> list[Handoff(from, to, by, why, commit)], amend's
+           entries skipped; handed_over(block, Handoff, date) sets Stage, the heading's status and one History entry
+           through pbi_format. The History frame: one field line per entry, `<date> <verb>. <details>. Why: <why>.
+           <Key>: <value>`, read from the right by known keys (Yes, By, Commit, Round); a hand-off is `2026-12-14 handed
+           over. architect → tester. Why: … By: … Commit: <sha>`; amend's line stays as built. lib/workflow_tool.py: the
+           `workflow` tool (read, refusals, one atomic write; a hand-off to approver checks backlog_amend.held) and
+           held, the status lock: item id+status on a PBI with a Stage is refused, naming workflow. lib/backlog_tools.py
+           is the one joiner and hold chain, built like refactor_tools: NAMES (workflow_tool, backlog_amend, later
+           design and F12-03, -05), tools(), handlers(), held(root, args) running every module's held in order. In
+           server.py amend's three join lines become the joiner's three, checked_item calls backlog_tools.held, item =
+           checked_item, complexity passes the server module to rewrite; server.py ends at 493. backlog_amend.handlers
+           is deleted, held stays. ux_verdicts hands a PBI with a Stage over through workflow (accept -> approver, send
+           back -> coder). Both SKILL.md copies list workflow. The six stages (Discover to Release) stay the stage
+           tool's.; Done when was: AC-1: workflow answers a PBI's stage, every hand-off in order (from, to, by, why,
+           commit) and the next stages. AC-2: a hand-off to a stage that does not follow is refused, names the stages
+           that do, and leaves the file unchanged; reviewer -> architect, tester, coder or approver passes. AC-3: one
+           hand-off writes exactly one History entry in the frame, sets Stage and sets the heading status (architect to
+           reviewer is doing, approver is review), all in one write. AC-4: no workflow call moves a PBI to done. AC-5: a
+           PBI without a Stage reads todo when it is todo, architect when it is doing, and approver when it is in
+           review. AC-6: item id+status on a PBI with a Stage is refused with 'use workflow', from the tool and from
+           crissp.item (the UX suite); without a Stage it moves as before; a hand-off to approver is refused while an
+           amendment waits. AC-7: an unknown, parked or done PBI, an empty why or by, and a commit that does not exist
+           are each refused with the reason. AC-8: workflow is offered to Mistral Vibe as it is to Claude. AC-9: the
+           board, stage, brief and dashboard read a PBI with a Stage and History as before. AC-10: the UX verdict moves
+           a PBI with a Stage through workflow, and server.py does not grow past 493.; Tests was: test_workflow.py
+           (pure: stages, stage_of, history, handed_over); test_crissp_tool.py (the workflow tool, the lock, the joiner,
+           crissp.item held); test_backlog_amend.py green; the ux_verdicts tests; test_vibe.py; the board, stage and
+           brief tests on a fixture with Stage and History. Written by a test agent first, each seen red.. Why: The
+           product owner wants to see on the board who did what on a story and where it stands now (2026-12-14): today
+           the roles are named only in commit messages and in the coordinator's memory, and AC-9 only kept the board
+           reading a PBI as before.. Yes: akimosoft (terminal)
 
 ### E11-F12-02 · A new PBI is made for the workflow (item creation)                      [review] [S]
 Why        A PBI written loosely ("works well", one line of criteria, no coder named) cannot be tested from its criteria
