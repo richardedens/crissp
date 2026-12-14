@@ -38,7 +38,10 @@ repository so you do not have to read files for them. Each answer is a few lines
 ## Readable code (`brief` names the limits; the commit hook refuses a function over them)
 
 - Design before code: the components and what each owns, the functions with their inputs and outputs, the layer each
-  sits in (route → service → domain → repository; component → hook → store → API client), the tests for each.
+  sits in (route → service → domain → repository; component → hook → store → API client), the tests for each:
+  written into the item first (AI-SDLC-016).
+- A red limit or lint is a design question: change the design, never the code's shape to get past it (AI-SDLC-017).
+  No hurry shortens the design, the tests or the checks; say what will not be done instead (AI-SDLC-018).
 - A function at most complexity 10, cognitive complexity 10, 50 lines, nesting 3, 4 parameters (more: one typed
   object); a file at most 400 lines; a React component one job, at most 150 lines.
 - Guard clauses, a table instead of an if/else chain, one component or handler per kind, names from the domain.

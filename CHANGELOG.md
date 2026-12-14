@@ -4,6 +4,12 @@ What changed in C.R.I.S.S.P., newest first. One entry per version (the version i
 
 ## 0.2.9 — not released yet
 
+- **No rushing, in the standard (D-12).** Three new rules for every agent, Claude and Mistral Vibe alike:
+  AI-SDLC-016 (the design is written into the backlog item before the code), AI-SDLC-017 (a failing limit or lint
+  is a design signal, never reshape code just to get past it) and AI-SDLC-018 (no deadline shortens the design, the
+  tests or the checks). AI-SDLC-014 now asks, per new test, whether it was seen to fail first. Why: an agent under
+  time pressure reshaped working code only to satisfy the parameter rule, and called it done. The rules go into the
+  framework, the template and the agent skill; the checks that enforce them follow (E11-F11).
 - **Refactoring tools for agents, TypeScript and React first (E11-F10).** An agent that refactors a complex,
   barely tested frontend no longer works blind. Seven new crissp tool calls answer it in seconds while it works:
   - `covered`: which tests reach a file or function (through imports, barrels and path aliases, the uxsuite's

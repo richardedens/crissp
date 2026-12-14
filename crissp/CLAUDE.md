@@ -153,6 +153,11 @@ the agent that wrote it included. E11 makes the tools hold this; until they do, 
 - **Design before code**: before the first line of a PBI, name its shape: the components and what each owns, the
   functions with their inputs and outputs, the layer each sits in (route → service → domain → repository; component →
   hook → store → API client), and the tests for each. If describing one function needs "and" twice, it is two.
+- **No rushing** (AI-SDLC-016, -017, -018): the design is written into the PBI before the code, and changed first
+  when the shape changes. A failing limit or lint is a design question, never a puzzle: no state moved to module level,
+  no catch-all argument bag, no split by line count, no statement moved where it does not belong. A deadline never
+  shortens the design, the tests or the checks: say what will not be done instead. The report says, per new test,
+  whether it was seen red first.
 - **The limits** (`crissp/standards/thresholds.toml`, read by `crissp/testsuite/lib/limits.py`; D-08: the stricter of
   the standard's and crissp's): complexity at most 10, cognitive complexity at most 10, at most 50 lines (aim for 40),
   nesting at most 3, at most 4 parameters (more: one typed object), a file at most 400 code lines, a React component
