@@ -699,7 +699,7 @@ Why        An agent under pressure cuts the design, skips the red test or reshap
            -017, -018 and -014 are held at the points every agent must pass: the git hook, crissp check and the crissp
            tools. An agent-specific hook is never the only guard. Every refusal names the rule and the next step.
 
-### E11-F11-01 · The hook and the checks run without git's environment (F-217)           [todo] [S]
+### E11-F11-01 · The hook and the checks run without git's environment (F-217)           [doing] [S]
 Why        A git hook sets GIT_DIR and GIT_INDEX_FILE. A test that runs git inside the hook writes into the real
            repository: twice on 2026-12-14 (every file recorded as deleted, then core.bare=true). Only one test helper
            strips them today.
