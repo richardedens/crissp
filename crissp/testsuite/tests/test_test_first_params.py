@@ -26,3 +26,22 @@ def test_a_value_a_parametrize_list_gains_is_judged_never_taken_as_there_before(
     said = test_first.red_first(root, base)
     where = "app/backend/tests/test_more.py::test_a[2]"
     assert said == [test_first_judge.Lines(base).said(where, test_first_judge.NEVER_RED)], said
+
+
+XFAIL = (
+    "import pytest\n\nfrom shop.extra import extra\n\n\n@pytest.mark.xfail(reason='not yet')\ndef test_extra():\n"
+    "    assert extra() == 2\n"
+)
+
+
+def test_an_xfail_at_head_is_never_a_pass(tmp_path):
+    """covers: E11-F11-02/AC-1, E11-F11-02/AC-2 (a new test marked xfail fails at HEAD as it is meant to and cannot
+    be collected at the base: it is named, never proven)"""
+    root = tmp_path / "project"
+    base = shop(root)
+    venv(root / "app/backend", tmp_path / "python.log")
+    files(root, {"app/backend/shop/extra.py": "def extra():\n    return 1\n", "app/backend/tests/test_extra.py": XFAIL})
+    commit(root)
+    said = test_first.red_first(root, base)
+    where = "app/backend/tests/test_extra.py::test_extra"
+    assert said == [test_first_judge.Lines(base).said(where, test_first_judge.NOT_RUN)], said
