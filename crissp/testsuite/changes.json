@@ -5043,6 +5043,109 @@
     "test_dashboard_backlog_tabs.py::test_only_the_backlog_tab_drops_the_shared_cap_and_keeps_the_padding",
     "test_dashboard_backlog_tabs.py::test_collect_gives_the_board_the_decided_decisions"
    ]
+  },
+  {
+   "id": "E11-F10-01",
+   "title": "The refactor tools' seam: one registry, a module per tool, the pinned TypeScript compiler",
+   "problem": "An agent refactoring a complex, barely tested TypeScript or React frontend worked blind: there was no place for tools that answer it while it works, and each would have needed its own TypeScript install.",
+   "fix": "lib/refactor_tools.py is the one registry: each tool is a module of its own (refactor_<tool>.py) that the crissp tool offers to Claude and Mistral Vibe alike; lib/refactor_node.py runs the TypeScript side (crissp/testsuite/frontend-lint/refactor/*.mjs) with the TypeScript compiler the frontend lint already pins, so a project installs nothing new.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/refactor_tools.py",
+     "symbol": "def tools("
+    },
+    {
+     "file": "crissp/testsuite/lib/refactor_node.py",
+     "symbol": "def kit("
+    }
+   ],
+   "tests": [
+    "test_refactor_tools.py::test_the_modules_that_are_there_are_loaded_in_the_registrys_order",
+    "test_refactor_node.py::test_the_script_gets_the_request_and_the_kit_and_its_answer_comes_back"
+   ]
+  },
+  {
+   "id": "E11-F10-02",
+   "title": "score: one function's or component's numbers now and at HEAD",
+   "problem": "An agent refactoring a complex, barely tested TypeScript or React frontend worked blind: it could not see, while splitting, whether a function got simpler.",
+   "fix": "The crissp tool score answers one function's or component's complexity, cognitive complexity, lines and parameters against crissp's limits (a project's stricter ones included), now and at HEAD, or every function in a file worst first.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/refactor_score.py",
+     "symbol": "def answer("
+    }
+   ],
+   "tests": [
+    "test_refactor_score.py::test_one_function_against_its_limits_now_and_at_head",
+    "test_refactor_score.py::test_every_function_in_a_file_worst_first",
+    "test_refactor_score.py::test_the_project_limits_hold"
+   ]
+  },
+  {
+   "id": "E11-F10-03",
+   "title": "covered: the tests that run this code, or none",
+   "problem": "An agent refactoring a complex, barely tested TypeScript or React frontend worked blind: it could not tell which tests reach the code it is about to change.",
+   "fix": "The crissp tool covered answers which tests reach a file or function: through imports, barrels and path aliases, the uxsuite's journeys and screen tests, and the coverage report's lines that ran; none means pin it first.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/refactor_covered.py",
+     "symbol": "def tests_for("
+    }
+   ],
+   "tests": [
+    "test_refactor_covered.py::test_the_tests_that_import_it_come_with_the_chain_between",
+    "test_refactor_covered.py::test_the_journeys_that_go_to_its_route",
+    "test_refactor_covered.py::test_none_reaching_it_says_pin_it_first"
+   ]
+  },
+  {
+   "id": "E11-F10-04",
+   "title": "uses: every caller, with the props or arguments it passes",
+   "problem": "An agent refactoring a complex, barely tested TypeScript or React frontend worked blind: it changed a component's props without knowing who passes what.",
+   "fix": "The crissp tool uses answers every caller of a component or function with the props or arguments it passes, the props no caller passes, and the unit's own imports, hooks and API calls. Known gap: a self-closing component's props and export-star barrels (F-222, E11-F10-18).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/refactor_uses.py",
+     "symbol": "def answer("
+    }
+   ],
+   "tests": [
+    "test_refactor_uses.py::test_the_answer_names_every_use_what_it_passes_and_the_units_own_facts",
+    "test_refactor_uses.py::test_a_plain_functions_arguments_by_parameter_and_the_parameter_no_call_passes"
+   ]
+  },
+  {
+   "id": "E11-F10-06",
+   "title": "split: where a component or function divides along what its statements share",
+   "problem": "An agent refactoring a complex, barely tested TypeScript or React frontend worked blind: it split by line count instead of by responsibility.",
+   "fix": "The crissp tool split proposes where a component or function divides (a hook, a sub-component, a helper, an API call), with each part's inputs, outputs and estimated score, or why it should stay one. Known gap: its measure differs from score's and part names can repeat (F-221, E11-F10-17).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/refactor_split.py",
+     "symbol": "def proposal("
+    }
+   ],
+   "tests": [
+    "test_refactor_split.py::test_the_answer_names_each_part_its_inputs_outputs_and_score_against_the_limits",
+    "test_refactor_split.py::test_a_tangle_is_said_to_stay_one_with_why"
+   ]
+  },
+  {
+   "id": "E11-F10-07",
+   "title": "move and extract: a file moved, or code taken into its own file, with every import rewritten",
+   "problem": "An agent refactoring a complex, barely tested TypeScript or React frontend worked blind: moving code by hand broke imports.",
+   "fix": "The crissp tools move and extract rewrite every import with TypeScript's own language service; a dry run first, and with write: true they write only when the result type-checks no worse than before, inside the project and never into crissp's files, all or nothing. Known gap: extract into a file that already declares a name it carries (F-220, E11-F10-16).",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lib/refactor_move.py",
+     "symbol": "def answer("
+    }
+   ],
+   "tests": [
+    "test_refactor_move.py::test_a_dry_run_answers_the_edits_and_writes_nothing",
+    "test_refactor_move.py::test_a_result_that_type_checks_worse_writes_nothing_and_says_what",
+    "test_refactor_move.py::test_a_write_that_fails_halfway_leaves_every_file_as_it_was"
+   ]
   }
  ],
  "gaps": [
