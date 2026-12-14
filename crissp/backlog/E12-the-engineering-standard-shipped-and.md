@@ -335,6 +335,29 @@ Tests      test_approve.py, test_gatekeep.py and test_tripwire_seen.py: off, tod
 Standards  GOV-ROLE-001, GOV-ROLE-002, TEST-ROLE-003, SEC-INT-001, SEC-INT-003, AI-SDLC-011, FE-SEC-003, FE-SEC-006
 Depends    D-11, E12-F2-07, E12-F2-06, E12-F9-09
 
+### E12-F2-10 · The agents' guard holds every route of crissp approve, now and the next one (F-232) [todo] [S]
+Why        The guard refuses an agent's own run of the approval tools by name, and its list misses approve_amendment
+           (E11-F11-07) and approve_routes (E11-F12-06). Through approve_routes, the test approval is reachable again
+           without a word the guard knows. The product owner's yes is still asked for underneath, but one layer of the
+           defence is open, and a name list will miss the next route too. It must land before the next release.
+What       Design: guards.APPROVE stays one pattern on its one line (guards.py is held at its size and does not grow).
+           It matches every approval module by the shape of its name (approve_<route>, approve_routes, approval_route),
+           plus gatekeep and asked.py. A test reads approve_routes.ROUTES and requires that every route's module name,
+           and approve_routes itself, is matched by APPROVE. A new route without the guard is therefore red.
+           guards.tricks keeps its answer ('approves').
+Done when  AC-1: an agent's command that runs approve_amendment, approve_routes or approve_tests (as a script, with
+           python -c, or through import) is refused by the guard as approves. AC-2: for every module
+           approve_routes.ROUTES names, and for approve_routes, a command naming it is refused; a stand-in route added
+           to ROUTES with a module named approve_<name> is refused without a change to guards.py. AC-3: what was refused
+           before is still refused (gatekeep, asked.py, approval_route), and the commands that passed before still pass
+           (crissp approve run by the product owner through the crissp command, reading a file that only mentions
+           approve in prose). AC-4: guards.py does not grow.
+Tests      test_guards.py: each route module's command refused (seen red first on today's guard for approve_amendment
+           and approve_routes); the test over approve_routes.ROUTES with a stand-in route; the pins for what was refused
+           and allowed before; quality's line count of guards.py. Written by a test agent first, each seen red.
+Standards  SEC-INT-001, GOV-ROLE-002, TEST-ROLE-*, AI-SDLC-017
+Depends    F-232, E11-F12-06
+
 ## E12-F3 · crissp's guard completed: roles, protected paths, a check after every edit   [todo]
 Why        crissp's guard stays (it reads shell commands properly and fails closed); what the standard's hook template
            covered that ours misses is added: the protected paths of the standard, per-role write limits, the
