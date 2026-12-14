@@ -102,6 +102,8 @@ def _tools(node: Node, root: Path) -> refactor_node.Tools:
 
 
 def test_the_proposal_is_the_scripts_answer_to_the_file_and_the_name(project):
+    """covers: E11-F10-06/AC-1, AC-2, AC-3 (proposal: the groups with kind, inputs, outputs and score, as split.mjs
+    gives them)"""
     node = Node(SHOP)
     assert refactor_split.proposal(project, "src/Shop.tsx", "Shop", _tools(node, project)) == SHOP
     ((argv, kw),) = node.calls
@@ -111,6 +113,8 @@ def test_the_proposal_is_the_scripts_answer_to_the_file_and_the_name(project):
 
 
 def test_the_answer_names_each_part_its_inputs_outputs_and_score_against_the_limits(project):
+    """covers: E11-F10-06/AC-1, AC-2, AC-3 (each part's kind, inputs, outputs and score against the limits, and the
+    remainder's); AC-5 only as the answer's words: split.test.mjs proves it with the real split.mjs"""
     said = refactor_split.answer(
         project, "split", {"file": "src/Shop.tsx", "name": "Shop"}, _tools(Node(SHOP), project)
     )
@@ -132,6 +136,7 @@ def test_the_answer_names_each_part_its_inputs_outputs_and_score_against_the_lim
 
 
 def test_a_tangle_is_said_to_stay_one_with_why(project):
+    """covers: E11-F10-06/AC-4"""
     said = refactor_split.answer(
         project, "split", {"file": "src/settle.ts", "name": "settle"}, _tools(Node(SETTLE), project)
     )
@@ -143,6 +148,7 @@ def test_a_tangle_is_said_to_stay_one_with_why(project):
 
 
 def test_the_project_may_hold_stricter_limits_and_crissps_hold_without_them(project):
+    """covers: E11-F10-06/AC-3 (the limits a score is held to: crissp's, or the project's stricter ones)"""
     assert refactor_split.held(project) == {"ccn": 10, "cognitive": 10, "nloc": 50, "component_lines": 150}
     (project / "crissp" / "testsuite").mkdir(parents=True)
     (project / "crissp" / "testsuite" / "suites.json").write_text(json.dumps({"complexity": {"limits": {"ccn": 8}}}))
