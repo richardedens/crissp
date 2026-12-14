@@ -100,6 +100,8 @@ console.log(JSON.stringify({first, titled, sections: window.Look.SECTIONS.map(s 
     board = run("tests", "#board")  # the board is the Tests page opened on its Backlog tab: Backlog is the open section
     assert 'aria-current="page">Backlog' in board["first"] and 'aria-current="page">Tests' in board["after"]
     assert len(re.findall(r"aria-current", board["after"])) == 1
+    findings = run("tests", "#backlog/findings")  # E3-F4-01: the Backlog tab's own address, with a sub-tab
+    assert 'aria-current="page">Backlog' in findings["first"] and 'aria-current="page">Tests' not in findings["first"]
     assert (
         board["titled"] == "Shop · Backlog" and board["retitled"] == "Shop · Tests"
     )  # the title follows the open section

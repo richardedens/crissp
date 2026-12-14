@@ -32,10 +32,15 @@ def a_backlog() -> dict:
     backlog["findings"] = [
         {"id": "F-1", "seen": "cart", "observation": "slow", "goes_to": "E1-F1-01", "file": "FINDINGS.md"},
         {"id": "F-2", "seen": "pay", "observation": "odd", "goes_to": "fixed in 1.0", "file": "FINDINGS.md"},
-        {"id": "F-3", "seen": "<i>menu</i>", "observation": "<img src=x onerror=alert(1)>", "goes_to": "—"},
+        {
+            "id": "F-3<q>",
+            "seen": "<i>menu</i>",
+            "observation": "<img src=x onerror=alert(1)>",
+            "goes_to": "<u>later</u>",
+        },
     ]
     backlog["findings"][2]["file"] = "FINDINGS.md"
-    backlog["decided"] = [{"id": "D-0", "decision": "Use <script>x</script> **sqlite**", "date": "2026-10-23"}]
+    backlog["decided"] = [{"id": "D-0<em>", "decision": "Use <script>x</script> **sqlite**", "date": "<kbd>2026</kbd>"}]
     backlog["decided"][0]["file"] = "DECISIONS.md"
     return backlog
 
@@ -130,6 +135,16 @@ def test_findings_are_escaped(render):
     everything = shown(render(data(), "#backlog/findings"))
     assert "<img src=x" not in everything and "&lt;img src=x onerror=alert(1)&gt;" in everything
     assert "<i>menu</i>" not in everything and "&lt;i&gt;menu&lt;/i&gt;" in everything
+    assert "<u>later</u>" not in everything and "&lt;u&gt;later&lt;/u&gt;" in everything  # where it goes
+    assert "F-3<q>" not in everything and "F-3&lt;q&gt;" in everything  # its number
+
+
+def test_the_findings_search_from_the_address_is_escaped(render):
+    """covers: E3-F4-01/AC-7. The search a link carries (#backlog/findings?q=...) is put into the input escaped: an
+    address can never close the input's value and add markup."""
+    view = render(data(), '#backlog/findings?q="><img src=x onerror=alert(1)>')
+    assert 'value="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"' in view["#view"]
+    assert "<img src=x" not in shown(view)
 
 
 def test_decisions_lists_the_open_ones_first_then_the_decided_ones_each_with_its_number_and_text(render):
@@ -139,6 +154,18 @@ def test_decisions_lists_the_open_ones_first_then_the_decided_ones_each_with_its
     assert "D-1" in everything and "Which <b>db</b>?" in everything
     assert "D-0" in everything and "&lt;script&gt;x&lt;/script&gt;" in everything and "<script>" not in everything
     assert everything.index("D-1") < everything.index("D-0")
+    assert "D-0<em>" not in everything and "D-0&lt;em&gt;" in everything  # its number
+    assert "<kbd>" not in everything and "&lt;kbd&gt;2026&lt;/kbd&gt;" in everything  # its date
+
+
+@pytest.mark.parametrize("address", ["#board?q=E1-F1-01", "#backlog?q=E1-F1-01", "#backlog/board?q=E1-F1-01"])
+def test_a_link_with_a_search_opens_the_board_searched(render, address):
+    """covers: E3-F4-01/AC-2. The Complexity page links a PBI as /dashboard/#board?q=<PBI> (cx-table.js): the board
+    opens with that search in #bq, and the lanes hold that PBI alone (the stand-in's input holds what the browser put
+    there from the markup)."""
+    view = render(data(), address, values={"#bq": "E1-F1-01"})
+    assert re.search(r'id="bq"[^>]*value="E1-F1-01"', view["#view"])
+    assert "E1-F1-01" in view["#lanes"] and "E1-F1-02" not in view["#lanes"]
 
 
 def test_moves_lists_the_newest_moves_as_the_page_shows_them_today(render):
