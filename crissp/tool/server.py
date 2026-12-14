@@ -19,6 +19,8 @@ Tools
 - item      writes a new PBI (backlog item) into a feature (E8-F1-01, the feature's next number, status todo), or moves a
             PBI or a feature to another status. Never to done: only the product owner accepts, and done work moves to
             done/.
+- amend     proposes a change to a PBI (crissp/testsuite/lib/backlog_amend.py); only the product owner applies it, with
+            crissp approve amendment, and until then the PBI does not move to review.
 The backlog is three levels: epic (E8) → feature (E8-F1) → PBI (E8-F1-01). Items from before features (E1-01) are read
 and moved as they are until they are regrouped.
 - run       starts a check: check (what changed) or check-all (the full run, the product owner's to start unless they ask)
@@ -56,9 +58,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(os.environ.get("CRISSP_ROOT") or os.getcwd()).resolve()  # the project; never this file's place
-ENGINE = (
-    Path(__file__).resolve().parent.parent
-)  # the framework this tool belongs to: its guards, when a project has none
+# the framework this tool belongs to: its guards, when a project has none
+ENGINE = Path(__file__).resolve().parent.parent
 PROTOCOL = "2025-06-18"
 # F-170: the crissp this server is, fixed when the session starts it (the crissp command passes it); the checkout's
 # VERSION in the framework's own repository
@@ -90,9 +91,15 @@ def module_at(path: Path, name: str) -> types.ModuleType | None:
     return module
 
 
+def engine_module(name: str) -> types.ModuleType | None:
+    """A module of the engine's testsuite/lib (F-170: pin); None in an engine without it (a test's empty engine)."""
+    return module_at(ENGINE / "testsuite" / "lib" / f"{name}.py", name)
+
+
 # the backlog's readers and writers, beside this file (crissp/tool/backlog_files.py)
 backlog_files = module_at(Path(__file__).resolve().parent / "backlog_files.py", "backlog_files")
 read, write = backlog_files.read, backlog_files.write  # a file's text ("" when missing); a write, all or nothing
+backlog_amend = engine_module("backlog_amend")  # E11-F11-07: amend proposes; crissp approve amendment applies
 
 
 def __getattr__(name: str):
@@ -130,6 +137,7 @@ TOOLS = [
         },
     },
     *backlog_files.TOOLS,  # backlog, finding, decision, epic, feature, item: beside what answers them
+    *(backlog_amend.TOOLS if backlog_amend else []),  # amend, right after item
     {
         "name": "complexity",
         "description": "The rewrite of the functions over crissp's limits of readable code, proposed as backlog work: "
@@ -251,11 +259,7 @@ def brief(root: Path) -> str:
 def stage(root: Path, args: dict) -> str:
     """F-130: the six stages, from lib/stages.py: the project's own (a repository that carries the framework), else the
     engine's (an installed crissp)."""
-    places = (root / "crissp" / "testsuite" / "lib" / "stages.py", ENGINE / "testsuite" / "lib" / "stages.py")
-    path = next((p for p in places if p.is_file()), None)
-    if path is None:
-        raise LookupError("crissp/testsuite/lib/stages.py is missing")
-    stages = module_at(path, "stages")
+    stages = module_at(script(root, "testsuite/lib/stages.py"), "stages")
     return stages.text(stages.state(root, backlog_files), args.get("stage"))  # one parser: the tool's own
 
 
@@ -456,11 +460,6 @@ def dashboard(root: Path, args: dict | None = None) -> str:
     )
 
 
-def engine_module(name: str) -> types.ModuleType | None:
-    """A module of the engine's testsuite/lib (F-170: pin); None in an engine without it (a test's empty engine)."""
-    return module_at(ENGINE / "testsuite" / "lib" / f"{name}.py", name)
-
-
 pin = engine_module("pin")
 standards_lib = engine_module("standards")  # E12-F1-02: the engineering standard's rules, per item
 TOOLS += [standards_lib.TOOL] if standards_lib else []
@@ -542,6 +541,8 @@ HANDLERS = {
     "complexity": lambda root, args: complexity(root, args),
     "standards": lambda root, args: standards(root, args),
 }  # by name at call time, so a test's stand-in for one is the one called
+# E11-F11-07: amend, and item held from review while an amendment waits for the product owner
+HANDLERS |= backlog_amend.handlers(HANDLERS["item"]) if backlog_amend else {}
 refactor_tools = engine_module("refactor_tools")  # E11-F10: the refactor tools, one module each (lib/refactor_*.py)
 refactor = refactor_tools.loaded() if refactor_tools else {}
 TOOLS += refactor_tools.tools(refactor) if refactor else []

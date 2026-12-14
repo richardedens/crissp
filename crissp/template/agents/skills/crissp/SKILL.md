@@ -23,6 +23,7 @@ repository so you do not have to read files for them. Each answer is a few lines
 | New work | `epic`, `feature`, `item` (with the `standards` that apply: rule IDs, families, chapters) | edit an epic file |
 | The rules of the engineering standard for an item | `standards` with `item` (or `refs`) | read `crissp/standards/` whole |
 | Move an item to doing or review | `item` with `id` and `status` | mark it done: that is the product owner's |
+| Change an approved item (its design, criteria, tests, standards, title or size) | `amend` with `id`, `why` and the fields; the product owner applies it with `crissp approve amendment <id>` | edit the item, or move it to review while the amendment waits |
 | See the results | `dashboard` (it answers the address) | start a second server |
 | A base image for a Dockerfile or compose file | `images` (with `image` for one) | pick a floating tag yourself |
 | A plan to rewrite the functions over the limits (one epic, a feature per area, a PBI per function, what users feel first) | `complexity`; `write: true` only after the product owner's yes | write the PBIs by hand |
@@ -81,6 +82,7 @@ Help the developer understand before you change anything, then take one small st
   for the full run in so many words. "Use crissp fully" is no such ask.
 - A push, a tag, a publish, a deploy: never through these tools; the product owner does them.
 - Writing the rewrite proposal of `complexity` (`write: true`): show it first.
+- An amendment of an item (`amend` only proposes): the product owner applies it with `crissp approve amendment`.
 - Marking anything done.
 - `docker compose down -v`, `docker rmi`, a volume or system prune, and accepting a CVE (one entry per CVE, with
   its own why and its `image`).
