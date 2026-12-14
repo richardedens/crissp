@@ -325,3 +325,41 @@ def test_the_complexity_page_lists_a_long_test_file_like_any_long_file(shop, cap
     assert code, "the long code file is on the page"
     assert sorted(test) == sorted(code)
     assert all(e["lines"] == 450 for entries in test.values() for e in entries if "lines" in e)
+
+
+# D-24: suites.json's exclude keeps code out, never a test file
+
+EXCLUDING = {"paths": ["crissp"], "exclude": ["*/uxsuite/tests/*", "*/generated/*"]}
+
+
+def test_a_test_file_under_an_excluded_glob_still_counts_and_is_taken_in(tmp_path, capsys):
+    """covers: E11-F1-07/AC-3 — (D-24) a test file under a glob of suites.json's exclude is picked by the test globs
+    alone: the first run takes it in as it is, and one more line is red."""
+    test = "crissp/uxsuite/tests/test_page.py"
+    project(tmp_path, EXCLUDING)
+    write(tmp_path, "crissp/uxsuite/page.py", "def page(values):\n    return values\n")
+    write(tmp_path, test, code_lines(450))
+    assert quality.test_files([test, "crissp/uxsuite/page.py"], EXCLUDING) == [test]
+    code, said = measure(tmp_path, capsys, Lizard(ccn=1))
+    assert code == 0, said
+    assert held_at(baseline(tmp_path), test) == [450]
+
+    write(tmp_path, test, code_lines(451))
+    code, said = measure(tmp_path, capsys, Lizard(ccn=1))
+    assert code == 1
+    assert any(test in line and "grew longer" in line for line in regressions(said)), said
+
+
+def test_a_code_file_under_an_excluded_glob_is_still_left_out(tmp_path, capsys):
+    """covers: E11-F1-07/AC-5 — (D-24) suites.json's exclude still keeps a code file out, as today: a long and complex
+    code file under it is never measured."""
+    excluded = "crissp/generated/big.py"
+    project(tmp_path, EXCLUDING)
+    write(tmp_path, "crissp/uxsuite/page.py", "def page(values):\n    return values\n")
+    write(tmp_path, excluded, code_lines(450) + KNOT)
+    lizard = Lizard()
+    assert measure(tmp_path, capsys, lizard)[0] == 0
+    report = json.loads((tmp_path / "crissp/testsuite/results/quality.json").read_text())
+    named = {f["file"] for f in [*report["long_files"], *report["sizes"], *report["cognitive"]]} | set(lizard.asked)
+    assert excluded not in named
+    assert held_at(baseline(tmp_path), excluded) == []
