@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import project
 import refactor_node
+import refactor_tools
 
 FRONTEND = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
 TOOLS = [
@@ -31,15 +32,7 @@ TOOLS = [
             "limits, and what is left; or says why it stays one. TypeScript and JavaScript (.ts .tsx .js .jsx .mjs "
             ".cjs). Writes nothing."
         ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "file": {"type": "string", "description": "the file, from the project's folder"},
-                "name": {"type": "string", "description": "the function, component or hook in it"},
-            },
-            "required": ["file", "name"],
-            "additionalProperties": False,
-        },
+        "inputSchema": refactor_tools.UNIT,
     }
 ]
 ADVICE = {

@@ -2,6 +2,7 @@
 tested apart. The crissp tool (crissp/tool/server.py) offers what this registry loads; nothing else names them.
 
     NAMES                              the tools' modules, in the order they are offered: lib/refactor_<name>.py
+    UNIT                               the input schema of a tool about one function, component or hook
     loaded(lib)                        {name: module} of those that are there (one not built yet is left out)
     tools(modules)                     their MCP schemas, in order
     answer(modules, root, tool, args)  the answer of the module that offers the tool
@@ -23,6 +24,15 @@ LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))  # a tool's module imports its neighbours (limits, refactor_node) by name
 
 NAMES = ("score", "covered", "uses", "pin", "split", "move", "check")
+UNIT = {  # the input of a tool about one function, component or hook
+    "type": "object",
+    "properties": {
+        "file": {"type": "string", "description": "the file, from the project's folder"},
+        "name": {"type": "string", "description": "the function, component or hook in it"},
+    },
+    "required": ["file", "name"],
+    "additionalProperties": False,
+}
 
 
 def _load(path: Path, name: str) -> types.ModuleType:

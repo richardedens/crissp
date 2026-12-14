@@ -35,15 +35,7 @@ TOOLS = [
             "label and text, a mock for each handler, in the project's runner (vitest or jest) and folders. Writes "
             "nothing: answers the test's path, its code, and what to check (the values it could not infer)."
         ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "file": {"type": "string", "description": "the file, from the project's folder"},
-                "name": {"type": "string", "description": "the function, component or hook in it"},
-            },
-            "required": ["file", "name"],
-            "additionalProperties": False,
-        },
+        "inputSchema": refactor_tools.UNIT,
     }
 ]
 
