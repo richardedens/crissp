@@ -270,9 +270,6 @@
     "crissp/testsuite/lib/quality.py::_held_back": {
      "PLR0913": 1
     },
-    "crissp/testsuite/lib/quality.py::_report": {
-     "PLR0913": 1
-    },
     "crissp/testsuite/lib/rewrite.py::_feature_id": {
      "PLR0913": 1
     },

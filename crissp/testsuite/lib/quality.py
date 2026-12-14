@@ -402,14 +402,14 @@ def _worst_first(measured: dict) -> dict:
     }
 
 
-def _report(root: Path, conf: dict, run: Measurement, held: dict) -> dict:
+def _report(root: Path, conf: dict, measurement: Measurement, held: dict) -> dict:
     """What was measured, for results/quality.json: the worst first."""
-    functions, measured = run.functions, run.measured
+    functions, measured = measurement.functions, measurement.measured
     return {
         "date": datetime.date.today().isoformat(),
         "paths": _paths(conf),
         "absent": absent(root, conf),
-        "files": len(run.code),
+        "files": len(measurement.code),
         "functions": len(functions),
         "threshold": held["ccn"].hard,
         **_worst_first(measured),
@@ -453,12 +453,12 @@ def main(argv: list[str], root: Path | None = None) -> int:
 def _checked(root: Path, loaded: dict, reason: str | None) -> dict:
     """One run of the step: measured, held against the baseline and the clean parts and by the deadlines; the report."""
     conf, held = _settings(loaded)
-    run = _measure(root, conf, held, runner)
-    code, functions, measured, problems = run
+    measurement = _measure(root, conf, held, runner)
+    code, functions, measured, problems = measurement
     regressions, said, clean = ([], "held", []) if problems else _held_back(root, code, measured, held, reason=reason)
     late = overdue(loaded["complexity"]["steps"], datetime.date.today().isoformat(), scores_of(functions, measured))
     return {
-        **_report(root, conf, run, held),
+        **_report(root, conf, measurement, held),
         "regressions": regressions,
         "problems": problems,
         "overdue": late,
