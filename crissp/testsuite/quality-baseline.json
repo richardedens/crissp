@@ -144,7 +144,7 @@
   "crissp/testsuite/lib/quality.py": 402,
   "crissp/testsuite/lib/repair.py": 488,
   "crissp/testsuite/lib/sessionview.py": 473,
-  "crissp/tool/server.py": 497,
+  "crissp/tool/server.py": 493,
   "src/crissp/cli.py": 444
  },
  "duplicated_lines": 0,
