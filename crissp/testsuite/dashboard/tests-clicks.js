@@ -1,5 +1,5 @@
 /* The Tests dashboard's clicks, one handler per kind: a journey's language, a screenshot in the lightbox (Escape or a
-   click closes it), a test named as proof, a tile or row that goes to its tab. The journey shots follow the theme
+   click closes it), a test named as proof, a Backlog sub-tab, a tile or row that goes to its tab. The journey shots follow the theme
    (the shared look's crissp/look/look.js: dark by default, light remembered). */
 (() => {
   const T = window.Tests;
@@ -45,6 +45,7 @@
     ["[data-shot]", shot => show(shot.src, human(shot.dataset.shot.replace(/\.png$/, "")).replace(/&amp;/g, "&"))],
     ["#lightbox", close],
     ["[data-test]", proof],
+    ["[data-sub]", sub => T.backlog.choose(sub.dataset.sub)],
     ["[data-go]", tile],
   ];
 

@@ -30,30 +30,32 @@
 
   // a tab for what the product has: the backlog, capabilities, journeys, threats and E2E only once there is something to show
   const capabilities = (S.capabilities || []).length;
-  const HAS = { board: Boolean(R.B), capabilities: capabilities > 0, journeys: R.journeys.length > 0, threats: R.threatCount > 0, e2e: R.e2e.length > 0 };
-  const TABS = [["overview", "Overview"], ["board", "Backlog", R.allPbis.filter(p => p.status !== "done").length],
+  const HAS = { backlog: Boolean(R.B), capabilities: capabilities > 0, journeys: R.journeys.length > 0, threats: R.threatCount > 0, e2e: R.e2e.length > 0 };
+  const TABS = [["overview", "Overview"], ["backlog", "Backlog", R.allPbis.filter(p => p.status !== "done").length],
     ["changes", "Changes", S.changes.length], ["tests", "Tests", R.unit.length], ["coverage", "Coverage"],
     ["capabilities", "Capabilities", capabilities], ["journeys", "Journeys", new Set(R.journeys.map(j => j.id)).size],
     ["threats", "Threat model", R.threatCount], ["e2e", "E2E", R.e2e.length],
     ["steps", "Runs & logs", S.steps.length], ["gaps", "Known gaps", S.gaps.length]].filter(([k]) => HAS[k] ?? true);
-  let tab = location.hash.slice(1).split("?")[0] || "overview";
+  const { address } = T.kit;
+  let tab = address(location.hash).tab, drawn = null;
   const nav = $("#tabs");
   const count = n => (n === undefined ? "" : `<span class="n">${n}</span>`);
   const drawTabs = () => { nav.innerHTML = TABS.map(([k, l, n]) => `<button role="tab" data-k="${k}" aria-selected="${k === tab}">${l}${count(n)}</button>`).join(""); };
 
-  function render(query = location.hash.split("?")[1] || "") {
-    const shown = T.tabs[tab] || T.tabs.gaps;
-    $("#view").innerHTML = shown.draw(query);
-    if (shown.fill) shown.fill(query);
+  /* the tab the address names, with its sub-tab and query; main says which tab it holds (the Backlog tab is wider) */
+  function render() {
+    const where = address(location.hash), shown = T.tabs[tab] || T.tabs.gaps;
+    $("#view").dataset.tab = T.tabs[tab] ? tab : "gaps";
+    $("#view").innerHTML = shown.draw(where.query, where);
+    if (shown.fill) shown.fill(where.query, where);
+    drawn = location.hash;
   }
 
-  T.go = (k, query = "") => { tab = k; location.hash = k + (query ? "?" + query : ""); drawTabs(); render(query); window.scrollTo(0, 0); };
+  /* the page as the address says now: after a link, a reload, the back button or a sub-tab chosen */
+  T.open = () => { tab = address(location.hash).tab; drawTabs(); render(); };
+  T.go = (k, query = "") => { location.hash = k + (query ? "?" + query : ""); T.open(); window.scrollTo(0, 0); };
   nav.onclick = e => { const b = e.target.closest("button"); if (b) T.go(b.dataset.k); };
-  window.addEventListener("hashchange", () => {
-    const [k, q] = location.hash.slice(1).split("?");
-    if (!k || k === tab) return;
-    tab = k; drawTabs(); render(q || "");
-  });
+  window.addEventListener("hashchange", () => { if (location.hash !== drawn) T.open(); });
 
   drawTabs();
   render();

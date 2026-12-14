@@ -435,7 +435,7 @@ def epic_of(crissp, path: Path, features: list[dict], items: list[dict]) -> dict
 
 
 def open_rows(rows: list[dict], columns: tuple[str, ...]) -> list[dict]:
-    """Open findings or decisions, their cells named by the columns (a short row still has every column)."""
+    """Findings or decisions, their cells named by the columns (a short row still has every column)."""
     n = len(columns)
     return [dict(zip(columns, (r["cells"] + [""] * n)[:n], strict=False), id=r["id"], file=r["file"]) for r in rows]
 
@@ -457,6 +457,7 @@ def _backlog() -> dict | None:
         "recent": movement.recent(moved, {i["id"]: i["title"] for i in items}),
         "findings": open_rows(crissp.open_findings(ROOT), ("seen", "observation", "goes_to")),  # F-32: on the board
         "decisions": open_rows(crissp.open_decisions(ROOT), ("question", "options", "recommendation")),
+        "decided": open_rows([r for r in crissp.rows(ROOT, "DECISIONS.md") if r["taken"]], ("decision", "date")),
     }
 
 

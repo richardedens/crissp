@@ -13,6 +13,15 @@
     return percent >= 60 ? "var(--amber)" : "var(--red)";
   }
 
+  /* the address a tab is opened on, read apart from the page: "#backlog/findings?q=x" → its tab, sub-tab and query;
+     the old "#board" (the top bar and the complexity page link to it) is the Backlog tab on its Board */
+  function address(hash) {
+    const [path, query = ""] = String(hash ?? "").replace(/^#/, "").split("?");
+    const [tab, sub = ""] = path.split("/");
+    if (tab === "board") return { tab: "backlog", sub: "board", query };
+    return { tab: tab || "overview", sub, query };
+  }
+
   /* line numbers in a row folded into ranges: [3, 4, 5, 9] → [[3, 5], [9, 9]] */
   function ranges(lines) {
     return lines.reduce((out, n) => {
@@ -25,6 +34,7 @@
 
   T.kit = {
     esc,
+    address,
     editor,
     color,
     ranges,

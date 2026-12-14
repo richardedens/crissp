@@ -14,7 +14,7 @@
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   /* E3-F1-01: the one list of sections, in this order on every page of the dashboard server. A page has
      <nav class="sections" aria-label="Sections" data-current="<key>"></nav> and nothing in it; this fills and marks it.
-     The board is the Tests page on its Backlog tab (#board), so there Backlog is the open section. Stages first
+     The board is the Tests page on its Backlog tab (#backlog, or the older #board), so there Backlog is the open section. Stages first
      (F-130): where the work is in Discover, Plan, Build, Verify, Review and Release. */
   const SECTIONS = [["stages", "Stages", "/dashboard/stages.html"], ["tests", "Tests", "/dashboard/"], ["backlog", "Backlog", "/dashboard/#board"],
     ["complexity", "Complexity", "/dashboard/complexity.html"], ["architecture", "Architecture", "/dashboard/architecture.html"],
@@ -28,7 +28,7 @@
     if (h1) h1.textContent = `${product} · ${label}`;
   };
   const sections = () => document.querySelectorAll("nav.sections[data-current]").forEach(nav => {
-    const open = nav.dataset.current === "tests" && /^#board/.test(location.hash) ? "backlog" : nav.dataset.current;
+    const open = nav.dataset.current === "tests" && /^#(board|backlog)/.test(location.hash) ? "backlog" : nav.dataset.current;
     nav.innerHTML = SECTIONS.map(([key, label, href]) =>
       `<a href="${href}"${key === open ? ' aria-current="page"' : ""}>${label}</a>`).join("");
     const label = (SECTIONS.find(([key]) => key === open) || [])[1];

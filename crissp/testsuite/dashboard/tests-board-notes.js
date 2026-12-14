@@ -1,13 +1,11 @@
-/* The Tests dashboard's Backlog tab, above the board: how it moved (E3-F2-01, lib/movement.py: since when a PBI stands
-   where it stands, and the newest moves), and what waits for the product owner and what was noticed (F-32: the open
-   decisions and the findings, from crissp/backlog/DECISIONS.md and FINDINGS.md). */
+/* The Tests dashboard's Backlog tab, how it moved (E3-F2-01, lib/movement.py): since when a PBI stands where it stands,
+   and the newest moves, the Moves sub-tab. The board's cards use the same pieces. */
 (() => {
   const T = window.Tests, R = T.run;
   if (!R?.B) return;
-  const { esc, md, only } = T.kit;
+  const { esc, only } = T.kit;
   const B = R.B;
   const SPANS = [[1, () => "just now"], [60, m => `${m} min`], [48 * 60, m => `${Math.round(m / 60)} h`], [Infinity, m => `${Math.round(m / 1440)} d`]];
-  const CLOSED = /^(fixed|closed|done|answered)\b/i;  // a finding closed with a fix
 
   function ago(iso) {
     if (!iso) return "";
@@ -26,20 +24,6 @@
       <ul class="moves">${rows}</ul></details>`);
   }
 
-  function decisions() {
-    const open = B.decisions || [];
-    return only(open.length, () => `<details class="card moved" open><summary><b>Open decisions</b> <span class="n">${open.length}</span> <span class="muted small">for the product owner to take</span></summary>
-      <table class="notes"><thead><tr><th style="width:7%">#</th><th style="width:38%">Question</th><th>Options</th><th style="width:22%">Recommendation</th></tr></thead><tbody>
-      ${open.map(d => `<tr><td><code>${esc(d.id)}</code></td><td>${md(d.question)}</td><td class="small">${md(d.options)}</td><td class="small">${md(d.recommendation)}</td></tr>`).join("")}</tbody></table></details>`);
-  }
-
-  function findings() {
-    const all = [...(B.findings || [])].reverse();  // newest first
-    const left = all.filter(f => !CLOSED.test(f.goes_to)).length;
-    return only(all.length, () => `<details class="card moved"${left || all.length <= 12 ? " open" : ""}><summary><b>Findings</b> <span class="n">${all.length}</span> <span class="muted small">${left} not fixed yet · newest first, from ${esc(all[0].file)}; what each goes to on the right</span></summary>
-      <table class="notes"><thead><tr><th style="width:7%">#</th><th style="width:18%">Seen</th><th>Observation</th><th style="width:22%">Goes to</th></tr></thead><tbody>
-      ${all.map(f => `<tr><td><code>${esc(f.id)}</code></td><td class="small muted">${esc(f.seen)}</td><td class="small">${md(f.observation)}</td><td class="small">${md(f.goes_to)}</td></tr>`).join("")}</tbody></table></details>`);
-  }
-
-  T.moves = { ago, when, step, moveWhere, notes: () => decisions() + findings() + moved() };
+  const tab = { draw: () => moved() || '<p class="muted">Nothing moved yet.</p>' };
+  T.moves = { ago, when, step, moveWhere, tab };
 })();

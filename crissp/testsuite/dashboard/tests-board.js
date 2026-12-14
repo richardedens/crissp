@@ -1,4 +1,4 @@
-/* The Tests dashboard's Backlog tab: the backlog as a board, a lane per epic (its features as chips), a column per
+/* The Tests dashboard's Backlog tab, its Board sub-tab: the backlog as a board, a lane per epic (its features as chips), a column per
    status, a card per PBI with since when it stands there and how it moved. Epic → feature → PBI, read from
    crissp/backlog/ by the crissp tool; only the product owner moves work to done. */
 (() => {
@@ -8,16 +8,12 @@
   const { ago, when, step, moveWhere } = T.moves;
   const B = R.B, $ = sel => document.querySelector(sel);
   const COLUMNS = [["todo", "To do"], ["doing", "Doing"], ["review", "In review"], ["done", "Done"], ["parked", "Parked"]];
-  const MEANS = { review: "waiting for the product owner", doing: "in progress" };
 
   function draw(query) {
-    const p = new URLSearchParams(query), count = s => R.allPbis.filter(x => x.status === s).length;
-    return `<div class="grid kpis five" style="margin-bottom:14px">${COLUMNS.map(([s, l]) => `<div class="card kpi"><div class="l">${l}</div>
-        <div class="v st-${s}">${count(s)}</div><div class="s">${MEANS[s] || "PBIs"}</div></div>`).join("")}</div>
-      <div class="toolbar"><select id="be" class="epics"><option value="">Every open epic</option>${B.epics.map(e => `<option value="${esc(e.id)}"${p.get("epic") === e.id ? " selected" : ""}>${esc(e.id)} · ${esc(e.title)}${e.done ? " (done)" : ""}</option>`).join("")}</select>
+    const p = new URLSearchParams(query);
+    return `<div class="toolbar"><select id="be" class="epics"><option value="">Every open epic</option>${B.epics.map(e => `<option value="${esc(e.id)}"${p.get("epic") === e.id ? " selected" : ""}>${esc(e.id)} · ${esc(e.title)}${e.done ? " (done)" : ""}</option>`).join("")}</select>
         <input type="search" id="bq" placeholder="Search PBIs…" value="${esc(p.get("q") || "")}"></div>
       <p class="muted small">Epic → feature → PBI, read from crissp/backlog/ by the crissp tool. Only the product owner moves work to done.</p>
-      ${T.moves.notes()}
       <div class="board-head">${COLUMNS.map(([s, l]) => `<div class="st-${s}">${l}</div>`).join("")}</div><div id="lanes"></div>`;
   }
 
@@ -54,5 +50,5 @@
     $("#lanes").innerHTML = lanes || '<p class="muted">Nothing matches.</p>';
   }
 
-  T.tabs.board = { draw, fill: () => { $("#be").onchange = fill; $("#bq").oninput = fill; fill(); } };
+  T.board = { COLUMNS, draw, fill: () => { $("#be").onchange = fill; $("#bq").oninput = fill; fill(); } };
 })();
