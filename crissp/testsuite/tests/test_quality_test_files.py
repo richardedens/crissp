@@ -363,3 +363,31 @@ def test_a_code_file_under_an_excluded_glob_is_still_left_out(tmp_path, capsys):
     named = {f["file"] for f in [*report["long_files"], *report["sizes"], *report["cognitive"]]} | set(lizard.asked)
     assert excluded not in named
     assert held_at(baseline(tmp_path), excluded) == []
+
+
+# Once: a baseline that holds the test files already takes in no new long test file at another stricter limit
+
+RECORDED = NOW | {"test_file_lines": 400}  # the record of a baseline that holds the test files (E11-F1-07)
+LOOSER = RECORDED | {"ccn": 15}  # the same record, from before crissp's complexity limit came down
+
+
+def test_a_take_in_at_a_stricter_limit_never_takes_in_a_new_long_test_file(shop, capsys):
+    """covers: E11-F1-07/AC-1 — once the baseline holds the test files, a take-in at another stricter limit still
+    finds a new test file over 400 too long: red, never taken in."""
+    held = {"complex": {}, "cognitive": {}, "long_files": {}, "duplicated_lines": 0, "limits": LOOSER}
+    (shop / BASELINE).write_text(json.dumps(held, indent=1) + "\n")
+    write(shop, "app/backend/tests/test_new.py", code_lines(450))
+    code, said = measure(shop, capsys, Lizard(ccn=12))
+    assert code == 1
+    assert any("app/backend/tests/test_new.py" in line and "too long" in line for line in regressions(said)), said
+    assert baseline(shop) == held  # a red run never moves the baseline
+
+
+def test_the_guard_refuses_a_long_test_file_taken_in_at_another_stricter_limit():
+    """covers: E11-F1-07/AC-1 — the commit guard's judgement (lib/baseline_moves.py): once the record names the test
+    files, a take-in at another stricter limit may take in what was within that limit, never a new long test file."""
+    before = {"complex": {}, "cognitive": {}, "long_files": {}, "duplicated_lines": 0, "limits": LOOSER}
+    taken = {**before, "complex": {"app/backend/shop.py::price": 12}, "limits": RECORDED}
+    assert baseline_moves.quality(before, taken)
+    sneaked = {**taken, "long_files": {"app/backend/tests/test_new.py": 450}}
+    assert not baseline_moves.quality(before, sneaked)

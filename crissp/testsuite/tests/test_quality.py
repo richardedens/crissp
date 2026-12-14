@@ -187,7 +187,7 @@ def test_main_measures_writes_the_results_and_ratchets(repo, monkeypatch, capsys
         "cognitive": {},
         "long_files": {},
         "duplicated_lines": 0,
-        "limits": NOW,  # E12-F1-06: the limits it was taken at
+        "limits": RECORD,  # E12-F1-06: the limits it was taken at; E11-F1-07: test files held too
     }
 
     monkeypatch.setattr(quality, "runner", Lizard([row("app/backend/shop.py", "price", 19)]))
@@ -207,7 +207,7 @@ def test_main_measures_writes_the_results_and_ratchets(repo, monkeypatch, capsys
         "cognitive": {},
         "long_files": {},
         "duplicated_lines": 0,
-        "limits": NOW,
+        "limits": RECORD,
     }
 
 
@@ -397,6 +397,7 @@ def test_cognitive_complexity_counts_against_a_deadline_too(repo, monkeypatch, c
 # E12-F1-06: a product upgrades to stricter limits without going red on old code
 
 NOW = {name: limit.hard for name, limit in sorted(quality.limits.CRISSP.items())}
+RECORD = NOW | {"test_file_lines": 400}  # the quality baseline's record: its test files held at 400 (E11-F1-07)
 
 
 def before_the_stricter_limits(repo):
@@ -417,7 +418,7 @@ def test_an_upgrade_to_stricter_limits_takes_in_what_was_within_the_old_ones_onc
     assert "took in what is over crissp's stricter limits, once" in capsys.readouterr().out
     base = json.loads((repo / "crissp/testsuite/quality-baseline.json").read_text())
     assert base["complex"] == {"app/backend/shop.py::price": 12} and base["long_files"] == {"app/backend/big.py": 450}
-    assert base["limits"] == NOW
+    assert base["limits"] == RECORD
     clean = json.loads((repo / "crissp/testsuite/clean-paths.json").read_text())
     assert clean == {"clean": ["app/frontend"], "limits": NOW}  # narrowed to the part still clean, once
 
@@ -449,7 +450,7 @@ def test_every_baseline_the_step_writes_records_its_limits(repo, monkeypatch):
     suites(repo, {"paths": ["app"]})
     monkeypatch.setattr(quality, "runner", Lizard([]))
     assert quality.main(["quality.py"], repo) == 0
-    assert json.loads((repo / "crissp/testsuite/quality-baseline.json").read_text())["limits"] == NOW
+    assert json.loads((repo / "crissp/testsuite/quality-baseline.json").read_text())["limits"] == RECORD
     assert json.loads((repo / "crissp/testsuite/clean-paths.json").read_text()) == {"clean": ["app"], "limits": NOW}
     assert quality.main(["quality.py", "--accept", "a reason"], repo) == 0
-    assert json.loads((repo / "crissp/testsuite/quality-baseline.json").read_text())["limits"] == NOW
+    assert json.loads((repo / "crissp/testsuite/quality-baseline.json").read_text())["limits"] == RECORD

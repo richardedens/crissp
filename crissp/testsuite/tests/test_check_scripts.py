@@ -60,49 +60,8 @@ def product(tmp_path: Path) -> Path:
     (root / "crissp/testsuite/lib").mkdir(parents=True)
     for name in ("check.sh", "check-all.sh"):
         shutil.copy(ROOT / "crissp" / name, root / "crissp" / name)
-    for name in (
-        "check.py",
-        "impact.py",
-        "release.py",
-        "project.py",
-        "limits.py",  # project.py reads its limits from it (E11-F1-01)
-        "touch.py",  # the hook and check judge each changed function (E11-F2-01)
-        "quality.py",
-        "cognitive.py",
-        "quality_map.py",  # quality.py writes what the Complexity page shows (E11-F5-01)
-        "nesting.py",
-        "quality_trend.py",
-        "gaming.py",
-        "canary.py",
-        "workers.py",
-        "gatekeep.py",
-        "baseline_moves.py",  # how each baseline may move, read by gatekeep.py (E12-F1-06)
-        "baseline_limits.py",
-        "quality_clean.py",  # quality.py's clean parts and take-in (E12-F1-06)
-        "asked.py",
-        "signed.py",
-        "approvers.py",
-        "approvals_file.py",  # approvals.json, read by gatekeep.py (E12-F2-06)
-        "approval_route.py",  # the three routes of the yes (E12-F2-06)
-        "approved_tests.py",  # a test's approval (E12-F2-06)
-        "approve_routes.py",  # crissp approve's routes, read by gatekeep.py (E11-F12-06)
-        "approve_tests.py",  # crissp approve test (E12-F2-06)
-        "approve_amendment.py",  # crissp approve amendment (E11-F11-07)
-        "backlog_amend.py",  # the amendments of a PBI, read by approve_amendment.py (E11-F11-07)
-        "guards.py",
-        "guard_policy.py",  # the one Python and the image policy, read by guards.py (E11-F8-02)
-        "guard_writes.py",  # what a simple shell command writes, read by guards.py (E11-F8-02)
-        "shellread.py",  # the guard's and the tripwire's one reader of shell commands (E11-F8-02)
-        "clean.py",
-        "tripwire.py",
-        "sessionview.py",
-        "pageframe.py",
-        "vibe.py",
-        "vibesessions.py",
-        "measure.py",
-        "advice.py",
-    ):
-        shutil.copy(LIB / name, root / "crissp/testsuite/lib" / name)
+    for path in LIB.glob("*.py"):  # every library: a door may read any of them
+        shutil.copy(path, root / "crissp/testsuite/lib" / path.name)
     shutil.copytree(LIB.parent / "dashboard", root / "crissp/testsuite/dashboard")  # the sessions' look (tripwire)
     shutil.copytree(LIB.parents[1] / "standards", root / "crissp/standards")  # E12-F1-04: the limits' one source
     (root / "crissp/testsuite/run.sh").write_text(STAND_IN)
