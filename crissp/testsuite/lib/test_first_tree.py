@@ -11,12 +11,19 @@ modules each file imports and the code its tests reach, round about; and a tempo
     tree.package(rel)          the folder of the nearest package.json above a file ("" for none)
     worktree(root, commit)     a context: a temporary git worktree of the commit, removed afterwards, with nothing left
                                in the project (no hooks run)
+    inside(tree, rel)          whether a path resolves inside the worktree (no symlink there leads out of it)
+    outside(tree, rels)        the paths that do not
+    lay(tree, files)           (path, bytes) each written into the worktree, never a path outside() names
+
+git runs without git's own environment (lib/git_env.py), so a worktree made under the commit hook never touches the
+hook's index or repository.
 
 Standard library only.
 """
 
 import ast
 import contextlib
+import os
 import shutil
 import subprocess
 import sys
@@ -27,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import arch_frontend
 import test_first_cases
+from git_env import without_git
 from test_first_units import FRONTEND, text, tokens
 
 PACKAGE = "package.json"
@@ -37,7 +45,10 @@ class TreeError(Exception):
 
 
 def git(root: Path, *args: str, data: bytes | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(root), *args], input=data, capture_output=True, check=False)
+    """git in the project, without git's own environment (F-228: under the commit hook GIT_INDEX_FILE would make a
+    worktree add write the hook's index)."""
+    argv = ["git", "-C", str(root), *args]
+    return subprocess.run(argv, input=data, capture_output=True, env=without_git(os.environ), check=False)
 
 
 def _source(rel: str) -> bool:
@@ -167,3 +178,22 @@ def worktree(root: Path, commit: str) -> Iterator[Path]:
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
         git(root, "worktree", "prune")
+
+
+def inside(tree: Path, rel: str) -> bool:
+    """Whether the path resolves inside the worktree, through every symlink on its way."""
+    return (tree / rel).resolve().is_relative_to(tree.resolve())
+
+
+def outside(tree: Path, rels: list[str]) -> set[str]:
+    """The paths that resolve outside the worktree: a symlink at the commit leads them out of it (F-228)."""
+    return {rel for rel in rels if not inside(tree, rel)}
+
+
+def lay(tree: Path, files: list[tuple[str, bytes]]) -> None:
+    """Each file written into the worktree; one whose path resolves outside it is never written (F-228)."""
+    for rel, data in files:
+        if not inside(tree, rel):
+            continue
+        (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tree / rel).write_bytes(data)

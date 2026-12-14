@@ -17,13 +17,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import refactor_node
+from git_env import without_git  # F-217: the hook's GIT_DIR never reaches node's git
 
 TESTS = refactor_node.SCRIPTS / "tests"
-
-
-def without_git(env: dict) -> dict:
-    """The environment without git's own variables (GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE …)."""
-    return {name: value for name, value in env.items() if not name.startswith("GIT_")}
 
 
 def main(env: dict, run=subprocess.call, which=shutil.which, tests: Path = TESTS) -> int:
