@@ -399,3 +399,169 @@ What       a step for projects with a frontend: journeys with budgets (a frame u
 Done when  a seeded slow component is red; a fixed one lowers the baseline
 Tests      test_speed with a seeded app
 Depends    E11-F6-01
+
+## E11-F10 · Refactoring tools: what an agent calls while it splits a knot (TypeScript and React first) [todo]
+Why        An agent refactoring a complex, barely tested frontend works blind: it hears about a knot only at commit,
+           writes tests for untested code by hand, splits by line count instead of responsibility, and misses callers
+           and imports when it moves code. Seven crissp tool calls give it fast, deterministic answers while it works:
+           the score of one function now, the tests that cover it, its callers and props, a pinning test, a split along
+           what the statements share, a codemod that moves code with its imports, and the proof of one step. TypeScript
+           and React first (the products' frontends), Python after.
+
+### E11-F10-01 · The refactor tools' seam: one registry, a module per tool, the pinned TypeScript compiler [todo] [S]
+Why        Seven tools built side by side must not edit the same files. One registry and one way to reach the TypeScript
+           compiler let each tool be its own module, built and tested apart.
+What       lib/refactor_tools.py lists the tools by name and loads lib/refactor_<name>.py when it is there (each module:
+           TOOL, its MCP schema, and answer(root, args) -> str). The crissp tool (server.py) offers what the registry
+           loads. lib/refactor_node.py runs frontend-lint/refactor/<name>.mjs with the kit's pinned TypeScript
+           (installed into crissp's cache, as the frontend lint is), a JSON request in and a JSON answer out. frontend-
+           lint/refactor/ts.mjs holds what every script shares (the compiler, a file's functions and components, one
+           found by name). The scripts' own tests run with node --test in the lint step, with the real compiler.
+Done when  AC-1: a tool module dropped into lib/ is offered by the crissp tool with no other file changed; a missing one
+           is left out. AC-2: refactor_node reaches the pinned TypeScript, and says what is missing (Node.js, npm, the
+           install) instead of failing. AC-3: ts.mjs lists a .ts/.tsx file's functions, components and hooks with their
+           lines, and finds one by name. AC-4: the lint step runs every frontend-lint/refactor test with the real
+           compiler, and is red when one fails.
+Tests      test_refactor_tools.py (registry, the server offering it, a stand-in module); test_refactor_node.py (a stand-
+           in runner: request, answer, every missing piece); frontend-lint/refactor/tests/ts.test.mjs (fixtures with
+           functions, arrow components, hooks).
+Standards  QA-FLOW-002, QA-SIM-001, AI-SDLC-001
+Depends    —
+
+### E11-F10-02 · score: one function's or component's numbers now and at HEAD, in a second [todo] [S]
+Why        An agent hears a function is too complex only at commit, then guesses. A score it can ask for after every
+           edit makes the refactor a tight loop.
+What       score(file, function?) answers for one function or component (or every one in the file, worst first):
+           complexity, cognitive complexity, lines, nesting, parameters, JSX depth and statements, each against crissp's
+           limit (lib/limits.py), now and at HEAD, and which are over. TypeScript, TSX and JavaScript through the kit's
+           ESLint with crissp's config on that one file; the HEAD side from git show.
+Done when  AC-1: score names each number, its limit and whether it is over, for one function or every one in the file.
+           AC-2: it compares with HEAD (a new file: no HEAD side). AC-3: a function that does not exist is an answer
+           naming the ones that do. AC-4: one file in about a second once the kit is installed.
+Tests      test_refactor_score.py with a stand-in ESLint report; frontend-lint/refactor/tests/score.test.mjs or the
+           real-ESLint proof on a planted component over each limit.
+Standards  QA-SIM-001, FE-CMP-001
+Depends    E11-F10-01
+
+### E11-F10-03 · covered: the tests that run this code, or none                          [todo] [S]
+Why        Touched means simpler, pinned by a test first. An agent cannot see which tests reach a component, so it
+           refactors code no test holds.
+What       covered(file, function?) answers which tests reach it: the test files that import it, directly or through
+           other modules (the TypeScript import graph), the uxsuite journeys and screen tests that name its screen or
+           route, and, when the frontend's coverage report is there (coverage-final.json, Istanbul), whether its lines
+           ran at all. "None" says to pin it first (the pin tool).
+Done when  AC-1: covered lists the tests that import the file, directly and through others, with the path between. AC-2:
+           it names the journeys and screen tests of its route or screen. AC-3: with a coverage report, it says which of
+           the function's lines ran; without, it says it has none. AC-4: no test reaching it is answered with "none: pin
+           it first".
+Tests      test_refactor_covered.py (a stand-in import graph and coverage report); frontend-
+           lint/refactor/tests/covered.test.mjs (a fixture project: a component imported by a test directly, through a
+           barrel file, and not at all).
+Standards  TEST-GATE-001, TEST-BEH-002, QA-FLOW-002
+Depends    E11-F10-01
+
+### E11-F10-04 · uses: every caller, with the props or arguments it passes               [todo] [M]
+Why        A split that misses a caller breaks the build; agents grep and miss some (a re-export, a renamed import, a
+           lazy import).
+What       uses(file, name) answers, through the TypeScript compiler over the project: every place the component, hook
+           or function is used (file, line, through which import or re-export), the props or arguments each passes,
+           which props no caller passes, and the component's own imports, hooks and the API calls it makes (fetch, a
+           query client, the generated client).
+Done when  AC-1: uses finds every use, including re-exports, renamed and lazy imports. AC-2: per use, the props or
+           arguments passed; the props no caller passes are named. AC-3: the component's imports, hooks and API calls
+           are listed. AC-4: a name used nowhere is answered as such.
+Tests      test_refactor_uses.py (a stand-in answer); frontend-lint/refactor/tests/uses.test.mjs (a fixture project with
+           each kind of use).
+Standards  FE-CMP-002, FE-CMP-003, QA-SIM-001
+Depends    E11-F10-01
+
+### E11-F10-05 · pin: a characterization test for untested code, from how it is really used [todo] [M]
+Why        On untested code, writing the pinning test is the slowest step of a refactor, and the one agents skip.
+What       pin(file, name) proposes a test that holds what the code does now, without writing it: for a React component,
+           a Testing Library test that renders it with the props its real callers pass (uses), queries by role, label
+           and text, and asserts what it shows and which handlers it calls; for a function or hook, calls with the
+           arguments its callers pass. It follows the project's test runner and setup (vitest or jest, from package.json
+           and its config), names the path to write it at, and says which values it could not infer.
+Done when  AC-1: for a component, the proposal renders it with the props of a real caller and queries by role, label or
+           text, never by test id or class. AC-2: for a function or hook, it calls it with real callers' arguments.
+           AC-3: it uses the project's runner and setup, and names the test's path. AC-4: what it could not infer is
+           named in the answer, never invented silently. AC-5: it writes nothing.
+Tests      test_refactor_pin.py (stand-in facts); frontend-lint/refactor/tests/pin.test.mjs (fixture projects with
+           vitest and jest; the proposal for a fixture component runs green there).
+Standards  TEST-BEH-001, TEST-BEH-002, TEST-BEH-004, TEST-BEH-005, QA-FLOW-002
+Depends    E11-F10-01, E11-F10-04
+
+### E11-F10-06 · split: where a component or function divides along what its statements share [todo] [M]
+Why        Agents split by line count (part1, part2) and the hook refuses it. A proposal grouped by the state, props and
+           values the statements share names the real responsibilities.
+What       split(file, name) answers a split proposal, without writing it: the component's or function's statements
+           grouped by the state, props, refs and values they read and write (a graph of what each statement shares);
+           each group named as what it becomes (a custom hook for state and its effects, a sub-component for a JSX
+           branch with its own props, a pure helper for computation without state, an API client call), with its inputs
+           and outputs (the props or arguments it needs, what it returns), and the score each part and what is left
+           would have. Groups that share too much to split are said to be one.
+Done when  AC-1: split groups statements by what they share, and names each group's kind (hook, sub-component, helper,
+           API call). AC-2: each group has its inputs and outputs. AC-3: each part's and the remainder's estimated score
+           is given against the limits. AC-4: a function that cannot be split well is answered as such, with why. AC-5:
+           it writes nothing.
+Tests      test_refactor_split.py (stand-in facts); frontend-lint/refactor/tests/split.test.mjs (fixture components:
+           state with effects, a JSX branch, a pure computation, a tangle that should stay one).
+Standards  QA-SIM-001, FE-CMP-001, FE-CMP-003, FE-STATE-001, FE-STATE-002
+Depends    E11-F10-01
+
+### E11-F10-07 · move: move a file, or extract code into one, with every import rewritten [todo] [M]
+Why        Moving and extracting code across files is where agents break imports. The TypeScript language service does
+           it mechanically.
+What       move(file, to) moves a file and rewrites every import of it (the language service's edits for a file rename);
+           extract(file, lines or name, to) moves a top-level function, component, hook or type into a new or existing
+           file, exports it there and imports it where it was used. Both answer the edits (file, old, new) as a dry run;
+           with write: true they apply them, never outside the project or into crissp's own files, and the result type-
+           checks or nothing is written.
+Done when  AC-1: move rewrites every import, including re-exports and path aliases from tsconfig. AC-2: extract moves
+           the code, exports it, and imports it in each file that used it. AC-3: without write it changes nothing and
+           lists the edits. AC-4: with write, a result that does not type-check, or an edit outside the project or into
+           crissp's files, writes nothing and says why.
+Tests      test_refactor_move.py (stand-in edits; the write guard); frontend-lint/refactor/tests/move.test.mjs (a
+           fixture project: a move through an alias and a barrel; an extract used in two files; a result that does not
+           type-check).
+Standards  FE-CMP-004, QA-SIM-001, SEC-INT-001
+Depends    E11-F10-01
+
+### E11-F10-08 · check_refactor: one step proven in seconds, the tests that cover it and the limits [todo] [S]
+Why        A full run per refactor step is too slow, so agents batch steps and lose track of which one broke what.
+What       check_refactor(files) runs, for the files changed in the working tree (or those named): the frontend's tests
+           that cover them (covered), the kit's lint on those files, and their score against HEAD (score); it says what
+           went up, what is still over, and when a split only moved the count around (the same judgement as the hook's,
+           E11-F2-04). It never moves the release certificate: that stays crissp check's.
+Done when  AC-1: check_refactor runs only the tests that cover the changed files, and names the failures. AC-2: it lints
+           the changed files and gives their score against HEAD. AC-3: a split the hook would refuse as gaming the
+           counter is named. AC-4: it changes nothing: no certificate, no baseline.
+Tests      test_refactor_check.py (stand-in tests, lint and score; a gamed split); the real path once in frontend-
+           lint/refactor/tests.
+Standards  QA-SIM-001, TEST-BEH-002, QA-FLOW-002
+Depends    E11-F10-01, E11-F10-02, E11-F10-03
+
+### E11-F10-09 · The agents are told: the refactor loop in the practices, the skill and the template [todo] [S]
+Why        Tools an agent does not know to call do not help. The practices card that fires on a knot, crissp's skill and
+           the project template must name the loop.
+What       The practices' "over the limits" card (lib/practices.py), crissp's skill
+           (template/agents/skills/crissp/SKILL.md), the template's agreement and the stage Build's help name the loop:
+           covered, then pin when none; score; uses; split; move or extract; check_refactor after each step; commit with
+           the score. The tools' own descriptions say when to call them.
+Done when  AC-1: when an agent touches a function over the limits, the card it gets names the refactor tools in order,
+           within the practices' budget. AC-2: the skill and the template's agreement describe the loop. AC-3: every
+           refactor tool's description says when to call it.
+Tests      test_practices.py (the card, its budget); test_template.py or the skill's tests (the loop named).
+Standards  AI-SDLC-001, QA-FLOW-002
+Depends    E11-F10-01 to E11-F10-08
+
+### E11-F10-10 · The refactor tools for Python too                                       [todo] [M]
+Why        The backends need the same loop; the frontend came first because that is where the products hurt most.
+What       score, covered, uses, pin, split, move/extract and check_refactor answer for Python files too, with the
+           standard library's ast and the coverage data the testsuite already writes (lizard's numbers for score,
+           coverage contexts for covered), behind the same tool calls.
+Done when  AC-1: each refactor tool answers for a .py file with the same shape as for TypeScript. AC-2: the engine stays
+           standard library only.
+Tests      each test_refactor_<tool>.py gains its Python cases on fixture packages.
+Standards  QA-SIM-001, TEST-BEH-002
+Depends    E11-F10-02 to E11-F10-08
