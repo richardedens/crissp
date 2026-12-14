@@ -820,7 +820,7 @@ Tests      test_review.py (rounds, the proof check against real test files with 
 Standards  AI-SDLC-014, AI-SDLC-017, AI-SDLC-018, TEST-TRACE-001, SEC-INT-001
 Depends    D-13, D-11, E11-F11-05
 
-### E11-F11-07 · A PBI is amended only with the product owner's yes (amend, crissp approve amendment) [doing] [M]
+### E11-F11-07 · A PBI is amended only with the product owner's yes (amend, crissp approve amendment) [review] [M]
 Why        AI-SDLC-016 says to change the design first when the shape changes, and TEST-ROLE-003 says the product owner
            approves the criteria. Today nothing can amend a PBI: the item tool only writes new ones and moves them. So a
            redesign lives in a finding while the PBI keeps describing what was not built (F-223, F-224).
