@@ -4,6 +4,8 @@
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
+| D-13 | Is a review recorded with a different session id enough to hold "an agent never grades its own work" for E11-F11-05? Or should a review need your own touch? | a) a different session is enough: skipping becomes visible and deliberate, not impossible · b) a different session, plus your touch per batch in the D-11 way (one approval for what waits in review) · c) your touch for every review | b: a session id can be faked by the agent itself, so on its own it is no proof. A batched touch matches D-11 and costs you one approval per batch, not one per item. c is the per-change ceremony you rejected. |
+| D-14 | The demo's deliberate knot (OrdersScreen.tsx, complexity 24) is refused by the commit hook and would turn the quality step red under site/. How is it held, without a suppression? | a) the knot is a specimen, kept as test data under a fixtures folder the limits already treat as test data (like the refactor tools' planted fixtures); demo_proof.py copies it into a temporary project, and the site shows the copy · b) an exclude for */demo/* in suites.json and the hook · c) a baseline entry with a reason | a: the knot is not code crissp runs, it is the input of a proof. That follows the rule the planted fixtures already use, adds no new exclusion and leaves site/ fully held. b opens a folder anyone can put code in. c holds code that never gets simpler. |
 <!-- CRISSP: the real open choices found while reading the repository (each with options and a recommendation). -->
 
 ## Taken

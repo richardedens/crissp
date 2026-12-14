@@ -671,3 +671,128 @@ Tests      test_site.py (or the site's own tests): the page against the transcri
            and the tools; refactor_proof.py's steps with stand-ins; one real run in the lint or site step.
 Standards  AI-SDLC-001, QA-FLOW-002
 Depends    E11-F10-02 to E11-F10-09, E11-F10-11, E11-F10-12, E11-F10-13
+
+### E11-F10-15 · Refactor traces: every refactor tool call kept on the machine, as input to make the tools better [todo] [S]
+Why        The refactor tools get better only from how agents really use them: which calls are refused, slow or ignored,
+           which steps went red afterwards, where the agent left the loop. Today nothing is kept.
+What       Every call through the refactor registry is appended to crissp/testsuite/results/refactor/trace.jsonl in the
+           project (git-ignored with the results, never sent anywhere): when, the tool, the file and name asked (not the
+           code), how long it took, whether it answered, was refused (ValueError) or could not run (LookupError) and
+           why, the answer (capped), the session when the agent's hook gives one, and crissp's version. The file is kept
+           to a size (the oldest lines go first). A summary (lib/refactor_trace.py --summary) gives what improves the
+           tools without the product's code: per tool the calls, refusals and their reasons, failures, the slow ones,
+           and the loops (covered → pin → split → check_refactor) that were followed or left; that summary is what a
+           developer may share with crissp on purpose.
+Done when  AC-1: every refactor tool call, answered, refused or failed, is one line in the trace, with its duration and
+           outcome. AC-2: the trace stays in the project's results (git-ignored), under its size, and holds no code but
+           the capped answers. AC-3: the summary names per tool its calls, refusals with their reasons, failures and
+           slow calls, without the product's code. AC-4: writing the trace never breaks a tool call (a full disk or a
+           read-only folder: the call still answers).
+Tests      test_refactor_trace.py: a call of each outcome is traced; the size cap; the summary without code; a trace
+           that cannot be written leaves the answer as it is; the registry's answer goes through it.
+Standards  AI-SDLC-001, QA-FLOW-002
+Depends    E11-F10-01
+
+## E11-F11 · No rushing, enforced: the design, red first and no dodges held by code (D-12) [todo]
+Why        An agent under pressure cuts the design, skips the red test or reshapes code just to get past a rule, and
+           then reports it done. Prose does not stop that, and Mistral Vibe would do worse than Claude. AI-SDLC-016,
+           -017, -018 and -014 are held at the points every agent must pass: the git hook, crissp check and the crissp
+           tools. An agent-specific hook is never the only guard. Every refusal names the rule and the next step.
+
+### E11-F11-01 · The hook and the checks run without git's environment (F-217)           [todo] [S]
+Why        A git hook sets GIT_DIR and GIT_INDEX_FILE. A test that runs git inside the hook writes into the real
+           repository: twice on 2026-12-14 (every file recorded as deleted, then core.bare=true). Only one test helper
+           strips them today.
+What       Design: one function `clean_env(env) -> dict` in lib/hook.py's layer (pure: drops GIT_* except GIT_EDITOR-
+           free names it needs, none today). The pre-commit and commit-msg hooks run every step with it; crissp check
+           and run.sh do the same for their child steps. tool.mjs keeps its own guard as a second layer.
+Done when  AC-1: with GIT_DIR and GIT_INDEX_FILE set to a real repository, a hook step that runs `git init` and `git
+           add` in a temp folder leaves that repository's config, index and HEAD byte-identical. AC-2: clean_env keeps
+           every non-GIT_ variable and drops every GIT_ one. AC-3: crissp check's child steps get the same environment.
+Tests      test_hook.py: a stand-in step running git init/add under a hook environment pointing at a fixture repo (seen
+           red first without the fix); clean_env unit tests; test_check.py for the child environment.
+Standards  AI-SDLC-002, AI-SDLC-004, TEST-ROLE-*
+Depends    F-217
+
+### E11-F11-02 · Red first, proven, with no false pass (AI-SDLC-014; the rest of E11-F10-13) [todo] [M]
+Why        E11-F10-13's red_first counts a new test as red first when it fails at the base. If the runner's Python or
+           node lacks the project's dependencies, every new test fails at the base on import and passes the check. A
+           check that passes wrongly is worse than none.
+What       Design: a new test counts as red first only when it is green at HEAD and red at the base, both run by the
+           project's own runner (its venv or uv run for pytest; its node_modules for vitest and jest). A test that
+           cannot run at HEAD is named "could not be run", never passed. Runners chosen by a pure function
+           `runner_for(project) -> Runner` (test_first_run.py). Wired: test_first.structural in the pre-commit hook
+           (beside gatekeep.check), red_first in crissp check since the last green commit. The refusal names AI-SDLC-014
+           and the test.
+Done when  AC-1: a new test that fails at the base only because a dependency is missing, and also fails at HEAD, is
+           named "could not be run" and the check is red. AC-2: a new test green at HEAD and red at the base passes.
+           AC-3: a new test green at both is named "was never red". AC-4: the hook refuses changed code that no test
+           reaches, and crissp check refuses a new test that was never red; both say AI-SDLC-014 and what to do. AC-5:
+           no worktree or file is left behind.
+Tests      test_test_first.py: the missing-dependency case (seen red first against today's red_first), runner_for per
+           project kind, the hook and check wiring with stand-in runners, one real pytest run.
+Standards  AI-SDLC-014, TEST-ROLE-001, TEST-ROLE-002, TEST-TRACE-001, QA-FLOW-*
+Depends    E11-F10-13, E11-F11-01
+
+### E11-F11-03 · The design is in the item before the code, and matches what is built (AI-SDLC-016) [todo] [L]
+Why        "Design before code" is prose today. An agent can write the code first and a design afterwards, or none at
+           all. When the shape changes while building, the design is never updated, so it stops describing the code.
+What       Design: the item tool takes a `design`: a table of units (name, owns, inputs, outputs, layer, tests), stored
+           in the PBI under "Design". A pure parser `design.units(item_text) -> list[Unit]` (lib/design.py). The commit-
+           msg hook: a commit that changes code (touch.judged) names one PBI or finding in its subject. That item must
+           be in `doing` with a design, and every unit the commit adds (test_first_units.changed) must be named in it.
+           Otherwise it is refused: "add `traced` to E11-F10-15's design first (AI-SDLC-016)". `item` refuses `review`
+           without a design. A finding's fix that adds units needs a design on the finding the same way.
+Done when  AC-1: item writes and shows a design; design.units reads it back. AC-2: a code commit naming no item, an item
+           not in doing, or one without a design is refused, with the rule and the next step. AC-3: a commit that adds a
+           function or component not in the design is refused and names it; once the design names it, the same commit
+           passes. AC-4: moves, renames and docs-only commits are not asked. AC-5: item refuses review without a design.
+           AC-6: the same refusal reaches Mistral Vibe (git hook, crissp tools), proven in a project crissp init brought
+           in.
+Tests      test_design.py (the parser, pure); test_hook.py commit-msg cases on a fixture repo (each seen red first);
+           test_crissp_tool.py for item; the package test's fresh project.
+Standards  AI-SDLC-016, AI-SDLC-010, AI-SDLC-005, QA-FLOW-*
+Depends    E11-F10-13
+
+### E11-F11-04 · A dodge of a rule is named (AI-SDLC-017)                                [todo] [L]
+Why        The limits only see the shape after a change. A function can drop under a limit because state moved to module
+           level, its parameters folded into a catch-all bag, or its statements went into numbered parts. The number
+           improves while the design gets worse, and today nothing notices.
+What       Design: for each function a commit changes that was over a limit at the base and is under it now, compare
+           base and HEAD (Python by ast, TypeScript by the kit's compiler). Patterns, each one pure detector in
+           lib/dodges.py: (a) new module-level state the function now reads, and that a test patches
+           (monkeypatch.setattr, vi.spyOn/vi.mock on a module value); (b) named parameters replaced by **kwargs, *args,
+           an untyped dict or an options bag without a type; (c) new functions numbered or named part/step/helper<n>
+           (check_refactor's detector, shared); (d) statements moved into a function that has other callers and gains a
+           flag parameter. (a)–(c) refuse in the hook, naming AI-SDLC-017 and the better shape (one typed object, an
+           injected dependency). (d) is listed for the independent review. The product owner can accept one with crissp
+           approve and a reason.
+Done when  AC-1: each pattern, planted in a fixture that drops a function under the limit, is named with the function
+           and the rule (Python and TypeScript). AC-2: the honest shapes (a typed object, an injected clock, a split by
+           responsibility) are not named. AC-3: a function that was never over a limit is not judged. AC-4: refused in
+           the hook for (a)–(c); (d) in crissp check's review list. AC-5: crissp approve with a reason lets one through,
+           and that is recorded.
+Tests      test_dodges.py: one planted fixture per pattern, plus the honest counterpart (each seen red first); the
+           2026-12-14 module-level clock as a regression fixture; the node test for the TypeScript side.
+Standards  AI-SDLC-017, AI-SDLC-011, QA-SIM-*, QA-FLOW-002
+Depends    E11-F10-13
+
+### E11-F11-05 · An independent review before review, as a step the tools hold (AI-SDLC-017, -018) [todo] [L]
+Why        Today the independent reviewers caught weak tests that could never fail, and an unproven criterion. But they
+           only ran because the product owner pushed. What a tool cannot judge (a dodge listed for review, a rushed
+           design) needs a reader who did not write the code, every time.
+What       Design: a crissp tool `review` gives a reviewer exactly what it needs: the item, its design, its acceptance
+           criteria, the standard's rules it names plus AI-SDLC-014..018, the diff since the item started and the dodge
+           list. The reviewer answers per criterion (proven, partly, not) and per rule. The verdict is written to the
+           item's Review section with the reviewing session. `item` moves to `review` only with a verdict from a session
+           other than the one in the commits' Agent-Session trailer, and only with no "not". Honest limit: a session id
+           is not proof of independence. This makes skipping the review visible and deliberate, but cannot make it
+           impossible. D-13 asks whether that is enough.
+Done when  AC-1: review returns the item, design, criteria, the named rules and the diff, never the whole standard.
+           AC-2: item refuses review without a verdict, with one from the authoring session, or with one that has a
+           "not". AC-3: the verdict and its session are in the item. AC-4: works the same from Mistral Vibe (its task
+           agent as the reviewer), proven in a fresh project.
+Tests      test_crissp_tool.py for review and item (each seen red first); the package test's fresh project with Vibe's
+           config.
+Standards  AI-SDLC-014, AI-SDLC-017, AI-SDLC-018, AI-SDLC-005
+Depends    E11-F11-03, E11-F11-04
