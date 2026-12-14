@@ -104,6 +104,7 @@ def test_another_tool_is_not_answered(project):
 
 
 def test_the_tests_that_import_it_come_with_the_chain_between(project):
+    """covers: E11-F10-03/AC-1, AC-2 (the tests that import it with the path between; its route and screen)"""
     root, side = project
     said = rc.answer(root, "covered", {"file": FILE, "function": "OrdersPage"})
     assert side.calls == [(root, "covered", {"file": FILE, "function": "OrdersPage"})]
@@ -115,6 +116,7 @@ def test_the_tests_that_import_it_come_with_the_chain_between(project):
 
 
 def test_tests_for_is_the_list_other_tools_use(project):
+    """covers: E11-F10-03/AC-1, AC-2 (tests_for: the importing tests with their chain, and a journey)"""
     root, side = project
     write(root, "crissp/uxsuite/walks/orders.json", {"steps": [{"do": "goto", "path": "/orders/12?tab=all"}]})
     found = rc.tests_for(root, FILE, "OrdersPage")
@@ -129,6 +131,7 @@ def test_tests_for_is_the_list_other_tools_use(project):
 
 
 def test_the_journeys_that_go_to_its_route(project):
+    """covers: E11-F10-03/AC-2 (the journeys that go to its route, and those that do not)"""
     root, side = project
     side.answer = reached(routes=[{"route": "/orders/:id", "from": "r.tsx"}, {"route": "items", "from": "r.tsx"}])
     write(root, "crissp/uxsuite/walks/order.json", {"steps": [{"do": "shot"}, {"do": "goto", "path": "/orders/7#top"}]})
@@ -144,6 +147,7 @@ def test_the_journeys_that_go_to_its_route(project):
 
 
 def test_the_root_route_is_its_own(project):
+    """covers: E11-F10-03/AC-2 (the root route matches only the root)"""
     root, side = project
     side.answer = reached(routes=[{"route": "/", "from": "r.tsx"}, {"route": "", "from": "r.tsx"}], screens=[])
     write(root, "crissp/uxsuite/walks/home.json", {"steps": [{"do": "goto", "path": "/"}]})
@@ -152,6 +156,7 @@ def test_the_root_route_is_its_own(project):
 
 
 def test_the_screen_tests_that_name_its_screen_or_its_route(project):
+    """covers: E11-F10-03/AC-2 (the screen tests of its screen or route)"""
     root, side = project
     side.answer = reached(screens=["orders", "order-row"])
     write(root, "tests/ui/E2-F1-03-orders.json", {"criteria": []})
@@ -169,6 +174,7 @@ def test_the_screen_tests_that_name_its_screen_or_its_route(project):
 
 
 def test_none_reaching_it_says_pin_it_first(project):
+    """covers: E11-F10-03/AC-4"""
     root, side = project
     side.answer = reached(tests=[], routes=[], screens=[])
     said = rc.answer(root, "covered", {"file": FILE})
@@ -178,6 +184,7 @@ def test_none_reaching_it_says_pin_it_first(project):
 
 
 def test_many_tests_are_counted_past_the_first_ten(project):
+    """covers: E11-F10-03/AC-1 (a long chain is shortened, the rest counted)"""
     root, side = project
     many = [
         {"test": f"app/frontend/src/t{i:02}.test.tsx", "via": [f"a{i}.ts", "b.ts", "c.ts", "d.ts"]} for i in range(14)
@@ -193,18 +200,21 @@ def test_many_tests_are_counted_past_the_first_ten(project):
 
 
 def test_without_a_coverage_report_it_says_there_is_none(project):
+    """covers: E11-F10-03/AC-3 (without a report it says it has none)"""
     root, _ = project
     said = rc.answer(root, "covered", {"file": FILE})
     assert "Coverage: no report (app/frontend/coverage/coverage-final.json)" in said
 
 
 def test_without_a_package_json_there_is_no_report(project):
+    """covers: E11-F10-03/AC-3 (no package, no report: said)"""
     root, _ = project
     (root / "app" / "frontend" / "package.json").unlink()
     assert "Coverage: no package.json above the file" in rc.answer(root, "covered", {"file": FILE})
 
 
 def test_the_functions_lines_that_ran_and_those_that_did_not(project):
+    """covers: E11-F10-03/AC-3 (the function's lines that ran and those that did not)"""
     root, side = project
     side.answer = reached(unit={"name": "OrdersPage", "start": 2, "end": 9})
     report(root, {1: 5, 2: 1, 3: 0, 4: 0, 5: 2, 7: 0, 9: 1, 12: 0})
@@ -228,6 +238,7 @@ def test_the_functions_lines_that_ran_and_those_that_did_not(project):
     ],
 )
 def test_what_the_report_says(project, statements, unit, said):
+    """covers: E11-F10-03/AC-3"""
     root, side = project
     side.answer = reached(unit=unit)
     report(root, statements)
@@ -235,12 +246,14 @@ def test_what_the_report_says(project, statements, unit, said):
 
 
 def test_a_report_written_elsewhere_is_matched_by_its_path_in_the_package(project):
+    """covers: E11-F10-03/AC-3 (a report written on another machine)"""
     root, _ = project
     report(root, {1: 1}, path="/ci/build/app/frontend/src/pages/OrdersPage.tsx")
     assert "all 1 statements ran." in rc.answer(root, "covered", {"file": FILE})
 
 
 def test_a_file_the_report_has_not_seen_is_said_and_so_is_an_old_report(project):
+    """covers: E11-F10-03/AC-3 (a report without the file, or older than it)"""
     root, _ = project
     old = report(root, {1: 1}, path="/ci/other/Thing.tsx")
     os.utime(old, (1, 1))
@@ -250,6 +263,7 @@ def test_a_file_the_report_has_not_seen_is_said_and_so_is_an_old_report(project)
 
 @pytest.mark.parametrize("content", ["not json", "[1, 2]", json.dumps({"x": {"path": 3}})])
 def test_a_report_that_is_no_istanbul_json_is_said(project, content):
+    """covers: E11-F10-03/AC-3 (a broken report is said, never read as coverage)"""
     root, _ = project
     write(root, "app/frontend/coverage/coverage-final.json", content)
     said = rc.answer(root, "covered", {"file": FILE})
@@ -263,3 +277,22 @@ def test_a_typical_answer_stays_small(project):
     for i in range(4):
         write(root, f"tests/ui/E2-F1-0{i}-orders.json", {})
     assert len(rc.answer(root, "covered", {"file": FILE, "function": "OrdersPage"})) < 1500
+
+
+def test_no_test_reaching_it_is_answered_in_the_criterions_own_words(project):
+    """covers: E11-F10-03/AC-4 (the words of the criterion, not the module's constant; what covered.mjs answers for a
+    component no test imports and no route renders)"""
+    root, side = project
+    side.answer = {"file": FILE, "unit": None, "tests": [], "routes": [], "screens": ["lonely"], "scanned": 16}
+    said = rc.answer(root, "covered", {"file": FILE})
+    assert "none: pin it first" in said.splitlines()[1]
+
+
+def test_a_journey_alone_is_a_test_that_reaches_it(project):
+    """covers: E11-F10-03/AC-2, AC-4 (no test imports it, but a journey goes to its route: that is no "none")"""
+    root, side = project
+    side.answer = reached(tests=[], screens=[])
+    write(root, "crissp/uxsuite/walks/order.json", {"steps": [{"do": "goto", "path": "/orders/7"}]})
+    said = rc.answer(root, "covered", {"file": FILE})
+    assert "none: pin it first" not in said
+    assert "- crissp/uxsuite/walks/order.json (journey: goes to /orders/7)" in said

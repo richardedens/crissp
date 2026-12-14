@@ -21,26 +21,31 @@ function asked(file, fn) {
   return reach(typescript(), request, SHOP);
 }
 
+// covers: E11-F10-03/AC-1 (directly)
 test("a test that imports the file directly, with nothing between", () => {
   assert.deepEqual(asked("src/components/Direct.tsx").tests, [{ test: "src/components/Direct.test.tsx", via: [] }]);
 });
 
+// covers: E11-F10-03/AC-1 (through a barrel, with the path between)
 test("a test outside the tsconfig's include, through a barrel file", () => {
   assert.deepEqual(asked("src/components/Barrelled.tsx").tests, [
     { test: "tests/Barrelled.spec.tsx", via: ["src/components/index.ts"] },
   ]);
 });
 
+// covers: E11-F10-03/AC-1 (through a path alias)
 test("a test under __tests__, through the tsconfig's path alias", () => {
   assert.deepEqual(asked("src/components/Aliased.tsx").tests, [{ test: "src/__tests__/aliased.tsx", via: [] }]);
 });
 
+// covers: E11-F10-03/AC-4 (the TypeScript side: no test, no route)
 test("no test imports it, no route renders it", () => {
   const found = asked("src/components/Lonely.tsx");
   assert.deepEqual([found.tests, found.routes], [[], []]);
   assert.deepEqual(found.screens, ["lonely"]);
 });
 
+// covers: E11-F10-03/AC-2 (its routes and screen, from the code)
 test("the routes that render it: a Route element through an alias and a renamed import, a lazy Component", () => {
   const orders = asked("src/pages/OrdersPage.tsx");
   assert.deepEqual(orders.routes, [{ route: "/orders", from: "src/router.tsx" }]);
@@ -49,6 +54,7 @@ test("the routes that render it: a Route element through an alias and a renamed 
   assert.deepEqual(asked("src/pages/About.tsx").routes, [{ route: "/about", from: "src/router.tsx" }]);
 });
 
+// covers: E11-F10-03/AC-3 (the function's lines, which the coverage report is read for)
 test("a function is named with its lines, the file's when none is asked", () => {
   const found = asked("src/pages/OrdersPage.tsx", "total");
   assert.deepEqual(found.unit, { name: "total", start: 1, end: 3 });
@@ -63,6 +69,7 @@ test("what a test file is called", () => {
   assert.deepEqual(names.map(isTest), [true, true, true, false, false, false]);
 });
 
+// covers: E11-F10-03/AC-1 (the path between: the shortest, from the test's side)
 test("the chain is the shortest, from the test to the file, and a test is not followed further", () => {
   const graph = new Map([
     ["file", new Set(["barrel", "t1.test.ts"])],
@@ -79,6 +86,7 @@ test("the chain is the shortest, from the test to the file, and a test is not fo
   assert.deepEqual([...found.reached].sort(), ["barrel", "file", "index", "t1.test.ts", "t2.test.ts", "t3.test.ts"]);
 });
 
+// covers: E11-F10-03/AC-2 (a file route)
 test("a Next.js file route", () => {
   const cases = {
     "app/page.tsx": "/",
@@ -94,12 +102,14 @@ test("a Next.js file route", () => {
   assert.deepEqual(Object.keys(cases).map(fileRoute), Object.values(cases));
 });
 
+// covers: E11-F10-03/AC-2 (its screens)
 test("the screens a file is: its PascalCase name and its components, without Page, Screen or View", () => {
   assert.deepEqual(screens("src/OrderDetailsPage.tsx", ["OrderDetailsPage", "Row"]), ["order-details", "row"]);
   assert.deepEqual(screens("src/index.tsx", ["CartScreen"]), ["cart"]);
   assert.deepEqual(screens("src/useOrders.ts", []), []);
 });
 
+// covers: E11-F10-03/AC-1 (as the crissp tool runs it)
 test("covered.mjs answers through stdin and stdout, as lib/refactor_node.py runs it", () => {
   const done = spawnSync(process.execPath, [path.join(HERE, "..", "covered.mjs")], {
     cwd: SHOP,
@@ -110,4 +120,18 @@ test("covered.mjs answers through stdin and stdout, as lib/refactor_node.py runs
   const answer = JSON.parse(done.stdout);
   assert.deepEqual(answer.tests, [{ test: "src/components/Direct.test.tsx", via: [] }]);
   assert.ok(answer.scanned >= 12);
+});
+
+// covers: E11-F10-03/AC-1 (through others: two modules between, a barrel's export * and the component that renders it)
+test("a test two modules away: through a barrel's export * and the component that renders the file", () => {
+  assert.deepEqual(asked("src/widgets/Deep.tsx").tests, [
+    { test: "tests/Panel.spec.tsx", via: ["src/widgets/index.ts", "src/widgets/Panel.tsx"] },
+  ]);
+  assert.deepEqual(asked("src/widgets/Panel.tsx").tests, [{ test: "tests/Panel.spec.tsx", via: ["src/widgets/index.ts"] }]);
+});
+
+// covers: E11-F10-03/AC-4 (a function no test reaches: no tests, so the crissp tool answers "none: pin it first")
+test("a function of a file no test imports is reached by none", () => {
+  const found = asked("src/components/Lonely.tsx", "Lonely");
+  assert.deepEqual([found.unit, found.tests], [{ name: "Lonely", start: 1, end: 3 }, []]);
 });
