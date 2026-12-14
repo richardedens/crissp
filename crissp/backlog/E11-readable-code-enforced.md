@@ -1208,7 +1208,7 @@ Tests      test_workflow_gates.py (one per gate, refused and passed, on a fixtur
 Standards  TEST-ROLE-001, TEST-ROLE-002, TEST-ROLE-003, AI-SDLC-014, AI-SDLC-016, AI-SDLC-017, GOV-ROLE-002
 Depends    E11-F12-01..04, E11-F11-02..07
 
-### E11-F12-06 · crissp approve's routes get a module of their own, so a new route never grows gatekeep [doing] [S]
+### E11-F12-06 · crissp approve's routes get a module of their own, so a new route never grows gatekeep [review] [S]
 Why        gatekeep.py is at exactly its 400-line limit since E11-F11-07 added the amendment route (F-226). D-20 adds
            `crissp approve design`, and E11-F12-05 may add more. Squeezing each onto gatekeep's existing ROUTES line
            would be the dodge AI-SDLC-017 forbids.
