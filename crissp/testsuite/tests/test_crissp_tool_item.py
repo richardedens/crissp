@@ -32,6 +32,8 @@ LOOSE = {
     "text before AC-1": "First this. AC-1: the total is shown.",
     "a gap": "AC-1: the total. AC-3: the sum.",
     "a repeat": "AC-1: the total. AC-1: the sum.",
+    "out of order": "AC-2: x. AC-1: y.",
+    "empty": "",  # refused with how criteria look, not only "done_when is missing" (R6)
     "an empty criterion": "AC-1: the total. AC-2: AC-3: the sum.",
 }
 

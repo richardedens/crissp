@@ -24,6 +24,7 @@ NOT_NUMBERED = {
     "text before AC-1": "First this. AC-1: the list shows every order.",
     "a gap": "AC-1: the list. AC-3: the total.",
     "a repeat": "AC-1: the list. AC-1: the total.",
+    "out of order": "AC-2: x. AC-1: y.",
     "an empty criterion": "AC-1: the list. AC-2: AC-3: the total.",
     "an empty last criterion": "AC-1: the list. AC-2:",
     "empty": "",
@@ -107,6 +108,17 @@ def test_a_field_is_its_label_padded_and_its_value_wrapped_under_it():
     assert all(len(line) <= fmt.WIDTH for line in lines)
     assert all(line.startswith(" " * fmt.INDENT) and line[fmt.INDENT] != " " for line in lines[1:])
     assert " ".join(" ".join(lines)[fmt.INDENT :].split()) == long
+
+
+@pytest.mark.parametrize("before", range(1, 120, 3))
+def test_a_rule_id_and_a_long_path_at_the_wrap_point_come_back_whole(before):
+    """covers: E11-F12-02/AC-4 (the field layout: never a break at a hyphen or inside a word, F-231)"""
+    path = "crissp/testsuite/lib/" + "a_very_long_module_name_" * 5 + "with-hyphens-in-it.py"
+    text = "w" * before + " applies AI-SDLC-014 and TEST-ROLE-003 to " + path + " and AI-SDLC-016 too"
+    lines = fmt.field_lines("Standards", text)
+    assert fmt.value(["### E2-F1-09 · x   [todo] [S]", *lines], "Standards") == text
+    words = [word for line in lines for word in line[fmt.INDENT :].split()]
+    assert {"AI-SDLC-014", "TEST-ROLE-003", "AI-SDLC-016", path} <= set(words)
 
 
 def test_span_and_value_read_a_field_of_a_pbi_written_before_this_one():

@@ -365,7 +365,8 @@ def test_features_and_their_pbis_are_three_levels(tmp_path):
         "Standards  —",
         "Depends    —",
     ]
-    assert "E2-F2" not in srv.backlog(root, {"id": "E2-F1-02"})  # a PBI ends where the next feature starts
+    # a PBI ends where the next feature starts
+    assert srv.backlog(root, {"id": "E2-F1-02"}).endswith("Depends    E2-F1-01\nCoder      backend\nStage      todo")
     assert srv.backlog(root, {"id": "E2-F1"}).splitlines() == [
         "crissp/backlog/E2-repair.md",
         f"{'## E2-F1 · Detect and plan':<88} [todo]",
@@ -407,7 +408,7 @@ def test_features_and_their_pbis_are_three_levels(tmp_path):
         srv.item(root, {**pbi, "feature": "E0-F1"})
     with pytest.raises(ValueError, match="an XL item is split"):
         srv.item(root, {**pbi, "size": "XL"})
-    with pytest.raises(ValueError, match=r"done_when|AC-1: … AC-2: …"):
+    with pytest.raises(ValueError, match=re.escape("done_when: there are no criteria. Number the criteria")):
         srv.item(root, {**pbi, "done_when": ""})
     with pytest.raises(ValueError, match="give the epic"):
         srv.feature(root, {"title": "t", "why": "w"})

@@ -237,6 +237,9 @@ def pbi_format():
         (CART, "frontend"),
         ("app/frontend/src/cart.js", "frontend"),
         ("app/frontend/src/cart.css", "frontend"),
+        *((f"app/frontend/src/cart{suffix}", "frontend") for suffix in (".jsx", ".mjs", ".cjs", ".vue", ".svelte")),
+        *((f"app/backend/orders{suffix}", "backend") for suffix in (".go", ".java", ".kt", ".cs")),
+        ("app/tools/orders.unknown", "both"),
     ],
 )
 def test_a_proposed_pbi_has_numbered_criteria_and_its_coder_by_the_file(file, coder):
