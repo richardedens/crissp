@@ -1,6 +1,6 @@
 {
  "accepted": [],
- "commit": "8f69a2c4871693e4030c027873194a0c253c67b7",
+ "commit": "4444e87de2d32b5cf92609ff0a7f00d0dacc3ee3",
  "suites": {
   "tools": {
    "branch": 100.0,
@@ -18,6 +18,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/approvals_file.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/approve_amendment.py": {
      "branch": 100.0,
      "line": 100.0
     },
@@ -114,6 +118,10 @@
      "line": 100.0
     },
     "crissp/testsuite/lib/audit_secrets.py": {
+     "branch": 100.0,
+     "line": 100.0
+    },
+    "crissp/testsuite/lib/backlog_amend.py": {
      "branch": 100.0,
      "line": 100.0
     },
