@@ -298,7 +298,8 @@ crissp's cache, as the frontend lint is): a JSON request on stdin, a JSON answer
 question. `frontend-lint/refactor/ts.mjs` holds what the scripts share: the compiler, a file's functions, components
 and hooks, one found by name. Nothing speaks on stdout but the answer: it is the MCP channel. The scripts' tests
 (`frontend-lint/refactor/tests/*.test.mjs`) run in the lint step with `node --test` and the real compiler
-(`lint/refactor_tests.py`); they are not in the package.
+(`lint/refactor_tests.py`), without git's environment: the commit hook's GIT_DIR and GIT_INDEX_FILE never reach
+a test that runs git in a folder of its own (F-217). They are not in the package.
 
 ## DAST (lib/audit.py dast)
 

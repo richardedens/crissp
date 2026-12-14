@@ -4820,6 +4820,23 @@
     "test_secure.py",
     "test_cli.py::test_a_guards_options_pass_through"
    ]
+  },
+  {
+   "id": "E11-F11-01",
+   "title": "The refactor tools' tests run without git's environment, so a commit cannot corrupt the repository (F-217, F-223)",
+   "problem": "The commit hook sets GIT_DIR and GIT_INDEX_FILE, and the lint step runs the refactor tools' node tests. A test that ran git init or git add in a folder of its own wrote into the repository being committed: once every file was recorded as deleted, once core.bare=true (git refused every command). Stripping git's variables from every hook step would have been wrong: the lint steps read the commit's view with git ls-files, which during `git commit <paths>` lives only in GIT_INDEX_FILE.",
+   "fix": "lint/refactor_tests.py runs node --test with without_git(env): every GIT_ variable dropped, everything else kept. The tests read their own fixtures, never the commit. The hook's lint steps keep git's view, and a test pins that.",
+   "sources": [
+    {
+     "file": "crissp/testsuite/lint/refactor_tests.py",
+     "symbol": "def without_git("
+    }
+   ],
+   "tests": [
+    "test_refactor_tests.py::test_a_test_that_runs_git_under_the_hook_leaves_the_repository_alone",
+    "test_refactor_tests.py::test_the_tests_run_without_gits_environment",
+    "test_hook.py::test_the_lint_steps_keep_gits_view_of_the_commit"
+   ]
   }
  ],
  "gaps": [

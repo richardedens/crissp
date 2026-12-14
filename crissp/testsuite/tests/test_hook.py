@@ -83,6 +83,19 @@ def test_the_step_helpers_and_pinned_tools_are_at_hand(shop):
     assert seen["env"]["CRISSP_ROOT"] == str(shop) and seen["cwd"] == shop
 
 
+def test_the_lint_steps_keep_gits_view_of_the_commit(shop):
+    """covers: E11-F11-01/AC-3 (F-223). A step reads the commit with git ls-files; during `git commit <paths>` that view
+    is only in the index GIT_INDEX_FILE names, so stripping it would let a newly added file escape the lint."""
+    seen = {}
+    git_view = {"GIT_INDEX_FILE": "/repo/.git/next-index", "GIT_DIR": "/repo/.git"}
+    hook.run(
+        shop,
+        env={"PATH": "/usr/bin:/bin", **git_view},
+        runner=lambda cmd, cwd, env, check: seen.update(env=env) or subprocess.CompletedProcess(cmd, 0),
+    )
+    assert git_view.items() <= seen["env"].items()
+
+
 def test_a_project_without_lint_steps_commits_and_hears_why(tmp_path, capsys):
     (tmp_path / "crissp/testsuite").mkdir(parents=True)
     (tmp_path / "crissp/testsuite/suites.json").write_text(json.dumps({"product": "Bare", "steps": []}))
