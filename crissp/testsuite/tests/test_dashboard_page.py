@@ -357,14 +357,19 @@ def test_the_overview_has_a_tile_for_tests_coverage_changes_the_gate_and_e2e():
     assert '<tr class="click" data-go="e2e" data-q="">' in view and 'data-go="tests" data-q="suite=backend"' in view
 
 
-def test_the_board_shows_the_open_epics_with_their_pbis_decisions_findings_and_moves():
+def test_the_board_shows_the_open_epics_and_their_pbis_and_its_sub_tabs_the_decisions_findings_and_moves():
+    """E3-F4-01/AC-1: the board alone on Board; the decisions, findings and moves each on their own sub-tab."""
     view = render(full(), "#board")
     lanes, board = view["#lanes"], view["#view"]
     assert "E1 · Shop" in lanes and "E2 · Old" not in lanes  # a done epic only when chosen
     assert 'href="../ux/#proposal=cart%23v1"' in lanes and '<span class="size">S</span>' in lanes
     assert '<b>E1-F1</b> Cart <span class="muted">1/2</span>' in lanes and "abc1234" in lanes
-    assert "Which <b>db</b>?" in board and "1 not fixed yet" in board and "Moved recently" in board
-    assert '<b class="st-review">not committed</b>' in board and "waiting for the product owner" in board
+    assert "waiting for the product owner" in board
+    assert "Which <b>db</b>?" not in board and "not fixed yet" not in board and "Moved recently" not in board
+    assert "Which <b>db</b>?" in render(full(), "#backlog/decisions")["#view"]
+    assert "1 not fixed yet" in render(full(), "#backlog/findings")["#view"]
+    moves = render(full(), "#backlog/moves")["#view"]
+    assert "Moved recently" in moves and '<b class="st-review">not committed</b>' in moves
     old = render(full(), "#board", values={"#be": "E2"})["#lanes"]
     assert "E2 · Old" in old and "PBIs from before features" in old
     assert render(full(), "#board", values={"#bq": "nothing"})["#lanes"] == '<p class="muted">Nothing matches.</p>'
