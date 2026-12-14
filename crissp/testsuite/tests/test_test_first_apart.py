@@ -16,6 +16,8 @@ from test_check_scripts import _check
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import commit_rules
+import gatekeep
+import test_first_commits
 import touch
 
 TEST = "app/backend/tests/test_orders.py"
@@ -27,6 +29,10 @@ TOGETHER = (
     "(app/backend/shop/orders.py): change a test apart from the code (in a commit of its own, red against the code), "
     "or have the product owner approve its new content."
 )
+
+
+STOCK = "def left(a):\n    return a - 1\n"
+TEST_STOCK = "from shop.stock import left\n\n\ndef test_left():\n    assert left(1) == 0\n"
 
 
 @pytest.fixture(autouse=True)
@@ -99,3 +105,88 @@ def test_the_hook_judges_what_is_staged_as_one_commit_unchanged(tmp_path):
     files(root, {CODE: NEW_CODE})
     git(root, "add", "-A")
     assert apart_lines(commit_rules.staged(root).refused) == []
+
+
+def test_a_commit_with_both_in_the_middle_of_the_range_is_refused(tmp_path, check):
+    """covers: E11-F11-02/AC-16 (every commit of the range is walked, not only the first or the last)"""
+    root = tmp_path / "project"
+    base = shop(root)
+    files(root, {"README.md": "# shop\n"})
+    commit(root)  # something else first
+    files(root, {TEST: NEW_TEST, CODE: NEW_CODE})
+    commit(root)  # test and code together, in the middle
+    files(root, {"README.md": "# the shop\n"})
+    commit(root)  # something else after
+    said = check.say_loosened(root, base, io.StringIO())
+    assert apart_lines(said) == [TOGETHER], said
+
+
+def test_a_change_has_a_test_is_judged_over_the_whole_range(tmp_path, check):
+    """covers: E11-F11-02/AC-16 (only tests apart is judged per commit: code in one commit and the test that reaches it
+    in the next is no "is new and no test reaches it" on the range)"""
+    root = tmp_path / "project"
+    base = shop(root)
+    files(root, {"app/backend/shop/stock.py": STOCK})
+    commit(root)  # the code, no test reaches it yet
+    files(root, {"app/backend/tests/test_stock.py": TEST_STOCK})
+    commit(root)  # its test
+    said = check.say_loosened(root, base, io.StringIO())
+    assert said == [], said
+
+
+def _branch(root: Path, made: list[dict[str, str]]) -> str:
+    """A side branch from HEAD with one commit per dict, merged back with a merge commit after a commit on the first
+    parent's line; the base (HEAD before)."""
+    base = git(root, "rev-parse", "HEAD").strip()
+    line = git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    git(root, "checkout", "-q", "-b", "side")
+    for one in made:
+        files(root, one)
+        commit(root)
+    git(root, "checkout", "-q", line)
+    files(root, {"README.md": "# shop\n"})
+    commit(root)
+    git(root, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+    return base
+
+
+def test_a_side_branch_commit_with_both_is_refused_once_through_its_merge(tmp_path, check):
+    """covers: E11-F11-02/AC-16 (a merge is judged against its first parent; the side branch's commits are not walked
+    again, so the line is said once)"""
+    root = tmp_path / "project"
+    shop(root)
+    base = _branch(root, [{TEST: NEW_TEST, CODE: NEW_CODE}])
+    said = check.say_loosened(root, base, io.StringIO())
+    assert apart_lines(said) == [TOGETHER], said
+
+
+def test_a_merge_that_brings_a_test_and_its_code_in_together_is_refused(tmp_path, check):
+    """covers: E11-F11-02/AC-16 (along the first parents, the merge commit is the one that changed both)"""
+    root = tmp_path / "project"
+    shop(root)
+    base = _branch(root, [{TEST: NEW_TEST}, {CODE: NEW_CODE}])
+    said = check.say_loosened(root, base, io.StringIO())
+    assert apart_lines(said) == [TOGETHER], said
+
+
+def _repository(root: Path) -> dict[str, bytes]:
+    return {name: (root / ".git" / name).read_bytes() for name in ("index", "config", "HEAD")}
+
+
+def test_under_the_hooks_git_environment_the_walk_judges_the_project_and_leaves_another_alone(tmp_path, monkeypatch):
+    """covers: E11-F11-02/AC-16, E11-F11-02/AC-10 (the walk's git runs without GIT_DIR and GIT_INDEX_FILE)"""
+    root, canary = tmp_path / "project", tmp_path / "canary"
+    base = shop(root)
+    files(root, {TEST: NEW_TEST, CODE: NEW_CODE})
+    commit(root)
+    changes = gatekeep.since(root, base)
+    canary.mkdir()
+    git(canary, "init", "-q")
+    files(canary, {"a.txt": "a"})
+    commit(canary)
+    before = _repository(canary)
+    monkeypatch.setenv("GIT_DIR", str(canary / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(canary / ".git" / "index"))
+    said = test_first_commits.structural(root, changes, base)
+    assert apart_lines(said) == [TOGETHER], said
+    assert _repository(canary) == before, "the walk changed the other repository's index, config or HEAD"
