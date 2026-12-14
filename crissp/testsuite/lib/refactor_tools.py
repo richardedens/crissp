@@ -5,7 +5,7 @@ tested apart. The crissp tool (crissp/tool/server.py) offers what this registry 
     loaded(lib)                        {name: module} of those that are there (one not built yet is left out)
     tools(modules)                     their MCP schemas, in order
     answer(modules, root, tool, args)  the answer of the module that offers the tool
-    offer(modules, tools, handlers)    the crissp tool's TOOLS and HANDLERS, with these added
+    handlers(modules)                  {tool: handler(root, args)} for the crissp tool's HANDLERS
 
 A tool's module has TOOLS (its MCP schemas: name, description, inputSchema; one module may offer more than one) and
 answer(root, tool, args) -> str, which raises ValueError for a wrong question and LookupError for what is missing
@@ -51,7 +51,5 @@ def _handler(modules: dict[str, types.ModuleType], tool: str) -> Callable[[Path,
     return lambda root, args: answer(modules, root, tool, args)
 
 
-def offer(modules: dict[str, types.ModuleType], offered: list[dict], handlers: dict) -> None:
-    for tool in tools(modules):
-        offered.append(tool)
-        handlers[tool["name"]] = _handler(modules, tool["name"])
+def handlers(modules: dict[str, types.ModuleType]) -> dict[str, Callable[[Path, dict], str]]:
+    return {tool["name"]: _handler(modules, tool["name"]) for tool in tools(modules)}

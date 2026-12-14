@@ -48,11 +48,10 @@ def test_a_tool_is_answered_by_the_module_that_offers_it(tmp_path):
         refactor_tools.answer(loaded, tmp_path, "score", {})
 
 
-def test_offer_adds_the_tools_and_their_handlers(tmp_path):
+def test_each_tool_has_a_handler_that_answers_it(tmp_path):
     loaded = refactor_tools.loaded(_lib(tmp_path, score="score", check="check_refactor"))
-    tools, handlers = [{"name": "brief"}], {"brief": None}
-    refactor_tools.offer(loaded, tools, handlers)
-    assert [t["name"] for t in tools] == ["brief", "score", "check_refactor"]
+    handlers = refactor_tools.handlers(loaded)
+    assert list(handlers) == ["score", "check_refactor"]
     assert handlers["check_refactor"](tmp_path, {}) == f"check_refactor in {tmp_path.name}: {{}}"
     assert handlers["score"](tmp_path, {"f": "x"}) == f"score in {tmp_path.name}: {{'f': 'x'}}"
 

@@ -548,8 +548,9 @@ HANDLERS = {
     "standards": lambda root, args: standards(root, args),
 }  # by name at call time, so a test's stand-in for one is the one called
 refactor_tools = engine_module("refactor_tools")  # E11-F10: the refactor tools, one module each (lib/refactor_*.py)
-if refactor_tools:
-    refactor_tools.offer(refactor_tools.loaded(), TOOLS, HANDLERS)
+refactor = refactor_tools.loaded() if refactor_tools else {}
+TOOLS += refactor_tools.tools(refactor) if refactor else []
+HANDLERS |= refactor_tools.handlers(refactor) if refactor else {}
 
 
 def call(root: Path, name: str, args: dict) -> dict:
